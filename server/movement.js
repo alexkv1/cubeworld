@@ -8,6 +8,7 @@
 // messages together are harmless. The simulated clock itself may not run ahead
 // of the server's clock, which is what stops speed hacks.
 
+import { inside } from '../shared/access.js';
 import { WIDTH, HEIGHT } from './world.js';
 import { isSolid, isPain, isDeadly, blockSpecial } from '../shared/blocks.js';
 import { getItem } from '../shared/items.js';
@@ -75,26 +76,27 @@ function launchFrom(mv, y, lift, airJump = true) {
 export function knock(mv, pos) { launchFrom(mv, pos[1], JUMP * 0.6, false); }
 
 // Same rule as LocalPlayer.solidAt.
-function blocked(world, x, y, canPass) {
+function blocked(world, x, y, rules) {
+  if (rules.walls.length && rules.walls.some((l) => inside(l, x, y))) return true;
   const id = world.get(x, y);
   if (!id) return false;
   if (blockSpecial(id) === 'gate') {
     const d = world.doors[`${x},${y}`];
-    return (d ? d.locked : true) && !canPass(x, y);
+    return (d ? d.locked : true) && !rules.canPass(x, y);
   }
   return isSolid(id);
 }
 
-export function bodyCollides(world, x, y, canPass, skin = SKIN) {
+export function bodyCollides(world, x, y, rules, skin = SKIN) {
   const x0 = Math.floor(x - HALF_W + skin), x1 = Math.floor(x + HALF_W - skin);
   const y0 = Math.floor(y - BODY_H + skin), y1 = Math.floor(y - skin);
-  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (blocked(world, tx, ty, canPass)) return true;
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (blocked(world, tx, ty, rules)) return true;
   return false;
 }
 
 // Is there an open route between two nearby positions? Searches the tiles around
 // them, so a thin wall cannot be crossed even by a move that is short enough.
-function hasRoute(world, from, to, canPass) {
+function hasRoute(world, from, to, rules) {
   const sx = Math.floor(from[0]), sy = Math.floor(from[1] - BODY_H / 2);
   const ex = Math.floor(to[0]), ey = Math.floor(to[1] - BODY_H / 2);
   if (sx === ex && sy === ey) return true;
@@ -107,7 +109,7 @@ function hasRoute(world, from, to, canPass) {
     for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
       if (nx < x0 || nx > x1 || ny < y0 || ny > y1) continue;
       const key = `${nx},${ny}`;
-      if (seen.has(key) || blocked(world, nx, ny, canPass)) continue;
+      if (seen.has(key) || blocked(world, nx, ny, rules)) continue;
       if (nx === ex && ny === ey) return true;
       seen.add(key); queue.push([nx, ny]);
     }
@@ -118,7 +120,7 @@ function hasRoute(world, from, to, canPass) {
 // Something the player stands on, or may have touched during the last `dt`
 // seconds (landing and jumping again fits between two messages).
 // Returns { y, lift } or null.
-function findSupport(world, pos, dt, canPass) {
+function findSupport(world, pos, dt, rules) {
   const [x, y] = pos;
   const side = HALF_W + 0.15 + WALK * dt;
   const x0 = Math.floor(x - side), x1 = Math.floor(x + side);
@@ -132,8 +134,8 @@ function findSupport(world, pos, dt, canPass) {
       if (special !== 'bounce' && ty > jumpReach) continue;
       if (isPain(id) || isDeadly(id)) { best = best || { y, lift: JUMP }; continue; } // spikes and lava throw you up
       if (ty < Math.floor(y + 0.05)) continue;
-      if (special !== 'platform' && !blocked(world, tx, ty, canPass)) continue;
-      if (blocked(world, tx, ty - 1, canPass)) continue; // the side of a wall is not a floor
+      if (special !== 'platform' && !blocked(world, tx, ty, rules)) continue;
+      if (blocked(world, tx, ty - 1, rules)) continue; // the side of a wall is not a floor
       if (special === 'bounce') return { y: ty, lift: BOUNCE };
       best = best || { y: ty, lift: JUMP };
     }
@@ -151,9 +153,9 @@ export function maxHeight(air, lift, wings, airJump) {
   return peak - drop + AIR_SLACK;
 }
 
-function nearRespawn(mv, world, pos) {
+function nearRespawn(mv, world, pos, walls) {
   const near = (sx, sy) => Math.abs(pos[0] - sx) <= 1.2 && pos[1] >= sy - 2 && pos[1] <= sy + 1.5;
-  return near(world.spawn.x, world.spawn.y) || mv.checkpoints.some(([cx, cy]) => near(cx, cy));
+  return near(world.spawn.x, world.spawn.y) || mv.checkpoints.some(([cx, cy]) => near(cx, cy) && !walls.some((l) => inside(l, Math.floor(cx), cy - 1)));
 }
 
 function noteCheckpoints(mv, world, pos) {
@@ -169,7 +171,9 @@ function noteCheckpoints(mv, world, pos) {
 
 // Decide whether `to` is a legal next position. `now` is a monotonic time in
 // seconds. Returns { ok: true } or { ok: false, why }.
-export function checkMove(mv, { world, from, to, ts, now, ghost, equipped, canPass }) {
+export function checkMove(mv, { world, from, to, ts, now, ghost, equipped, canPass, walls = [] }) {
+  // walls: areas this player is kept out of
+  const rules = { canPass, walls };
   if (!Number.isFinite(to[0]) || !Number.isFinite(to[1])) return { ok: false, why: 'invalid' };
   if (to[0] < 0 || to[0] > WIDTH || to[1] < -60 || to[1] > HEIGHT + 12) return { ok: false, why: 'bounds' };
 
@@ -193,7 +197,7 @@ export function checkMove(mv, { world, from, to, ts, now, ghost, equipped, canPa
   }
 
   // Dying or falling out of the world puts the client back at its respawn point.
-  if ((dx > 0.7 || Math.abs(dy) > 1.5) && nearRespawn(mv, world, to)) {
+  if ((dx > 0.7 || Math.abs(dy) > 1.5) && nearRespawn(mv, world, to, walls)) {
     launchFrom(mv, to[1], JUMP);
     return { ok: true };
   }
@@ -204,9 +208,9 @@ export function checkMove(mv, { world, from, to, ts, now, ghost, equipped, canPa
   if (leftX < 0 || leftDown < 0 || leftUp < 0) return { ok: false, why: 'speed' };
 
   // A block may have appeared around a player who was already there; let them out.
-  if (!bodyCollides(world, from[0], from[1], canPass)) {
-    if (bodyCollides(world, to[0], to[1], canPass)) return { ok: false, why: 'wall' };
-    if (!hasRoute(world, from, to, canPass)) return { ok: false, why: 'wall' };
+  if (!bodyCollides(world, from[0], from[1], rules)) {
+    if (bodyCollides(world, to[0], to[1], rules)) return { ok: false, why: 'wall' };
+    if (!hasRoute(world, from, to, rules)) return { ok: false, why: 'wall' };
   } else launchFrom(mv, from[1], JUMP);
 
   // flying: height above the last support must fit a jump that started there
@@ -216,7 +220,7 @@ export function checkMove(mv, { world, from, to, ts, now, ghost, equipped, canPa
   for (const l of mv.launches) l.air += dt;
   // the newest stays however old it is: its limit just keeps falling
   mv.launches = mv.launches.filter((l, i, all) => l.air < LAUNCH_LIFETIME || i === all.length - 1);
-  const support = findSupport(world, to, dt, canPass);
+  const support = findSupport(world, to, dt, rules);
   if (support) { launchFrom(mv, support.y, support.lift); mv.wings = hasWings; }
   else if (!mv.launches.some((l) => l.y - to[1] <= maxHeight(l.air, l.lift, mv.wings, l.airJump))) return { ok: false, why: 'fly' };
 

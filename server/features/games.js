@@ -31,12 +31,12 @@ export function makeGames(g) {
     g.track(ws, 'race', 1);
   }
   function raceBoard(ws) {
-    const room = ws.roomRef, w = room.world, best = w.meta.race || [], mine = w.owner === ws.profile.name;
+    const room = ws.roomRef, w = room.world, best = w.meta.race || [], mine = g.rules(ws);
     g.dialogs.open(ws, { title: 'Race times', icon: 'race', rows: [
       { t: 'note', text: 'Leave the green flag to start the clock. Touch the checkered flag to stop it.' },
       ...(best.length ? best.map((e, i) => ({ t: 'player', name: `${i + 1}. ${e.name}`, sub: clock(e.ms), btns: [] })) : [{ t: 'text', text: 'Nobody has finished yet. Be the first!' }]),
       ...(mine && best.length ? [{ t: 'buttons', items: [['clear', 'Clear the times', 'red']] }] : []),
-    ], cancel: 'Close' }, (b) => { if (b === 'clear' && ws.roomRef === room && w.owner === ws.profile.name) { w.meta.race = []; room.markDirty(); raceBoard(ws); } });
+    ], cancel: 'Close' }, (b) => { if (b === 'clear' && ws.roomRef === room && g.rules(ws)) { w.meta.race = []; room.markDirty(); raceBoard(ws); } });
   }
 
   // --- battles --------------------------------------------------------------------

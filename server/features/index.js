@@ -18,12 +18,13 @@ import { makeJobs } from './jobs.js';
 import { makeSetup } from './setup.js';
 
 export function makeFeatures(core) {
-  // core: send, broadcast, find, online, rooms, enterWorld, leaveRoom, teleport, travel, canReach, canBuildAt,
+  // core: send, broadcast, find, online, rooms, enterWorld, leaveRoom, teleport, travel, near, barredAt, canBuildAt, outranks, country,
   //       isStaff, isMuted, levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir
   const g = { ...core };
   g.say = (ws, text) => core.send(ws, { t: 'system', text });
   g.tellRoom = (room, text) => core.broadcast(room, { t: 'system', text });
-  g.near = (ws, x, y) => core.canReach(ws.player, x, y);
+  // Owns this world, or has the same rights: mods and admins do, in every world.
+  g.rules = (ws, w = ws.roomRef.world) => w.owner === ws.profile.name || core.isStaff(ws.profile);
   g.commit = (ws) => core.saveProfile(ws.profile);
   g.refresh = (ws) => { core.sendMe(ws); core.saveProfile(ws.profile); };
   g.saveRoom = (room) => room.save();
@@ -49,7 +50,7 @@ export function makeFeatures(core) {
   function wrench(ws, m) {
     const room = ws.roomRef; if (!room || ws.trade) return;
     if (m.player !== undefined) { for (const c of room.members) if (c.player.id === m.player) return g.social.card(ws, c); return; }
-    const x = m.x | 0, y = m.y | 0; if (!g.near(ws, x, y)) return;
+    const x = m.x | 0, y = m.y | 0; if (!g.near(ws, x, y)) { if (g.barredAt(ws, x, y)) g.say(ws, 'You are blacklisted in this area.'); return; }
     const sp = blockSpecial(room.world.get(x, y, 'fg'));
     if (sp === 'worldlock') g.worlds.worldLock(ws); else if (sp === 'lock') g.worlds.areaLock(ws, x, y); else if (!g.setup.open(ws, x, y) && !g.blocks.configure(ws, x, y)) g.say(ws, 'Nothing to set up here. Try a lock, door, sign, machine or player.');
   }

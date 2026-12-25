@@ -15,7 +15,7 @@ import { HUD } from '/js/ui.js';
 import { Features } from '/js/features.js';
 import { hitsToBreak, getItem, isSeedId, FIST } from '/shared/items.js';
 import { isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
-import { allowedAt } from '/shared/access.js';
+import { allowedAt, barredFrom, wallsFor, inside } from '/shared/access.js';
 
 let TILE = 50; // tile size in CSS pixels; smaller on phones, see resize()
 const REACH = 5;
@@ -70,7 +70,9 @@ class Game {
     this.myId = 0; this.myName = ''; this.population = 1;
     this.cam = { x: 0, y: 0, w: 0, h: 0, TILE };
     this.locks = [];
-    this.player.canPass = (x, y) => allowedAt(this.world, this.locks, this.myName, x, y);
+    const staff = () => this.player.role === 'mod' || this.player.role === 'admin';
+    this.player.canPass = (x, y) => staff() || allowedAt(this.world, this.locks, this.myName, x, y);
+    this.player.wallsAt = (pos) => (staff() ? [] : wallsFor(this.locks, this.myName, pos)); // areas I'm kept out of
     this.aim = null; // { tx, ty, layer, inReach, tree }
     this.breakKey = null; this.breakAcc = 0; this.breakTimer = 0;
     this.moveAccum = 0;
@@ -489,7 +491,9 @@ class Game {
       case 'system': this.hud.addSystem(m.text); break;
       case 'ghost': this.player.setGhost(m.on); break;
       case 'lock_add': this.locks.push(m.lock); break;
-      case 'lock_update': this.locks = this.locks.map((l) => (l.id === m.lock.id ? m.lock : l)); break;
+      case 'lock_update': this.locks = this.locks.map((l) => (l.id === m.lock.id ? m.lock : l));
+        if (this.player.wallsAt([-9, -9]).some((l) => inside(l, Math.floor(this.player.spawnX), this.player.spawnY - 1))) [this.player.spawnX, this.player.spawnY] = this.spawnPoint; // that checkpoint is off limits now
+        break;
       case 'lock_remove': this.locks = this.locks.filter((l) => l.id !== m.id); break;
       case 'teleport': this.moveN = m.n; this.player.teleport(m.pos); break;
       default: this.features.onMessage(m);
@@ -644,7 +648,7 @@ class Game {
       ctx.strokeStyle = `rgba(${rgb},0.95)`; ctx.lineWidth = 2.5;
       ctx.strokeRect(sx + 1.5, sy + 1.5, w - 3, h - 3);
       ctx.fillStyle = own ? '#7CFC6B' : '#ff9f43';
-      ctx.fillText('🔒 ' + l.owner, sx + 5, sy - 5);
+      ctx.fillText(barredFrom(l, this.myName) ? `⛔ ${l.owner} keeps you out` : '🔒 ' + l.owner, sx + 5, sy - 5);
     }
   }
 

@@ -111,6 +111,7 @@ export class World {
     return { x: cx + 0.5, y: HEIGHT * 0.3 };
   }
 
+  inBounds(x, y) { return inBounds(x, y); }
   get(x, y, layer = 'fg') { return inBounds(x, y) ? this[layer][idx(x, y)] : 0; }
   set(x, y, type, layer = 'fg', force = false) {
     if (!inBounds(x, y)) return false;
