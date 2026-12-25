@@ -58,7 +58,7 @@ export class HUD {
     $('wm-form').onsubmit = (e) => { e.preventDefault(); this.goWorld($('wm-input').value); };
     $('wm-input').oninput = () => { this.askWorld(); this.worldHint(); };
     $('wm-go').onclick = () => this.goWild(); $('wm-spawn').onclick = () => this.goWild(true);
-    addEventListener('resize', () => { if (this.atWorldMenu) drawWildScene($('wm-scene')); });
+    addEventListener('resize', () => { if (this.atWorldMenu) this.drawScene(); });
     // world
     const button = (el, icon, onclick) => { el.append(icon); el.onclick = onclick; };
     $('btn-store').prepend(gem(26)); $('btn-store').onclick = () => this.togglePanel('shop');
@@ -142,7 +142,7 @@ export class HUD {
     remember('cw_known');
     this.closePanel(); this.closeDrawer(); this.only('world-menu');
     $('wm-input').value = '';
-    this.showProfile(); this.renderWorlds(); this.worldHint(); drawWildScene($('wm-scene'));
+    this.showProfile(); this.renderWorlds(); this.worldHint();
     show('wm-told', !!notice); $('wm-told').textContent = notice;
     $('wm-go').focus({ preventScroll: true });
     if (this.cb.onWorldMenu) this.cb.onWorldMenu();
@@ -160,6 +160,7 @@ export class HUD {
     this.shopCat = SHOP.find((s) => s.id === WORLD_LOCK).cat; this.shopSel = WORLD_LOCK; this.shopQty = 1; this.openPanel('shop');
   }
 
+  drawScene() { drawWildScene($('wm-scene'), $('wm-spawn').parentElement.offsetHeight); }
   // The wilderness: back to where you were, or to its spawn point.
   goWild(spawn = false) {
     this.leaveScreens(); show('world-menu', false); showGoing(titleOf(OPEN), true);
@@ -201,14 +202,14 @@ export class HUD {
   renderWorlds() {
     const { players: here = 0, saved } = this.wild || {};
     $('wm-wild-text').textContent = (saved ? 'Continue where you left off, or respawn at the start.' : 'One endless world for everyone. Dig for ores, build a base and lock it.') + (here ? ` ${here} playing now.` : '');
-    $('wm-go').textContent = saved ? 'Continue' : 'Play'; show('wm-spawn', !!saved);
+    $('wm-go').textContent = saved ? 'Continue' : 'Play'; show('wm-spawn', !!saved); this.drawScene(); // the words may take more room now
     const { mine, top } = this.lists, players = new Map([...mine, ...top].map((w) => [w.name, w.players]));
     const pill = (own) => ({ name, players: n }) => h('button.world' + (own ? '.own' : ''), { onclick: () => this.goWorld(name) },
       own && svg('home', 16), name, n !== undefined && h('span.players', { 'aria-label': `${n} playing` }, svg('people', 14), String(n)));
     const list = (title, worlds) => worlds.length ? [h('h3', null, title), h('div.world-list', null, worlds.map(pill(false)))] : [];
     $('wm-mine').replaceChildren(...mine.map(pill(true)), h('button.world.new', { onclick: () => this.newWorld() }, svg('plus', 16), 'New world'));
     const recent = this.recents.filter((name) => name !== OPEN).map((name) => ({ name, players: players.get(name) }));
-    $('wm-lists').replaceChildren(...list('Busy now', top), ...list('Recently visited', recent));
+    $('wm-lists').replaceChildren(...list(top.some((w) => w.players) ? 'Busy now' : 'Or try one of these', top), ...list('Recently visited', recent));
   }
 
   newWorld() {

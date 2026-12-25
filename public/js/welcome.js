@@ -53,7 +53,7 @@ export function hideGoing() { $('going').classList.add('out'); }
 // ---------- the six tips ----------
 // Each moves on when the player does the thing, or with Next.
 const TIPS = [
-  { does: 'walk', icon: 650, title: 'Walk', text: 'Hold A or D, or the arrow keys, and take a few steps away from the door.', keys: () => ['A', 'D'], touch: 'Hold the arrows at the bottom left, and take a few steps away from the door.' },
+  { does: 'walk', icon: 650, title: 'Walk', text: 'Hold A or D, or the arrow keys, and leave the door well behind you.', keys: () => ['A', 'D'], touch: 'Hold the arrows at the bottom left, and leave the door well behind you.' },
   { does: 'jump', icon: 604, title: 'Jump', text: 'Press W or Space. W also takes you through a door you stand in.', keys: () => ['W', 'Space'], touch: 'Tap the up arrow. It also takes you through a door you stand in.' },
   { does: 'break', icon: FIST, title: 'Break a block', text: 'Pick the Fist and hold the mouse button on a block near you. Walk over what drops to keep it.', keys: () => ['1', 'Hold click'], touch: 'Pick the Fist, then hold your finger on a block near you. Walk over what drops to keep it.' },
   { does: 'build', icon: 6, title: 'Build', text: 'Pick Planks, then click an empty spot near you.', keys: (at) => [at(6), 'Click'], touch: 'Pick Planks, then tap an empty spot near you.' },
