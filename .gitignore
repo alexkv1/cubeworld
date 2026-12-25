@@ -1,0 +1,5 @@
+node_modules/
+worlds/
+data/
+*.log
+.DS_Store

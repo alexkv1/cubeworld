@@ -1,0 +1,241 @@
+// Shared voxel block registry. Imported by the Node server AND served to the
+// browser, so it must stay plain ESM with no platform-specific imports.
+//
+// A "block" here is a renderable voxel type stored in the world's Uint8Array.
+// Blocks are ALSO inventory items (see items.js) with item id == block id.
+//
+// Fields:
+//   id        voxel id (1..255; 0 = air)
+//   name      display name
+//   solid     participates in physics collision (default true)
+//   opaque    hides neighbouring faces (default true). false => see-through.
+//   light     emits light (brighter render)
+//   hardness  hit-points; fist deals 1 dmg/hit, tools more (see items.js)
+//   tiles     atlas tile per face: { all } or { top, bottom, side }
+//   special   gameplay behaviour: 'bounce'|'worldlock'|'door'|'sign'|'spike'|
+//             'checkpoint'|'platform'|'portal'|'gate'|'maindoor'|'lock'
+//   slippery  low-friction surface (ice)
+//   pain      hurts the player on contact (spikes, lava) — 5 charges = death
+//   deadly    instant death on contact (death spikes)
+//   oneway    solid only from above (platforms)
+//   gems      gems dropped when broken (gem rock)
+//   unbreakable  can never be removed (bedrock)
+//   growable  a seed exists for it (see items.js); default derived below
+
+function B(id, name, tiles, opts = {}) {
+  return {
+    id, name, tiles,
+    solid: opts.solid !== false,
+    opaque: opts.opaque !== false,
+    light: !!opts.light,
+    hardness: opts.hardness ?? 3,
+    special: opts.special || null,
+    slippery: !!opts.slippery,
+    pain: !!opts.pain,
+    deadly: !!opts.deadly,
+    oneway: !!opts.oneway,
+    gems: opts.gems || 0,
+    unbreakable: !!opts.unbreakable,
+    growable: opts.growable,
+    translucent: !!opts.translucent, // rendered in the see-through pass
+    gen: opts.gen || null,           // procedural-texture descriptor (type + color)
+  };
+}
+
+export const BLOCKS = [
+  null, // 0 = air
+  B(1,  'Grass',        { top: 'grass_top', bottom: 'dirt', side: 'grass_side' }, { hardness: 2 }),
+  B(2,  'Dirt',         { all: 'dirt' }, { hardness: 2 }),
+  B(3,  'Stone',        { all: 'stone' }, { hardness: 6 }),
+  B(4,  'Cobblestone',  { all: 'cobble' }, { hardness: 6 }),
+  B(5,  'Wood Log',     { top: 'log_top', bottom: 'log_top', side: 'log_side' }, { hardness: 4 }),
+  B(6,  'Planks',       { all: 'planks' }, { hardness: 4 }),
+  B(7,  'Leaves',       { all: 'leaves' }, { opaque: false, hardness: 2 }),
+  B(8,  'Sand',         { all: 'sand' }, { hardness: 2 }),
+  B(9,  'Brick',        { all: 'brick' }, { hardness: 6 }),
+  B(10, 'Glass',        { all: 'glass' }, { opaque: false, translucent: true, hardness: 2 }),
+  B(11, 'Stone Bricks', { all: 'stonebrick' }, { hardness: 6 }),
+  B(12, 'Snow',         { all: 'snow' }, { hardness: 2 }),
+  B(13, 'Gold Block',   { all: 'gold' }, { hardness: 10 }),
+  B(14, 'Lamp',         { all: 'lamp' }, { light: true, hardness: 4 }),
+  B(15, 'Water',        { all: 'water' }, { solid: false, opaque: false, translucent: true, hardness: 2 }),
+  B(16, 'Bedrock',      { all: 'bedrock' }, { unbreakable: true, growable: false, hardness: 999 }),
+  B(17, 'Lava',         { all: 'lava' }, { light: true, hardness: 2, pain: true }),
+  B(18, 'Ice',          { all: 'ice' }, { opaque: false, translucent: true, slippery: true, hardness: 2 }),
+  B(19, 'Obsidian',     { all: 'obsidian' }, { hardness: 14 }),
+  B(20, 'Mossy Stone',  { all: 'mossy' }, { hardness: 6 }),
+  B(21, 'Sandstone',    { all: 'sandstone' }, { hardness: 4 }),
+  B(22, 'Gravel',       { all: 'gravel' }, { hardness: 2 }),
+  B(23, 'Iron Block',   { all: 'iron' }, { hardness: 10 }),
+  B(24, 'Diamond Block',{ all: 'diamond' }, { hardness: 14 }),
+  B(25, 'Ruby Block',   { all: 'ruby' }, { hardness: 10 }),
+  B(26, 'Emerald Block',{ all: 'emerald' }, { hardness: 10 }),
+  B(27, 'Red Wool',     { all: 'wool_red' }, { hardness: 2 }),
+  B(28, 'Orange Wool',  { all: 'wool_orange' }, { hardness: 2 }),
+  B(29, 'Yellow Wool',  { all: 'wool_yellow' }, { hardness: 2 }),
+  B(30, 'Green Wool',   { all: 'wool_green' }, { hardness: 2 }),
+  B(31, 'Blue Wool',    { all: 'wool_blue' }, { hardness: 2 }),
+  B(32, 'Purple Wool',  { all: 'wool_purple' }, { hardness: 2 }),
+  B(33, 'Pink Wool',    { all: 'wool_pink' }, { hardness: 2 }),
+  B(34, 'White Wool',   { all: 'wool_white' }, { hardness: 2 }),
+  B(35, 'Black Wool',   { all: 'wool_black' }, { hardness: 2 }),
+  B(36, 'Bounce Pad',   { all: 'bounce' }, { special: 'bounce', hardness: 4 }),
+  B(37, 'Gem Rock',     { all: 'gemrock' }, { hardness: 10, gems: 25, growable: false }),
+  B(38, 'World Lock',   { all: 'worldlock' }, { special: 'worldlock', hardness: 8, growable: false }),
+  B(39, 'Door',         { all: 'door' }, { special: 'door', opaque: false, hardness: 4, growable: false }),
+  B(40, 'Sign',         { all: 'sign' }, { special: 'sign', opaque: false, hardness: 4, growable: false }),
+];
+
+// ---------------------------------------------------------------------------
+// Generated block families (ids auto-assigned from 41+). Each carries a `gen`
+// descriptor so textures.js can draw it from a single source of truth.
+// ---------------------------------------------------------------------------
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function add(name, tile, gen, opts = {}) {
+  const id = BLOCKS.length;
+  BLOCKS.push(B(id, name, { all: tile }, { ...opts, gen }));
+  return id;
+}
+
+const CONCRETE = [['white', '#e9ecef'], ['orange', '#e8862a'], ['magenta', '#c845b0'], ['lightblue', '#4aa3e0'],
+  ['yellow', '#f0c020'], ['lime', '#86c020'], ['pink', '#e87aa8'], ['gray', '#4a4f58'], ['silver', '#9aa0aa'],
+  ['cyan', '#1b9aaa'], ['purple', '#7a30b0'], ['blue', '#2a44b0'], ['brown', '#7a4a2a'], ['green', '#4a7a2a'],
+  ['red', '#b02a2a'], ['black', '#15171c']];
+for (const [k, hex] of CONCRETE) add(`${cap(k)} Concrete`, `concrete_${k}`, { type: 'solid', color: hex }, { hardness: 4 });
+
+const WOOL2 = [['gray', '#5a5f68'], ['silver', '#aab0ba'], ['cyan', '#2bb0bf'], ['lime', '#96d030'],
+  ['magenta', '#d85ac0'], ['brown', '#8a5a3a'], ['skyblue', '#6ab8f0']];
+for (const [k, hex] of WOOL2) add(`${cap(k)} Wool`, `wool2_${k}`, { type: 'solid', color: hex }, { hardness: 2 });
+
+const GLASSC = [['red', '#e05a5a'], ['orange', '#e89a4a'], ['yellow', '#e8d24a'], ['green', '#5ac86a'],
+  ['blue', '#5a8ae0'], ['purple', '#a05ae0'], ['pink', '#e87ab0'], ['black', '#404048']];
+for (const [k, hex] of GLASSC) add(`${cap(k)} Glass`, `glassc_${k}`, { type: 'glass', color: hex }, { opaque: false, translucent: true, hardness: 2 });
+
+const NEON = [['white', '#f4f4ff'], ['red', '#ff4d5e'], ['green', '#4dff7a'], ['blue', '#4d9bff'],
+  ['yellow', '#ffe24d'], ['cyan', '#4df0ff'], ['pink', '#ff6ad0'], ['orange', '#ff9a3d']];
+for (const [k, hex] of NEON) add(`${cap(k)} Neon`, `glow_${k}`, { type: 'glow', color: hex }, { light: true, hardness: 2 });
+
+const PLANKV = [['birch', '#d8c89a'], ['spruce', '#6a4a2e'], ['dark', '#4a3420'], ['acacia', '#b85a2a'], ['bamboo', '#c8b860']];
+for (const [k, hex] of PLANKV) add(`${cap(k)} Planks`, `plank_${k}`, { type: 'plank', color: hex }, { hardness: 4 });
+
+const STONEV = [['granite', '#a87060'], ['diorite', '#d6d6d6'], ['andesite', '#8a8f96'], ['slate', '#4a4f58'],
+  ['basalt', '#3a3d44'], ['marblewhite', '#ececec'], ['marbleblack', '#2a2d34'], ['marbleblue', '#b8c8e0'], ['smoothstone', '#9a9aa0']];
+for (const [k, hex] of STONEV) add(`${cap(k)}`, `stonev_${k}`, { type: 'stone', color: hex }, { hardness: 6 });
+
+const BRICKV = [['blue', '#3a5a9a'], ['dark', '#40281e'], ['clay', '#c07040'], ['white', '#d0d0d8']];
+for (const [k, hex] of BRICKV) add(`${cap(k)} Bricks`, `brickv_${k}`, { type: 'brick', color: hex }, { hardness: 6 });
+
+const ORES = [['coal', '#26262a'], ['iron', '#d0b090'], ['gold', '#f0d060'], ['diamond', '#6fe0d8'],
+  ['ruby', '#e0405a'], ['emerald', '#40c060'], ['lapis', '#2a52c0'], ['amethyst', '#a060e0']];
+for (const [k, hex] of ORES) add(`${cap(k)} Ore`, `ore_${k}`, { type: 'ore', color: hex }, { hardness: 8 });
+
+const NATURAL = [
+  ['Clay', 'clay', '#b0b4bc', 3], ['Terracotta', 'terracotta', '#b5694a', 4], ['Mud', 'mud', '#4a3a2e', 2],
+  ['Podzol', 'podzol', '#5a3a22', 2], ['Red Sand', 'redsand', '#c86a3a', 2], ['Red Sandstone', 'redsandstone', '#b85a30', 4],
+  ['Coarse Dirt', 'coarsedirt', '#6a4a30', 2], ['Hay Bale', 'hay', '#d8b830', 2], ['Cactus', 'cactus', '#4a8a3a', 2],
+  ['Pumpkin', 'pumpkin', '#e0802a', 3], ['Melon', 'melon', '#6aa83a', 3], ['Mushroom Block', 'mushroomblock', '#d8c8b0', 2],
+  ['Bone Block', 'bone', '#e8e4d8', 4], ['Coral', 'coral', '#e86a8a', 2], ['Sponge', 'sponge', '#d8d060', 2],
+  ['Crate', 'crate', '#b2864a', 3], ['Barrel', 'barrel', '#8a5a30', 3], ['Bookshelf', 'bookshelf', '#a06a3a', 3],
+];
+for (const [name, k, hex, h] of NATURAL) add(name, `nat_${k}`, { type: 'solid', color: hex }, { hardness: h });
+
+const CLOUD = add('Cloud', 'cloud', { type: 'solid', color: '#eef2fa' }, { opaque: false, translucent: true, hardness: 1 });
+const SLIME = add('Slime Block', 'slime', { type: 'solid', color: '#6ad06a' }, { opaque: false, translucent: true, hardness: 2 });
+
+const METAL = [['Copper Block', 'copper', '#c87a4a', 8], ['Silver Block', 'silver', '#d8dce0', 9],
+  ['Bronze Block', 'bronze', '#b08040', 9], ['Quartz Block', 'quartz', '#ececec', 6], ['Amethyst Block', 'amethystb', '#a060e0', 9]];
+for (const [name, k, hex, h] of METAL) add(name, `metal_${k}`, { type: 'sparkle', color: hex }, { hardness: h });
+
+add('TNT', 'deco_tnt', { type: 'solid', color: '#c03028' }, { hardness: 2 });
+add('Purple Crystal', 'deco_crystal', { type: 'sparkle', color: '#b070f0' }, { light: true, hardness: 6 });
+add('Glowstone', 'deco_glowstone', { type: 'glow', color: '#f0d878' }, { light: true, hardness: 3 });
+
+// Area locks (Growtopia-style): protect a square region of radius `lockR`.
+function addLock(name, tile, type, r) {
+  const id = BLOCKS.length;
+  const b = B(id, name, { all: tile }, { special: 'lock', hardness: 8, growable: false });
+  b.lockType = type; b.lockR = r;
+  BLOCKS.push(b);
+  return id;
+}
+export const SMALL_LOCK = addLock('Small Lock', 'lock_small', 'small', 2); // 5×5
+export const BIG_LOCK = addLock('Big Lock', 'lock_big', 'big', 5);         // 11×11
+export const HUGE_LOCK = addLock('Huge Lock', 'lock_huge', 'huge', 10);    // 21×21
+
+// The Main Door — spawn point; punch it to exit to the World Menu. Unbreakable.
+export const MAIN_DOOR = (() => {
+  const id = BLOCKS.length;
+  BLOCKS.push(B(id, 'Main Door', { all: 'maindoor' }, { special: 'maindoor', unbreakable: true, hardness: 999, growable: false, opaque: false }));
+  return id;
+})();
+
+// Diamond Lock — a shiny premium world lock worth 100 World Locks (currency).
+export const DIAMOND_LOCK = (() => {
+  const id = BLOCKS.length;
+  BLOCKS.push(B(id, 'Diamond Lock', { all: 'diamondlock' }, { special: 'worldlock', hardness: 12, growable: false }));
+  return id;
+})();
+
+// --- Functional / interactive blocks (Growtopia-style mechanisms) ----------
+function pushB(name, tiles, opts) { const id = BLOCKS.length; BLOCKS.push(B(id, name, tiles, opts)); return id; }
+
+// Pain blocks: 5 contacts (with ~5s decay) = death. Deadly = instant kill.
+export const SPIKES      = pushB('Spikes',       { all: 'spikes' },      { special: 'spike', pain: true,  opaque: false, hardness: 4, growable: false });
+export const DEATH_SPIKES = pushB('Death Spikes', { all: 'deathspikes' }, { special: 'spike', deadly: true, opaque: false, hardness: 6, growable: false, light: true });
+// Checkpoint: walk through to set your respawn point. Non-solid.
+export const CHECKPOINT  = pushB('Checkpoint',   { all: 'checkpoint' },  { special: 'checkpoint', solid: false, opaque: false, hardness: 4, growable: false, light: true });
+// Platform: one-way — jump up through it, land/stand on top.
+export const PLATFORM    = pushB('Platform',     { all: 'platform' },    { special: 'platform', solid: false, oneway: true, opaque: false, hardness: 3, growable: false });
+// Portal: touch to teleport (access-gated). Door (39): press up to teleport.
+export const PORTAL      = pushB('Portal',       { all: 'portal' },      { special: 'portal', solid: false, opaque: false, hardness: 5, growable: false, light: true });
+// Entrance / Gate: run through only if you have world access, else it's solid.
+export const GATE        = pushB('Entrance',     { all: 'gate' },        { special: 'gate', solid: false, opaque: false, hardness: 5, growable: false });
+
+export const DOOR = 39, SIGN = 40;
+
+export const MAX_BLOCK_ID = BLOCKS.length - 1;
+
+// Default growable: anything not explicitly set and not special/unbreakable.
+for (const b of BLOCKS) {
+  if (!b) continue;
+  if (b.growable === undefined) {
+    b.growable = !b.unbreakable && b.special !== 'worldlock';
+  }
+}
+
+export function getBlockDef(id) {
+  return (id > 0 && id <= MAX_BLOCK_ID) ? BLOCKS[id] : null;
+}
+export function isSolid(id)       { const b = getBlockDef(id); return !!(b && b.solid); }
+export function isOpaque(id)      { const b = getBlockDef(id); return !!(b && b.opaque); }
+export function isUnbreakable(id) { const b = getBlockDef(id); return !!(b && b.unbreakable); }
+export function blockHardness(id) { const b = getBlockDef(id); return b ? b.hardness : 1; }
+export function blockSpecial(id)  { const b = getBlockDef(id); return b ? b.special : null; }
+export function isPain(id)        { const b = getBlockDef(id); return !!(b && b.pain); }
+export function isDeadly(id)      { const b = getBlockDef(id); return !!(b && b.deadly); }
+export function isOneWay(id)      { const b = getBlockDef(id); return !!(b && b.oneway); }
+
+export function tileForFace(id, face) {
+  const b = getBlockDef(id);
+  if (!b) return null;
+  return b.tiles[face] || b.tiles.all || null;
+}
+
+// A representative colour for each block (used for seed tints / UI accents).
+export const BLOCK_COLOR = {
+  1: '#5aa046', 2: '#7a5230', 3: '#86868a', 4: '#787880', 5: '#78563a', 6: '#b2864a',
+  7: '#3a7a34', 8: '#e0d29e', 9: '#a4493a', 10: '#bfe6ff', 11: '#8a8a8e', 12: '#eceff8',
+  13: '#e2be46', 14: '#f0c460', 15: '#3a76ce', 16: '#424246', 17: '#e8612a',
+  18: '#bfe0ff', 19: '#2a2436', 20: '#6a8a52', 21: '#d8c88a', 22: '#8a8278', 23: '#c8c4b8',
+  24: '#7fe8e0', 25: '#e0405a', 26: '#40c060', 27: '#c0392b', 28: '#e07b26', 29: '#e8c838',
+  30: '#4aa83a', 31: '#3a62c0', 32: '#8a3ec0', 33: '#e86aa6', 34: '#f0f0f0', 35: '#2a2a2e',
+  36: '#e85aa0', 37: '#5a5a66', 38: '#d4b84a', 39: '#8a5a30', 40: '#b2864a',
+};
+// Fill colours for every generated block from its gen descriptor.
+for (const b of BLOCKS) {
+  if (b && BLOCK_COLOR[b.id] === undefined) BLOCK_COLOR[b.id] = (b.gen && b.gen.color) || '#9aa0aa';
+}
+
+// Blocks rendered in the see-through pass (glass, water, ice, stained glass…).
+export const TRANSLUCENT = new Set();
+for (const b of BLOCKS) if (b && b.translucent) TRANSLUCENT.add(b.id);

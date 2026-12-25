@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>CubicWorld — 2D Block MMO</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Register / Login -->
+  <div id="login-overlay" class="overlay">
+    <div class="login-card">
+      <h1>CUBIC<span>WORLD</span></h1>
+      <p class="tagline">A 2D block-building MMO — break, build, farm, splice, trade.</p>
+      <div id="auth-tabs">
+        <button id="tab-login" class="active">Log In</button>
+        <button id="tab-register">Register</button>
+      </div>
+      <label>Player name <input id="in-name" maxlength="16" autocomplete="off" placeholder="2–16 letters/numbers" /></label>
+      <label>Password <input id="in-pass" type="password" autocomplete="off" placeholder="protects your account" /></label>
+      <label id="confirm-row" class="hidden">Confirm password <input id="in-pass2" type="password" autocomplete="off" placeholder="re-type password" /></label>
+      <button id="btn-play">LOG IN</button>
+      <div id="login-error" class="error"></div>
+      <p class="hint">The first account created becomes <b>admin</b>. In chat, type <code>/admin cubicadmin</code> to elevate.</p>
+    </div>
+  </div>
+
+  <!-- World entry menu (Growtopia-style) -->
+  <div id="world-menu" class="overlay hidden">
+    <div class="wm-card">
+      <div class="wm-head">
+        <div class="wm-avatar"><canvas id="wm-portrait" width="96" height="120"></canvas></div>
+        <div class="wm-id">
+          <div class="wm-name" id="wm-name">Player</div>
+          <div class="wm-sub"><span id="wm-gems" class="gems">0</span> · <span id="wm-level">Lv 1</span></div>
+        </div>
+        <button id="wm-logout" title="Log out">⎋</button>
+      </div>
+      <div class="wm-door">🚪</div>
+      <div class="wm-prompt">What world would you like to visit?</div>
+      <div class="wm-go">
+        <input id="wm-input" maxlength="24" autocomplete="off" placeholder="WORLD NAME" />
+        <button id="wm-enter">Enter World</button>
+      </div>
+      <div class="wm-hint">Type a name and hit Enter — an unused name becomes your new world!</div>
+      <div class="wm-section">Top Worlds</div>
+      <div id="wm-featured" class="wm-list"></div>
+      <div class="wm-section">Recently Visited</div>
+      <div id="wm-recent" class="wm-list"></div>
+    </div>
+  </div>
+
+  <!-- In-game HUD -->
+  <div id="hud" class="hidden">
+    <!-- top-left: avatar, name, level/xp -->
+    <div id="hud-player">
+      <canvas id="portrait" width="64" height="80"></canvas>
+      <div class="hp-info">
+        <div class="hp-name" id="hp-name">Player</div>
+        <div class="hp-xpbar"><div id="hp-xpfill"></div><span id="hp-level">Lv 1</span></div>
+      </div>
+    </div>
+
+    <!-- top-centre: world name -->
+    <div id="hud-world">
+      <div id="world-name">—</div>
+      <div id="world-sub"><span id="world-owner"></span> <span id="pop"></span></div>
+    </div>
+
+    <!-- top-right: gems + store -->
+    <div id="hud-gems"><span id="stat-gems" class="gems">0</span><button id="btn-store" title="Store (P)">🛒</button></div>
+    <span id="stat-level" class="hidden"></span>
+
+    <div id="held-name"></div>
+
+    <!-- bottom: quick inventory bar + quick buttons -->
+    <div id="bottombar">
+      <button class="qbtn" id="btn-exit" title="Exit to world menu">🚪</button>
+      <div id="invbar"></div>
+      <button class="qbtn" data-panel="craft" title="Craft &amp; Splice (C)">⚒</button>
+      <button class="qbtn" data-panel="wardrobe" title="Wardrobe (G)">👕</button>
+    </div>
+
+    <!-- drag-up inventory drawer (Growtopia-style) -->
+    <div id="inv-handle">🎒 <b>Inventory</b> <span class="chev">▲</span></div>
+    <div id="inv-drawer">
+      <div id="inv-grip"><span></span></div>
+      <div id="inv-drawer-head"><span id="inv-sel-name">Backpack</span></div>
+      <div id="inv-body">
+        <div id="inv-grid"></div>
+        <div id="inv-actions">
+          <button data-act="recycle">♻<span>RECYCLE</span></button>
+          <button data-act="store">🛒<span>STORE</span></button>
+          <button data-act="drop">⬇<span>DROP</span></button>
+          <button data-act="info">ⓘ<span>INFO</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="chat">
+      <div id="chatlog"></div>
+      <input id="chatinput" maxlength="200" placeholder="Press Enter to chat  ·  /help for commands" class="hidden" />
+    </div>
+
+    <div id="toasts"></div>
+
+    <div id="controls-hint">
+      <b>A/D</b> move · <b>W/Space</b> jump · hold the <b>Fist</b> (slot 1) + click to punch · hold a <b>block</b> + click to place ·
+      <b>Shift</b> background · <b>Q</b> drop held · <b>Enter</b> chat · drag <b>⬆</b> for inventory
+    </div>
+  </div>
+
+  <!-- Modal panel (shop / craft / wardrobe / backpack) -->
+  <div id="panel" class="overlay hidden">
+    <div class="panel-card">
+      <div class="panel-head">
+        <div id="panel-tabs"></div>
+        <button id="panel-close">✕</button>
+      </div>
+      <div id="panel-sub"></div>
+      <div id="panel-body"></div>
+    </div>
+  </div>
+
+  <!-- Wrench config modal (doors / portals / entrances / signs) -->
+  <div id="modal" class="overlay hidden">
+    <div class="modal-card">
+      <div class="modal-title" id="modal-title">Configure</div>
+      <div id="modal-body"></div>
+      <div class="modal-actions">
+        <button id="modal-cancel" class="mbtn-ghost">Cancel</button>
+        <button id="modal-ok" class="mbtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sign / display popup -->
+  <div id="sign-pop" class="hidden"></div>
+
+  <script type="module" src="/js/main.js"></script>
+  <script>
+    (function () {
+      var err = document.getElementById('login-error');
+      if (location.protocol === 'file:') { err.textContent = 'Open the game through the server (http://localhost:3000 or http://[::1]:3000) — not as a local file.'; return; }
+      setTimeout(function () {
+        if (!window.game && err && !err.textContent) { err.textContent = 'Game scripts did not load — use an up-to-date browser, or press F12 and check the Console.'; }
+      }, 3000);
+    })();
+  </script>
+</body>
+</html>

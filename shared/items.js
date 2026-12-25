@@ -1,0 +1,235 @@
+// Unified item registry: every block is an item (id == block id), plus seeds,
+// tools and cosmetics. Shared by server and browser.
+import { BLOCKS, getBlockDef, blockHardness, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, DIAMOND_LOCK, SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, PORTAL, GATE } from './blocks.js';
+export { DIAMOND_LOCK };
+export const WORLD_LOCK = 38;
+
+// Item id ranges:
+//   1..40     blocks (placeable)
+//   1000+id   seed of block `id`
+//   501..599  tools
+//   601..699  cosmetics
+export const SEED_BASE = 1000;
+export const seedIdFor = (blockId) => SEED_BASE + blockId;
+export const blockIdOfSeed = (seedId) => seedId - SEED_BASE;
+export const isSeedId = (id) => id > SEED_BASE;
+
+export const ITEMS = {}; // id -> def
+
+function reg(def) { ITEMS[def.id] = def; return def; }
+
+// --- blocks as items + their seeds ---------------------------------------
+for (const b of BLOCKS) {
+  if (!b) continue;
+  reg({
+    id: b.id, name: b.name, kind: 'block', blockId: b.id,
+    tile: b.tiles.all || b.tiles.side, stack: 999, hardness: b.hardness,
+  });
+  if (b.growable) {
+    reg({
+      id: seedIdFor(b.id), name: `${b.name} Seed`, kind: 'seed',
+      grows: b.id, stack: 999, color: b.id, rarity: seedRarity(b.hardness),
+    });
+  }
+}
+
+function seedRarity(hardness) {
+  if (hardness >= 14) return 5;
+  if (hardness >= 10) return 4;
+  if (hardness >= 6) return 3;
+  if (hardness >= 4) return 2;
+  return 1;
+}
+
+// --- the Fist: always hotbar slot 1; hold it to punch/break ---------------
+export const FIST = 700;
+reg({ id: FIST, name: 'Fist', kind: 'fist', stack: 1, tile: 'fist' });
+
+// --- tools: increase mining damage per hit -------------------------------
+// Fist (no item) deals 1 dmg. Pickaxes deal more, so blocks break in fewer hits.
+reg({ id: 501, name: 'Wood Pickaxe',    kind: 'tool', power: 2, stack: 1, tile: 'tool_wood' });
+reg({ id: 502, name: 'Stone Pickaxe',   kind: 'tool', power: 3, stack: 1, tile: 'tool_stone' });
+reg({ id: 503, name: 'Iron Pickaxe',    kind: 'tool', power: 5, stack: 1, tile: 'tool_iron' });
+reg({ id: 504, name: 'Diamond Pickaxe', kind: 'tool', power: 8, stack: 1, tile: 'tool_diamond' });
+reg({ id: 505, name: 'Wrench',          kind: 'tool', power: 1, stack: 1, tile: 'tool_wrench', util: 'wrench' });
+
+// --- cosmetics: worn on the avatar across body slots ---------------------
+// slots: hat | face | back | hand | feet | body
+function cos(id, name, slot, style, extra = {}) {
+  reg({ id, name, kind: 'cosmetic', slot, style, stack: 1, tile: extra.tile || `cos_${slot}`, color: extra.color, rarity: extra.rarity || 1, fly: !!extra.fly, effect: extra.effect || null });
+}
+// hats
+cos(601, 'Top Hat',        'hat', 'tophat',    { tile: 'cos_tophat' });
+cos(602, 'Golden Crown',   'hat', 'crown',     { tile: 'cos_crown', rarity: 5 });
+cos(603, 'Propeller Hat',  'hat', 'propeller', { tile: 'cos_prop' });
+cos(606, 'Wizard Hat',     'hat', 'wizard',    { color: '#5b3ea8', rarity: 3 });
+cos(607, 'Pirate Hat',     'hat', 'pirate',    { color: '#20232a', rarity: 2 });
+cos(608, 'Halo',           'hat', 'halo',      { color: '#ffe36b', rarity: 4 });
+cos(609, 'Devil Horns',    'hat', 'horns',     { color: '#c0392b', rarity: 3 });
+cos(610, 'Party Cap',      'hat', 'party',     { color: '#e85aa0' });
+// face
+cos(620, 'Sunglasses',     'face', 'sunglasses', { color: '#15151a' });
+cos(621, 'Nerd Glasses',   'face', 'glasses',    { color: '#222' });
+cos(622, 'Monocle',        'face', 'monocle',    { color: '#E6C446', rarity: 3 });
+cos(623, 'Eye Patch',      'face', 'eyepatch',   { color: '#111' });
+// back — wings grant flight (extra mid-air jumps + glide)
+cos(604, 'Angel Wings',    'back', 'angel',   { tile: 'cos_wings', rarity: 4, fly: true });
+cos(605, 'Bat Wings',      'back', 'bat',      { tile: 'cos_batwings', rarity: 3, fly: true });
+cos(630, 'Hero Cape',      'back', 'cape',     { color: '#c0392b', rarity: 2 });
+cos(631, 'Jetpack',        'back', 'jetpack',  { color: '#8a8a90', rarity: 3, fly: true });
+cos(632, 'Dragon Wings',   'back', 'dragon',   { color: '#2f7d4f', rarity: 5, fly: true });
+cos(633, 'Fairy Wings',    'back', 'fairy',    { color: '#9ad8ff', rarity: 4, fly: true });
+// hand (held)
+cos(640, 'Sword',          'hand', 'sword',    { color: '#d8d8e0', rarity: 2 });
+cos(641, 'Magic Wand',     'hand', 'wand',     { color: '#8a3ec0', rarity: 3 });
+cos(642, 'Torch',          'hand', 'torch',    { color: '#e8a030' });
+cos(643, 'Balloon',        'hand', 'balloon',  { color: '#e85aa0' });
+// feet
+cos(650, 'Boots',          'feet', 'boots',    { color: '#5a3a1e' });
+cos(651, 'Rocket Boots',   'feet', 'rocket',   { color: '#c0392b', rarity: 3 });
+// body (outfit)
+cos(660, 'Tuxedo',         'body', 'tuxedo',   { color: '#1b1b22', rarity: 2 });
+cos(661, 'Knight Armor',   'body', 'armor',    { color: '#b8bcc8', rarity: 3 });
+cos(662, 'Spacesuit',      'body', 'spacesuit',{ color: '#dfe6ef', rarity: 4 });
+cos(663, 'Hoodie',         'body', 'hoodie',   { color: '#3a62c0' });
+cos(664, 'Raincoat',       'body', 'raincoat', { color: '#f0c020' });
+// extra hats / face / hand / feet to round out the wardrobe
+cos(611, 'Cowboy Hat',     'hat',  'cowboy',   { color: '#8a5a2a', rarity: 2 });
+cos(612, 'Beanie',         'hat',  'beanie',   { color: '#c0392b' });
+cos(624, 'Mustache',       'face', 'mustache', { color: '#3a2a1a' });
+cos(625, 'Clown Nose',     'face', 'clownnose',{ color: '#e0402a' });
+cos(644, 'Shield',         'hand', 'shield',   { color: '#b0b4c0', rarity: 2 });
+cos(645, 'Pickaxe (Prop)', 'hand', 'pickprop', { color: '#9a9aa0' });
+cos(652, 'Sandals',        'feet', 'sandals',  { color: '#c8a060' });
+
+// --- RARE wings & items (splice/pack/drop only) --------------------------
+// Signature wings emit a particle trail when you jump (visible to everyone).
+cos(634, 'Phoenix Wings',  'back', 'phoenix',  { color: '#ff7a2a', rarity: 6, fly: true, effect: 'fire' });
+cos(635, 'Crystal Wings',  'back', 'crystal',  { color: '#7fe8ff', rarity: 5, fly: true, effect: 'frost' });
+cos(636, 'Shadow Wings',   'back', 'shadow',   { color: '#5a4a72', rarity: 5, fly: true, effect: 'shadow' });
+cos(637, 'Rainbow Wings',  'back', 'rainbow',  { color: '#ff5ab0', rarity: 7, fly: true, effect: 'sparkle' });
+cos(638, 'Golden Wings',   'back', 'goldwing', { color: '#ffd24a', rarity: 6, fly: true, effect: 'sparkle' });
+cos(639, 'Butterfly Wings','back', 'butterfly',{ color: '#e86af0', rarity: 4, fly: true });
+// requested signature wings
+cos(667, 'Devil Wings',        'back', 'devil',     { color: '#c0392b', rarity: 4, fly: true, effect: 'embers' });
+cos(668, 'Nightmare Wings',    'back', 'nightmare', { color: '#4c1d95', rarity: 7, fly: true, effect: 'shadow' });
+cos(669, 'Autumn Wings',       'back', 'autumn',    { color: '#e67e22', rarity: 5, fly: true, effect: 'leaves' });
+cos(670, 'Golden Angel Wings', 'back', 'goldangel', { color: '#ffd700', rarity: 6, fly: true, effect: 'sparkle' });
+cos(613, 'Diamond Crown',  'hat',  'crown',    { color: '#7fe8e0', rarity: 6 });
+cos(614, 'Viking Helm',    'hat',  'viking',   { color: '#b8bcc8', rarity: 3 });
+cos(615, 'Demon Horns',    'hat',  'horns',    { color: '#7a1020', rarity: 5 });
+cos(626, 'Cyber Visor',    'face', 'sunglasses',{ color: '#19b9ff', rarity: 4 });
+cos(646, 'Flaming Sword',  'hand', 'sword',    { color: '#ff6a2a', rarity: 5 });
+cos(647, 'Excalibur',      'hand', 'sword',    { color: '#aef0ff', rarity: 7 });
+cos(665, 'Dragon Armor',   'body', 'armor',    { color: '#2f7d4f', rarity: 6 });
+cos(666, 'Cyber Suit',     'body', 'spacesuit',{ color: '#19b9ff', rarity: 5 });
+
+export const COSMETIC_SLOTS = ['hat', 'face', 'back', 'hand', 'feet', 'body'];
+export const ALL_COSMETICS = Object.values(ITEMS).filter((i) => i.kind === 'cosmetic');
+
+// Rarity tiers (Growtopia-style) for UI labels/colours.
+export const RARITY = [
+  { max: 1, name: 'Common',    color: '#b8c4d0' },
+  { max: 2, name: 'Uncommon',  color: '#52c76a' },
+  { max: 3, name: 'Rare',      color: '#4aa3ff' },
+  { max: 4, name: 'Epic',      color: '#b06af0' },
+  { max: 5, name: 'Legendary', color: '#ffb000' },
+  { max: 6, name: 'Mythic',    color: '#ff5a7a' },
+  { max: 99, name: 'Ultra',    color: '#19d2ff' },
+];
+export function rarityOf(id) { const d = getItem(id); return d ? (d.rarity || 1) : 1; }
+export function rarityInfo(r) { for (const t of RARITY) if (r <= t.max) return t; return RARITY[RARITY.length - 1]; }
+
+// --- packs: buy with gems, roll randomized contents server-side ----------
+// kind:'pack'. `roll` describes how the server fills it.
+export const PACKS = [
+  { id: 701, name: 'Clothes Pack',      price: 50,   roll: { type: 'cosmetic', maxRarity: 2, count: 1 } },
+  { id: 702, name: 'Rare Clothes Pack', price: 600,  roll: { type: 'cosmetic', maxRarity: 6, minRarity: 3, count: 1 } },
+  { id: 708, name: 'Legendary Pack',    price: 6000, roll: { type: 'cosmetic', maxRarity: 7, minRarity: 5, count: 1 } },
+  { id: 703, name: 'Starter Seed Pack', price: 40,   roll: { type: 'seed', maxRarity: 2, count: 3 } },
+  { id: 704, name: 'Rare Seed Pack',    price: 1000, roll: { type: 'seed', maxRarity: 5, minRarity: 3, count: 5 } },
+  { id: 705, name: 'Builder Block Pack',price: 120,  roll: { type: 'blocks', pool: [3, 6, 11, 9, 10], each: 30 } },
+  { id: 706, name: 'Pixel Pack',        price: 300,  roll: { type: 'blocks', pool: [27, 28, 29, 30, 31, 32, 33, 34, 35], each: 25 } },
+  { id: 707, name: 'Gem Pack',          price: 250,  roll: { type: 'gems', min: 200, max: 400 } },
+];
+export const PACK_BY_ID = {};
+for (const p of PACKS) { PACK_BY_ID[p.id] = p; reg({ id: p.id, name: p.name, kind: 'pack', stack: 99, tile: 'pack' }); }
+
+// Diamond Lock is Mythic and worth 100 World Locks (Growtopia lock currency).
+if (ITEMS[DIAMOND_LOCK]) ITEMS[DIAMOND_LOCK].rarity = 6;
+export const LOCK_UPGRADE = { [WORLD_LOCK]: { to: DIAMOND_LOCK, ratio: 100 } };     // 100 WL -> 1 DL
+export const LOCK_DOWNGRADE = { [DIAMOND_LOCK]: { to: WORLD_LOCK, ratio: 100 } };    // 1 DL -> 100 WL
+
+export function getItem(id) { return ITEMS[id] || null; }
+export function itemName(id) { const i = getItem(id); return i ? i.name : `#${id}`; }
+export function maxStack(id) { const i = getItem(id); return i ? (i.stack || 999) : 999; }
+
+// Hits needed to break `blockId` with a given tool power.
+export function hitsToBreak(blockId, toolPower = 1) {
+  return Math.max(1, Math.ceil(blockHardness(blockId) / Math.max(1, toolPower)));
+}
+
+// Seconds for a seed to grow into a harvestable tree — rarer = longer.
+export function seedGrowSeconds(seedId) {
+  const d = getItem(seedId);
+  const rarity = d ? (d.rarity || 1) : 1;
+  return 10 + rarity * 8; // 18s (common) .. 50s (rarest)
+}
+export function formatDuration(secs) {
+  secs = Math.round(secs);
+  if (secs < 60) return `${secs}s`;
+  const m = Math.floor(secs / 60), s = secs % 60;
+  return s ? `${m}m ${s}s` : `${m}m`;
+}
+
+// --- the shop (Growtopia-style): you CANNOT buy every block/seed. Buy a few
+// basic blocks, the base splice seeds, packs, tools, locks and common clothes.
+// Everything else — colours, metals, gems, rare wings — comes from SPLICING,
+// packs, or drops.
+export const SHOP = [
+  // basic building blocks only
+  { id: 2, price: 1, cat: 'blocks' }, { id: 4, price: 2, cat: 'blocks' }, { id: 6, price: 2, cat: 'blocks' },
+  { id: 8, price: 1, cat: 'blocks' }, { id: 5, price: 3, cat: 'blocks' }, { id: 10, price: 5, cat: 'blocks' },
+  { id: 9, price: 4, cat: 'blocks' }, { id: 11, price: 4, cat: 'blocks' },
+  // BASE splice seeds — the roots of the tech tree. Buy these, then splice up!
+  { id: seedIdFor(2), price: 5, cat: 'seeds' }, { id: seedIdFor(3), price: 8, cat: 'seeds' },
+  { id: seedIdFor(17), price: 15, cat: 'seeds' }, { id: seedIdFor(8), price: 6, cat: 'seeds' },
+  { id: seedIdFor(10), price: 10, cat: 'seeds' }, { id: seedIdFor(5), price: 8, cat: 'seeds' },
+  { id: seedIdFor(1), price: 5, cat: 'seeds' }, { id: seedIdFor(7), price: 6, cat: 'seeds' },
+  // tools
+  { id: 501, price: 50, cat: 'tools' }, { id: 502, price: 200, cat: 'tools' }, { id: 503, price: 800, cat: 'tools' },
+  { id: 504, price: 3000, cat: 'tools' }, { id: 505, price: 150, cat: 'tools' },
+  // world / locks
+  { id: 36, price: 100, cat: 'world' }, { id: 38, price: 2000, cat: 'world' }, { id: 39, price: 60, cat: 'world' },
+  { id: 40, price: 20, cat: 'world' }, { id: SMALL_LOCK, price: 50, cat: 'world' }, { id: BIG_LOCK, price: 500, cat: 'world' }, { id: HUGE_LOCK, price: 2000, cat: 'world' },
+  // mechanisms — interactive / hazard blocks (Growtopia-style)
+  { id: SPIKES, price: 25, cat: 'mech' }, { id: DEATH_SPIKES, price: 150, cat: 'mech' }, { id: CHECKPOINT, price: 40, cat: 'mech' },
+  { id: PLATFORM, price: 8, cat: 'mech' }, { id: PORTAL, price: 120, cat: 'mech' }, { id: GATE, price: 80, cat: 'mech' },
+  // packs (the main way to get colours, rare clothes & rare wings)
+  { id: 705, price: 120, cat: 'packs' }, { id: 706, price: 300, cat: 'packs' }, { id: 703, price: 40, cat: 'packs' },
+  { id: 704, price: 1000, cat: 'packs' }, { id: 701, price: 50, cat: 'packs' }, { id: 702, price: 600, cat: 'packs' },
+  { id: 708, price: 6000, cat: 'packs' }, { id: 707, price: 250, cat: 'packs' },
+  // wearables — common/uncommon only; RARE wings & items come from packs/splicing/drops
+  { id: 601, price: 500, cat: 'wear' }, { id: 603, price: 800, cat: 'wear' }, { id: 606, price: 700, cat: 'wear' },
+  { id: 607, price: 600, cat: 'wear' }, { id: 610, price: 200, cat: 'wear' }, { id: 620, price: 300, cat: 'wear' },
+  { id: 621, price: 150, cat: 'wear' }, { id: 623, price: 250, cat: 'wear' }, { id: 630, price: 600, cat: 'wear' },
+  { id: 642, price: 150, cat: 'wear' }, { id: 643, price: 120, cat: 'wear' }, { id: 650, price: 250, cat: 'wear' },
+  { id: 660, price: 700, cat: 'wear' }, { id: 663, price: 300, cat: 'wear' }, { id: 664, price: 300, cat: 'wear' },
+  { id: 611, price: 400, cat: 'wear' }, { id: 612, price: 150, cat: 'wear' }, { id: 624, price: 120, cat: 'wear' },
+  { id: 625, price: 100, cat: 'wear' }, { id: 645, price: 200, cat: 'wear' }, { id: 652, price: 120, cat: 'wear' },
+];
+
+export const SHOP_PRICE = {};
+for (const s of SHOP) SHOP_PRICE[s.id] = s.price;
+export const SHOP_CAT = {};
+for (const s of SHOP) SHOP_CAT[s.id] = s.cat;
+
+// Starter inventory handed to brand-new players.
+export const STARTER_INVENTORY = {
+  [2]: 50,              // dirt
+  [6]: 25,              // planks
+  [seedIdFor(1)]: 3,    // grass seeds
+  [seedIdFor(27)]: 2,   // red wool seeds
+  [seedIdFor(31)]: 2,   // blue wool seeds
+};
+export const STARTER_GEMS = 100;

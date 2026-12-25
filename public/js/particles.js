@@ -1,0 +1,72 @@
+// 2D particles: block-break bursts + Growtopia-style wing trail effects
+// (fire embers, dark smoke, falling leaves, sparkles) emitted on jump/flight.
+const pick = (a) => a[(Math.random() * a.length) | 0];
+
+export class Particles {
+  constructor() { this.live = []; }
+
+  burst(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      this.live.push({
+        x, y, vx: (Math.random() - 0.5) * 6, vy: -Math.random() * 6 - 1,
+        life: 0.4 + Math.random() * 0.4, age: 0, color, size: 0.08 + Math.random() * 0.1,
+        grav: 26, shape: 'rect', spin: 0, rot: 0, grow: 0,
+      });
+    }
+  }
+
+  // wing trail — style-specific particles emitted behind a flying player
+  trail(x, y, style, count = 2) {
+    const make = TRAIL[style]; if (!make) return;
+    for (let i = 0; i < count; i++) this.live.push({ x, y, age: 0, rot: Math.random() * 6.28, ...make() });
+  }
+
+  update(dt) {
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const p = this.live[i];
+      p.age += dt;
+      if (p.age >= p.life) { this.live.splice(i, 1); continue; }
+      p.vy += (p.grav ?? 26) * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.spin) p.rot += p.spin * dt;
+    }
+  }
+
+  draw(ctx, cam) {
+    const T = cam.TILE;
+    for (const p of this.live) {
+      const sx = (p.x - cam.x) * T + cam.w / 2;
+      const sy = (p.y - cam.y) * T + cam.h / 2;
+      const k = p.age / p.life;
+      ctx.globalAlpha = Math.max(0, 1 - k);
+      ctx.fillStyle = p.color;
+      const s = (p.size + (p.grow || 0) * k) * T;
+      if (p.shape === 'circle') { ctx.beginPath(); ctx.arc(sx, sy, s / 2, 0, 7); ctx.fill(); }
+      else if (p.shape === 'star') { drawStar(ctx, sx, sy, s * 0.6, p.rot); }
+      else if (p.shape === 'leaf') { drawLeaf(ctx, sx, sy, s, p.rot); }
+      else ctx.fillRect(sx - s / 2, sy - s / 2, s, s);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawStar(ctx, x, y, r, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.beginPath();
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); ctx.lineTo(Math.cos(a + 0.785) * r * 0.32, Math.sin(a + 0.785) * r * 0.32); }
+  ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function drawLeaf(ctx, x, y, r, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.beginPath();
+  ctx.moveTo(0, -r); ctx.quadraticCurveTo(r, 0, 0, r); ctx.quadraticCurveTo(-r, 0, 0, -r);
+  ctx.closePath(); ctx.fill(); ctx.restore();
+}
+
+const R = Math.random;
+const TRAIL = {
+  fire:    () => ({ color: pick(['#ffe36b', '#ff9a2a', '#ff5a1e']), vx: (R() - 0.5) * 1.6, vy: -1 - R() * 1.6, grav: -9, life: 0.4 + R() * 0.3, size: 0.07 + R() * 0.06, shape: 'circle', grow: 0, spin: 0 }),
+  embers:  () => ({ color: pick(['#ff7a3a', '#d8321e', '#ffb36a']), vx: (R() - 0.5) * 1.8, vy: -0.6 - R() * 1.4, grav: -6, life: 0.4 + R() * 0.3, size: 0.05 + R() * 0.05, shape: 'circle', spin: 0 }),
+  shadow:  () => ({ color: pick(['#3a2456', '#1a1030', '#4c1d95']), vx: (R() - 0.5) * 1.2, vy: -0.5 - R(), grav: -4, life: 0.55 + R() * 0.4, size: 0.08 + R() * 0.07, shape: 'circle', grow: 0.12, spin: 0 }),
+  leaves:  () => ({ color: pick(['#e67e22', '#a0522d', '#d97706', '#b5651d']), vx: (R() - 0.5) * 2.6, vy: -0.3 - R() * 0.5, grav: 7, life: 0.9 + R() * 0.7, size: 0.1 + R() * 0.06, shape: 'leaf', spin: (R() - 0.5) * 9 }),
+  sparkle: () => ({ color: pick(['#fff6c0', '#ffd700', '#ffffff']), vx: (R() - 0.5) * 1.8, vy: -0.5 - R() * 1.2, grav: 2, life: 0.4 + R() * 0.45, size: 0.05 + R() * 0.06, shape: 'star', spin: (R() - 0.5) * 6 }),
+  frost:   () => ({ color: pick(['#cdf4ff', '#7fe8ff', '#ffffff']), vx: (R() - 0.5) * 1.6, vy: -0.3 - R(), grav: 3, life: 0.5 + R() * 0.4, size: 0.05 + R() * 0.05, shape: 'star', spin: (R() - 0.5) * 5 }),
+};

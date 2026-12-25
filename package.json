@@ -1,0 +1,20 @@
+{
+  "name": "cubicworld",
+  "version": "0.1.0",
+  "description": "A 3D block-based realtime multiplayer MMO for the browser, inspired by Cubic Castles and Growtopia.",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}
