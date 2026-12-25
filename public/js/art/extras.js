@@ -29,6 +29,15 @@ def('storage', (ctx) => {
   cel(ctx, R(2, 4.6, 28, 7.6, 3), pal('#dba35e'), S); for (const x of [7, 22]) { rr(ctx, x, 4.6, 3.2, 25.6, 0.8); fill(ctx, STEEL.dk); rr(ctx, x + 0.6, 5, 1, 24.8, 0.5); fill(ctx, STEEL.lt); }
   cel(ctx, R(13.2, 9.6, 5.6, 7, 1.6), GOLD, { ...S, w: 1.3 }); el(ctx, 16, 12.6, 1.1); fill(ctx, GOLD.ol);
 });
+// a pirate's chest: round lid, gold bands, and light from the crack
+def('treasure', (ctx) => {
+  shadow(ctx, 13); glow(ctx, 16, 17, 13, '#ffd95a', 0.45);
+  cel(ctx, R(3, 16, 26, 14.4, 2.6), pal('#a8602c'), { ...S, in: (c) => { for (const y of [21, 26]) { c.fillStyle = '#7a3f1c'; c.fillRect(0, y, 32, 1.1); } } });
+  cel(ctx, 'M3 16.4C3 8.4 7 5.4 12 5.4H20C25 5.4 29 8.4 29 16.4Z', pal('#c4753a'), { ...S, in: (c) => { c.fillStyle = '#8e4c22'; c.fillRect(0, 11, 32, 1.1); } });
+  rr(ctx, 4, 15.4, 24, 1.8, 0.9); fill(ctx, '#ffe98a');
+  for (const x of [6, 22.6]) { rr(ctx, x, 6.6, 3.4, 23.2, 0.9); fill(ctx, GOLD.dk); rr(ctx, x + 0.6, 7, 1.1, 22.4, 0.5); fill(ctx, GOLD.lt); }
+  cel(ctx, R(12.6, 12.6, 6.8, 8.2, 1.8), GOLD, { ...S, w: 1.3 }); el(ctx, 16, 16, 1.3); fill(ctx, GOLD.ol); rr(ctx, 15.4, 16, 1.2, 3, 0.4); fill(ctx, GOLD.ol);
+});
 const heart = 'M16 25.6C8 20.4 8.4 14.6 12.2 14.4C14.4 14.3 15.6 16 16 17C16.4 16 17.6 14.3 19.8 14.4C23.6 14.6 24 20.4 16 25.6Z';
 def('donation', (ctx) => {
   shadow(ctx, 12); cel(ctx, R(4, 9.4, 24, 21, 3), pal('#5aa8f0'), S); cel(ctx, R(3, 5.4, 26, 6, 2.4), pal('#7cc0ff'), S);

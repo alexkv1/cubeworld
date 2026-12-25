@@ -455,6 +455,8 @@ function applyBreak(ws, x, y, layer) {
   const R = Math.random;
   if (isUnbreakable(cur)) {
     /* bedrock broken via ghost — drops nothing */
+  } else if (special === 'treasure') {
+    features.treasure(ws, x, y);
   } else if (special && !def.growable) {
     spawnDrop(room, 'item', cur, 1, cx, cy); // locks and machines always return to you
   } else {

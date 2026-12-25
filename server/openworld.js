@@ -10,6 +10,8 @@ import fs from 'fs';
 import path from 'path';
 import { hash2, noise1D } from './world.js';
 import { isUnbreakable, MAIN_DOOR } from '../shared/blocks.js';
+import { tierAt } from '../shared/wild.js';
+import { build } from './ruins.js';
 import { WORLDS_DIR, readJson, writeFileSafe } from './storage.js';
 
 export const OPEN = 'OPENWORLD';
@@ -27,8 +29,12 @@ const fileOf = (cx) => path.join(DIR, `${cx}.json`);
 // --- terrain -------------------------------------------------------------------
 const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COBBLE = 4, LOG = 5, LEAVES = 7, SAND = 8, SNOW = 12, WATER = 15, BEDROCK = 16, LAVA = 17, ICE = 18;
 const SANDSTONE = 21, GRAVEL = 22, GEM_ROCK = 37, SLATE = 88, BASALT = 89, CLAY = 106, CACTUS = 114, PUMPKIN = 115, GLOWSTONE = 133;
-// [block, shallowest, deepest, share of veins], by rows under the surface
-const ORES = [[98, 4, 70, 0.2], [99, 8, 90, 0.17], [104, 22, 80, 0.07], [100, 32, 110, 0.08], [105, 38, 110, 0.06], [103, 52, 110, 0.045], [102, 60, 110, 0.045], [101, 72, 110, 0.04]];
+const COAL = 98, IRON = 99, GOLD = 100, DIAMOND = 101, RUBY = 102, EMERALD = 103, LAPIS = 104, AMETHYST = 105;
+const TERRACOTTA = 107, MUD = 108, PODZOL = 109, RED_SAND = 110, RED_SANDSTONE = 111, COARSE = 112, MELON = 116, MUSHROOM = 117, BONE = 118, CORAL = 119, SPONGE = 120, CRYSTAL = 132, ORANGE = 42;
+// [top block, soil under it] by biome
+const SOIL = { plains: [GRASS, DIRT], forest: [GRASS, DIRT], snow: [SNOW, DIRT], desert: [SAND, SAND], badlands: [RED_SAND, RED_SAND], swamp: [MUD, MUD], mushroom: [PODZOL, COARSE] };
+// [block, shallowest, deepest, share of veins, 1 for those that are better further out], by rows under the surface
+const ORES = [[COAL, 4, 70, 0.2, 0], [IRON, 8, 90, 0.17, 0], [LAPIS, 22, 80, 0.07, 1], [GOLD, 32, 110, 0.08, 1], [AMETHYST, 38, 110, 0.06, 1], [EMERALD, 52, 110, 0.045, 1], [RUBY, 60, 110, 0.045, 1], [DIAMOND, 72, 110, 0.04, 1]];
 const SEA = GROUND + 7;                // hollows deeper than this are lakes
 const PLAIN = 26;                      // around the Main Door the ground is level
 const CELL = 7;                        // one possible ore vein per cell of this size
@@ -40,30 +46,38 @@ function noise2D(x, y, seed) {
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 
+// The ground: hills everywhere, and here and there mountains. Level around the door.
 export function surfaceAt(x) {
   const hills = (noise1D(x / 95, SEED) - 0.5) * 34 + (noise1D(x / 31, SEED ^ 11) - 0.5) * 12 + (noise1D(x / 10, SEED ^ 23) - 0.5) * 4;
-  return Math.round(GROUND + hills * smooth(Math.max(0, Math.min(1, (Math.abs(x) - PLAIN) / 60))));
+  const peaks = Math.max(0, noise1D(x / 210, SEED ^ 37) - 0.6) * 62 * Math.min(1, Math.abs(x) / 600);
+  return Math.max(14, Math.round(GROUND + (hills - peaks) * smooth(Math.max(0, Math.min(1, (Math.abs(x) - PLAIN) / 60)))));
 }
 export function biomeAt(x) {
   if (Math.abs(x) < 150) return 'plains';
-  const heat = noise1D(x / 170, SEED ^ 77);
-  return heat < 0.3 ? 'snow' : heat > 0.7 ? 'desert' : noise1D(x / 60, SEED ^ 91) > 0.6 ? 'forest' : 'plains';
+  const heat = noise1D(x / 170, SEED ^ 77), wet = noise1D(x / 130, SEED ^ 79);
+  if (heat < 0.3) return 'snow';
+  if (heat > 0.7) return wet < 0.5 ? 'desert' : 'badlands';
+  if (wet > 0.68) return 'swamp';
+  if (wet < 0.25 && Math.abs(x) > 400) return 'mushroom';
+  return noise1D(x / 60, SEED ^ 91) > 0.55 ? 'forest' : 'plains';
 }
 // What grows at x: a trunk height, or 0. The highest of five neighbours wins, so
 // treetops never run into each other.
+const GROWS = { plains: 0.8, forest: 0.45, snow: 0.76, desert: 0.72, badlands: 0.85, swamp: 0.6, mushroom: 0.66 };
 function plantAt(x) {
   const r = hash2(x, 1, SEED ^ 501);
   if (Math.abs(x) < 7) return 0;
   for (const d of [-2, -1, 1, 2]) if (hash2(x + d, 1, SEED ^ 501) >= r) return 0;
-  if (r < { plains: 0.8, forest: 0.45, snow: 0.76, desert: 0.72 }[biomeAt(x)] || surfaceAt(x) > SEA) return 0;
+  if (r < GROWS[biomeAt(x)] || surfaceAt(x) > SEA) return 0;
   return 3 + Math.floor(hash2(x, 2, SEED ^ 502) * 3);
 }
-function oreAt(x, y, depth) {
+// Veins. The further out, the shallower the good ones start and the more there are.
+function oreAt(x, y, depth, tier) {
   const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL), r = hash2(gx, gy, SEED ^ 601);
   const cx = gx * CELL + 1.5 + hash2(gx, gy, SEED ^ 602) * (CELL - 4), cy = gy * CELL + 1.5 + hash2(gx, gy, SEED ^ 603) * (CELL - 4);
   if (Math.hypot(x - cx, y - cy) > 0.7 + hash2(x, y, SEED ^ 604) * 1.3) return 0;
   let at = 0;
-  for (const [id, from, to, share] of ORES) if (depth >= from && depth <= to && r < (at += share)) return id;
+  for (const [id, from, to, share, rare] of ORES) if (depth >= from * (1 - tier * 0.13 * rare) && depth <= to && r < (at += share * (1 + tier * 0.25 * rare))) return id;
   return 0;
 }
 // Winding tunnels everywhere, wide halls further down, and here and there a way in.
@@ -77,8 +91,10 @@ function isCave(x, y, depth) {
 function generate(cx) {
   const fg = new Uint8Array(AREA), bg = new Uint8Array(AREA), x0 = cx * COL;
   const put = (x, y, id, layer = fg) => { if (x >= x0 && x < x0 + COL && y >= 0) { const i = x - x0 + y * COL; if (!layer[i] && !fg[i]) layer[i] = id; } };
+  const tier = tierAt(x0 + COL / 2);
   for (let x = x0; x < x0 + COL; x++) {
-    const surf = surfaceAt(x), biome = biomeAt(x), lake = surf > SEA, col = x - x0;
+    const surf = surfaceAt(x), here = biomeAt(x), lake = surf > SEA, col = x - x0, edge = biomeAt(x - 6) !== here || biomeAt(x + 6) !== here;
+    let biome = here;
     for (let y = SEA; lake && y < surf; y++) fg[col + y * COL] = biome === 'snow' && y === SEA ? ICE : WATER;
     for (let y = surf; y < H; y++) {
       const i = col + y * COL, depth = y - surf, r = hash2(x, y, SEED ^ 401);
@@ -86,13 +102,17 @@ function generate(cx) {
       if (y >= H - 2) { fg[i] = BEDROCK; continue; }
       if (!(lake && depth < 5) && isCave(x, y, depth)) { if (y >= H - 9) fg[i] = LAVA; continue; }
       const soil = 3 + Math.floor(hash2(x, 3, SEED ^ 402) * 3);
+      if (edge && depth > 0) biome = depth < 24 ? biomeAt(x + Math.round((noise1D(y / 4, SEED ^ 406) - 0.5) * 12)) : here; // regions meet in a ragged line
       if (depth <= soil) {
-        fg[i] = lake || biome === 'desert' ? (lake && r < 0.15 ? CLAY : SAND) : biome === 'snow' && depth < 2 ? SNOW : depth ? DIRT : GRASS;
+        const [top, under] = SOIL[biome], snowy = surf < 27 && depth < 2; // mountain tops are white
+        if (lake) fg[i] = biome === 'swamp' ? MUD : depth ? (r < 0.15 ? CLAY : SAND) : r < 0.05 && biome !== 'snow' ? CORAL : r < 0.07 ? SPONGE : r < 0.2 ? CLAY : SAND;
+        else fg[i] = snowy || (biome === 'snow' && depth < 2) ? SNOW : depth ? under : top;
         continue;
       }
-      if (biome === 'desert' && depth <= soil + 9) { fg[i] = SANDSTONE; continue; }
+      if (biome === 'desert' && depth <= soil + 9) { fg[i] = r < 0.012 ? BONE : SANDSTONE; continue; }
+      if (biome === 'badlands' && depth <= soil + 14) { const band = (y + Math.floor(noise1D(x / 24, SEED ^ 405) * 4)) % 7; fg[i] = band < 3 ? RED_SANDSTONE : band < 5 ? TERRACOTTA : band < 6 ? ORANGE : SANDSTONE; continue; }
       const deep = depth + (noise1D(x / 9, SEED ^ 403) - 0.5) * 10;
-      fg[i] = oreAt(x, y, depth) || (r < 0.005 ? GEM_ROCK : r < 0.03 ? (deep > 70 ? GLOWSTONE : biome === 'snow' ? ICE : r < 0.017 ? GRAVEL : COBBLE) : deep > 78 ? BASALT : deep > 42 ? SLATE : STONE);
+      fg[i] = oreAt(x, y, depth, tier) || (r < 0.005 + tier * 0.0015 ? GEM_ROCK : r < 0.03 ? (deep > 70 ? GLOWSTONE : biome === 'snow' ? ICE : r < 0.017 ? GRAVEL : COBBLE) : deep > 78 ? BASALT : deep > 42 ? SLATE : STONE);
       if (fg[i] === GLOWSTONE && r > 0.012) fg[i] = BASALT;
     }
   }
@@ -101,12 +121,23 @@ function generate(cx) {
     const tall = plantAt(x); if (!tall) continue;
     const y = surfaceAt(x) - 1, biome = biomeAt(x);
     if (isCave(x, y + 1, 0)) continue;
-    if (biome === 'desert') { for (let i = 0; i < 2; i++) put(x, y - i, CACTUS); continue; }
+    if (biome === 'mushroom' && hash2(x, 4, SEED) < 0.7) { // giant ones
+      for (let i = 0; i < tall; i++) put(x, y - i, BONE, bg);
+      for (let dx = -2; dx <= 2; dx++) put(x + dx, y - tall, MUSHROOM, bg);
+      for (let dx = -1; dx <= 1; dx++) put(x + dx, y - tall - 1, MUSHROOM, bg);
+      continue;
+    }
+    if (biome === 'desert' || biome === 'badlands') { for (let i = 0; i < 2; i++) put(x, y - i, CACTUS); continue; }
     for (let i = 0; i < tall; i++) put(x, y - i, LOG, bg);
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) put(x + dx, y - tall + dy, LEAVES, bg);
     if (biome === 'snow') for (let dx = -1; dx <= 1; dx++) put(x + dx, y - tall - 2, SNOW);
-    if (biome === 'plains' && tall === 5) put(x + 2, surfaceAt(x + 2) - 1, PUMPKIN);
+    if (tall === 5 && surfaceAt(x + 2) <= SEA && (biome === 'plains' || biome === 'swamp')) put(x + 2, surfaceAt(x + 2) - 1, biome === 'plains' ? PUMPKIN : MELON);
   }
+  // crystals grow on the floors of deep caves
+  for (let x = 0; x < COL; x++) for (let y = 95; y < H - 10; y++) { const i = x + y * COL; if (!fg[i] && fg[i + COL] && fg[i + COL] !== LAVA && hash2(x0 + x, y, SEED ^ 701) < 0.05) fg[i] = CRYSTAL; }
+  build(x0, x0 + COL, SEED ^ 801, { surfaceAt, biomeAt, tierAt, sea: SEA }, (x, y, f, b) => {
+    if (y < 0 || y >= H - 2) return; const i = x - x0 + y * COL; fg[i] = f; if (b !== undefined) bg[i] = b;
+  });
   if (cx === 0) { const s = surfaceAt(0); fg[s * COL] = MAIN_DOOR; }
   return { fg, bg };
 }

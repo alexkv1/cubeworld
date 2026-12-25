@@ -223,6 +223,9 @@ export const COLLECTOR   = machine('Item Magnet', 'collector', 'collector', { li
 // jobs, see server/features/jobs.js
 export const CLINIC = machine('Clinic Bed', 'clinic', 'clinic');
 export const STOVE = machine('Stove', 'stove', 'stove', { light: true });
+// Found in the wilderness (server/ruins.js). Breaking it gives what is inside,
+// see server/features/treasure.js; nobody can own or place one.
+export const TREASURE = pushB('Treasure Chest', { all: 'treasure' }, { special: 'treasure', solid: false, opaque: false, hardness: 6, growable: false, light: true });
 export const FURNACE = machine('Furnace', 'furnace', 'furnace', { light: true });
 export const ORE = { coal: 98, iron: 99, gold: 100, diamond: 101, ruby: 102, emerald: 103, lapis: 104, amethyst: 105 };
 export const isOre = (id) => id >= ORE.coal && id <= ORE.amethyst;

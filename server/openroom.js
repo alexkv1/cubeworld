@@ -17,7 +17,7 @@ export function makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot, treeV
       this.maxDrops = MAX_DROPS;
       this.people = new Map();  // column number -> Set of connections standing there
       this.byId = new Map();    // player id -> connection
-      this.queue = []; this.checkedAt = 0; this.shown = 0;
+      this.queue = []; this.checkedAt = 0; this.tidiedAt = 0; this.shown = 0;
       this.addDrops = (list) => { for (const d of list) { const id = this.nextDropId++; this.drops.set(id, { ...d, id }); } };
     }
     load(x, r = VIEW) { this.world.loadAround(x, r, this.addDrops); }
@@ -102,8 +102,9 @@ export function makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot, treeV
     // A few columns at a time, so saving never holds up the game. Players nearby
     // are saved with them: a crash can't duplicate what they picked up or built.
     tick(now) {
-      if (now - this.checkedAt > SAVE_EVERY && !this.queue.length) {
-        this.checkedAt = now; this.tidy(now);
+      if (now - this.tidiedAt > SAVE_EVERY) { this.tidiedAt = now; this.tidy(now); }
+      else if (now - this.checkedAt > SAVE_EVERY && !this.queue.length) {
+        this.checkedAt = now;
         this.queue = this.world.unsaved(this.drops.values()).map(([c]) => c);
         for (const ws of this.members) this.remember(ws);
       }
