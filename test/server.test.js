@@ -57,7 +57,7 @@ class Player {
   }
   ask(m, type) { const from = this.log.length; this.send(m); return this.wait(type, from); }
   move(pos, dt = 1 / 15) { this.simT += dt; this.send({ t: 'move', pos, facing: 1, ts: this.simT, n: this.n, held: 0, anim: {} }); }
-  chat(text) { return this.ask({ t: 'chat', text }, 'system'); }
+  chat(text) { return this.ask({ t: 'chat', text }, (m) => m.t === 'system' && !/Type \/event/.test(m.text)); } // the event greeting comes at its own time
   async quiet(ms = 150) { const from = this.log.length; await sleep(ms); return this.log.slice(from); }
   close() { this.ws.close(); return this.closed; }
 }
@@ -249,5 +249,20 @@ test('a world is new only until someone changes it', async () => {
   assert.equal(await check('untouched land'), true);
   assert.equal((await p.ask({ t: 'enter', world: 'UNTOUCHEDLAND' }, 'init')).fresh, true);
   assert.equal(await check('UNTOUCHEDLAND'), false); // someone is in it
+  await p.close();
+});
+
+test('nobody can wall in newcomers at START, but they can build a few steps away', async () => {
+  const p = await Player.join('Newcomer', 'START'), DIRT = 2, [doorX, doorY] = [Math.floor(p.pos[0]), p.pos[1]];
+  const says = async (m, re) => { const from = p.log.length; p.send(m); await p.wait((x) => x.t === 'system' && re.test(x.text), from); };
+  const free = (x) => { let y = doorY + 3; while (p.fg[x + y * 100]) y--; return y; }; // just above the ground
+  const near = doorX + 2, nearY = free(near);
+  await says({ t: 'place', x: near, y: nearY, item: DIRT, layer: 'fg' }, /around the door/);
+  await sleep(1550); // the same notice is not repeated sooner
+  await says({ t: 'hit', x: near, y: nearY + 1, layer: 'fg' }, /around the door/);
+  assert.equal(count(p, DIRT), 50);
+  // within reach of the door itself, but past the protected part
+  const far = doorX + 4, farY = free(far);
+  await p.ask({ t: 'place', x: far, y: farY, item: DIRT, layer: 'fg' }, (m) => m.t === 'block' && m.x === far && m.y === farY && m.type === DIRT);
   await p.close();
 });

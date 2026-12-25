@@ -42,7 +42,7 @@ export function hideGoing() { $('going').classList.add('out'); }
 // ---------- the six tips ----------
 // Each moves on when the player does the thing, or with Next.
 const TIPS = [
-  { does: 'walk', icon: 650, title: 'Walk', text: 'Hold A or D, or the arrow keys.', keys: () => ['A', 'D'], touch: 'Hold the arrows at the bottom left.' },
+  { does: 'walk', icon: 650, title: 'Walk', text: 'Hold A or D, or the arrow keys, and take a few steps away from the door.', keys: () => ['A', 'D'], touch: 'Hold the arrows at the bottom left, and take a few steps away from the door.' },
   { does: 'jump', icon: 604, title: 'Jump', text: 'Press W or Space. W also takes you through a door you stand in.', keys: () => ['W', 'Space'], touch: 'Tap the up arrow. It also takes you through a door you stand in.' },
   { does: 'break', icon: FIST, title: 'Break a block', text: 'Pick the Fist and hold the mouse button on a block near you. Walk over what drops to keep it.', keys: () => ['1', 'Hold click'], touch: 'Pick the Fist, then hold your finger on a block near you. Walk over what drops to keep it.' },
   { does: 'build', icon: 6, title: 'Build', text: 'Pick Planks, then click an empty spot near you.', keys: (at) => [at(6), 'Click'], touch: 'Pick Planks, then tap an empty spot near you.' },
@@ -72,7 +72,12 @@ export class Tips {
     this.praised = true; this.badge.classList.add('did'); this.badge.append(svg('check', 30, { width: 3.6 }));
     this.timer = setTimeout(() => (this.at === TIPS.length - 1 ? this.stop() : this.show(this.at + 1)), 1100);
   }
-  walked(x) { if (!this.on || TIPS[this.at].does !== 'walk') return; this.from ??= x; if (Math.abs(x - this.from) > 1.5) this.did('walk'); }
+  // safe: the part around START's door where nothing can be changed; the next tips need to be clear of it
+  walked(x, safe) {
+    if (!this.on || TIPS[this.at].does !== 'walk') return;
+    this.from ??= x; const clear = !safe || x < safe.x0 - 1 || x > safe.x1 + 2;
+    if (clear && Math.abs(x - this.from) > 1.5) this.did('walk');
+  }
 }
 
 // ---------- a world nobody has used before ----------
