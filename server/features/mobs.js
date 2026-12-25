@@ -1,0 +1,183 @@
+// Monsters. The server moves them, decides every hit in both directions and
+// hands out the loot; browsers only ask to swing at one.
+// Around each player, a few appear in open caves and, under a night sky, on the
+// surface. They never appear in front of a wall that someone built, so a room
+// with a wall is safe. World owners can switch monsters off and on.
+import { isSolid } from '../../shared/blocks.js';
+import { getItem, GEL } from '../../shared/items.js';
+import { MOBS, PLAYER_HP, SWING_MS, SWING_REACH, NATURAL_WALLS, attackPower } from '../../shared/mobs.js';
+import { WIDTH, HEIGHT } from '../world.js';
+import { addItem, addGems, removeItem, canHold } from '../profiles.js';
+
+const GRAVITY = 30, FALL = 13, SURFACE = 21;       // rows above SURFACE count as outdoors
+const TRY_EVERY = 2200, NEAR = 8, FAR = 19;         // how often, and how far from players, they appear
+const DOOR = 10;                                    // none appear this close to the Main Door
+const SIGHT = 11, FORGET = 26, SAFE_MS = 900, REST_MS = 6000, BOSS_MS = 300000;
+const cap = (players) => Math.min(14, 4 + players * 2);
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+export function makeMobs(g) {
+  let nextId = 1;
+  const allowed = (w) => (w.meta.monsters === undefined ? !w.owner : !!w.meta.monsters);
+  const solid = (w, x, y) => (x < 0 || x >= WIDTH ? true : y < 0 ? false : isSolid(w.get(x, y, 'fg')));
+  function hits(w, x, y, k) { // does a body standing at x, y touch a solid tile?
+    for (let ty = Math.floor(y - k.h + 0.02); ty <= Math.floor(y - 0.02); ty++) for (let tx = Math.floor(x - k.w + 0.02); tx <= Math.floor(x + k.w - 0.02); tx++) if (solid(w, tx, ty)) return true;
+    return false;
+  }
+  // Nobody hits through a wall. The last bit is not checked, so a monster in a
+  // small pit or behind a step can still be hit.
+  function clearLine(w, x0, y0, x1, y1) {
+    const far = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(far * 4);
+    for (let i = 1; i / n * far < far - 0.8; i++) if (solid(w, Math.floor(x0 + (x1 - x0) * i / n), Math.floor(y0 + (y1 - y0) * i / n))) return false;
+    return true;
+  }
+  // monsters leave you alone while you read a dialog, but not forever
+  const targets = (room) => [...room.members].filter((c) => !c.player.ghost && !c.trade && !(c.dialog && Date.now() - c.dialog.at < 60000));
+  const view = (m) => ({ id: m.id, k: m.kind, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp });
+
+  function add(room, kind, x, y) {
+    const k = MOBS[kind], m = { id: nextId++, kind, k, x, y, vx: 0, vy: 0, face: 1, hp: k.hp, wait: rnd(0.3, 1.2), hitBy: new Map(), born: Date.now(), seen: Date.now(), stuck: 0 };
+    (room.mobs ||= new Map()).set(m.id, m); g.broadcast(room, { t: 'mob', ...view(m) }); return m;
+  }
+  function remove(room, m, dead = false) { room.mobs.delete(m.id); g.broadcast(room, { t: 'mobgone', id: m.id, dead }); }
+
+  // --- appearing ----------------------------------------------------------------
+  function kindFor(y) { const r = Math.random(); return y < 28 ? (r < 0.6 ? 'slime' : 'bat') : y < 38 ? (r < 0.3 ? 'slime' : r < 0.6 ? 'bat' : 'shroom') : r < 0.2 ? 'bat' : r < 0.5 ? 'shroom' : 'bones'; }
+  function appear(room) {
+    const w = room.world, night = w.meta.weather === 'night', people = targets(room);
+    for (const c of people) {
+      if ((room.mobs ? room.mobs.size : 0) >= cap(people.length)) return;
+      const [px, py] = c.player.pos;
+      for (let i = 0; i < 12; i++) {
+        const x = Math.floor(px + rnd(-FAR, FAR)), y = Math.floor(py + rnd(-9, 9)), out = y < SURFACE;
+        if (x < 1 || x >= WIDTH - 1 || y < 2 || y >= HEIGHT - 2 || (out && !night) || Math.hypot(x - w.spawn.x, y - w.spawn.y) < DOOR) continue;
+        if (!NATURAL_WALLS.has(w.get(x, y, 'bg')) || w.get(x, y, 'fg')) continue;
+        const kind = out ? 'slime' : kindFor(y), k = MOBS[kind];
+        if (k.move !== 'fly' && !solid(w, x, y + 1)) continue;
+        if (hits(w, x + 0.5, y + 1, k) || people.some((o) => Math.hypot(o.player.pos[0] - x, o.player.pos[1] - y) < NEAR)) continue;
+        add(room, kind, x + 0.5, y + 1); break;
+      }
+    }
+  }
+  function summon(ws, item) {
+    const room = ws.roomRef, w = room.world, [px, py] = ws.player.pos;
+    if (!allowed(w)) return g.say(ws, w.owner === ws.profile.name ? 'Turn monsters on in your World Lock first.' : 'The owner of this world keeps monsters out.');
+    if (w.owner && !g.canBuildAt(ws, Math.floor(px), Math.floor(py))) return g.say(ws, 'You need access to this world for that.');
+    if (w.name === 'START') return g.say(ws, 'Not here: new players arrive in START. Try another world.');
+    if (room.mobs && [...room.mobs.values()].some((m) => m.k.boss)) return g.say(ws, 'One king at a time!');
+    const at = place(w, px, py); if (!at) return g.say(ws, 'The Slime King needs more open space than this.');
+    if (!removeItem(ws.profile, item, 1)) return;
+    g.refresh(ws); add(room, 'king', at[0], at[1]); g.tellRoom(room, `👑 ${ws.profile.name} woke the Slime King!`);
+  }
+  function place(w, px, py) { // room for the king, a few steps from a player
+    for (const dx of [5, -5, 7, -7, 4, -4, 9, -9]) for (const dy of [0, -1, -2, 1, -3, 2, -5]) { const x = px + dx, y = Math.floor(py + dy); if (x > 2 && x < WIDTH - 2 && y > 3 && !hits(w, x, y, MOBS.king)) return [x, y]; }
+    return null;
+  }
+
+  // --- moving --------------------------------------------------------------------
+  function step(room, m, dt, now, people) {
+    const w = room.world, k = m.k, cy = m.y - k.h / 2; let goal = null, best = k.boss ? 40 : SIGHT, close = Infinity;
+    for (const c of people) { const d = Math.hypot(c.player.pos[0] - m.x, c.player.pos[1] - 0.47 - cy); close = Math.min(close, d); if (d < best) { best = d; goal = c; } }
+    if (close < FORGET) m.seen = now;
+    if (now - m.seen > 8000 || (k.boss && now - m.born > BOSS_MS) || m.y > HEIGHT) { if (k.boss) g.tellRoom(room, 'The Slime King got bored and left.'); return remove(room, m); }
+    const dx = goal ? goal.player.pos[0] - m.x : 0, way = goal ? Math.sign(dx) || 1 : m.face, ground = hits(w, m.x, m.y + 0.06, k);
+    m.wait -= dt;
+    if (k.move === 'fly') {
+      if (goal && m.wait <= 0) { const dy = goal.player.pos[1] - 0.5 - cy, n = Math.max(0.3, Math.hypot(dx, dy)); m.vx += (dx / n * 4.2 - m.vx) * dt * 2.4; m.vy += (dy / n * 3.6 + Math.sin(now / 210 + m.id) * 2 - m.vy) * dt * 2.4; }
+      else { m.vx += (m.face * 1.5 - m.vx) * dt * 2; m.vy += (Math.sin(now / 420 + m.id) * 1.2 - m.vy) * dt * 3; }
+    } else {
+      m.vy = Math.min(FALL, m.vy + GRAVITY * dt);
+      if (k.move === 'hop') {
+        if (ground) {
+          m.vx *= Math.max(0, 1 - dt * 12);
+          if (m.wait <= 0) {
+            if (k.boss && goal && best > 4) { m.stuck = Math.abs(m.x - (m.from ?? -99)) < 0.5 ? m.stuck + 1 : 0; m.from = m.x; if (m.stuck > 2 || best > 16) { const at = place(w, ...goal.player.pos); m.stuck = 0; if (at) { [m.x, m.y] = at; m.vx = m.vy = 0; } } }
+            m.vy = -rnd(9, k.boss ? 14 : 11.5); m.vx = m.push = (goal ? way : Math.random() < 0.5 ? -1 : 1) * rnd(2.4, k.boss ? 5 : 3.8); m.wait = goal ? rnd(0.9, 1.5) : rnd(1.6, 3.2); if (k.boss) m.wait *= 0.6 + 0.5 * m.hp / k.hp;
+          }
+        } else m.vx = m.push || 0; // keep pushing, so a hop clears the step it started at
+      } else if (m.wait <= 0 || ground) {
+        if (!goal && Math.random() < dt * 0.4) m.face = -m.face;
+        const s = (goal ? way : m.face) * (goal ? k.speed : k.speed * 0.5); m.vx += (s - m.vx) * Math.min(1, dt * 7);
+        if (ground && hits(w, m.x + Math.sign(m.vx) * 0.35, m.y, k)) { if (!hits(w, m.x + Math.sign(m.vx) * 0.35, m.y - 1.05, k) || goal) m.vy = -10.4; else m.face = -m.face; }
+      }
+    }
+    // one axis at a time, so they slide along walls
+    const nx = m.x + m.vx * dt; if (!hits(w, nx, m.y, k)) m.x = nx; else { if (!goal) m.face = -m.face; m.vx = 0; }
+    const ny = m.y + m.vy * dt;
+    if (!hits(w, m.x, ny, k)) m.y = ny; else { if (m.vy > 0) m.y = Math.max(m.y, Math.floor(ny) - 0.001); m.vy = 0; if (hits(w, m.x, m.y, k)) return remove(room, m); } // walled in
+    if (Math.abs(m.vx) > 0.3) m.face = Math.sign(m.vx);
+    for (const c of people) {
+      const [px, py] = c.player.pos;
+      if (Math.abs(px - m.x) < k.w + 0.28 && py > m.y - k.h && py - 0.9 < m.y && now >= (c.safeUntil || 0)) { hurt(c, m, now); if (k.move === 'fly') { m.wait = 1.1; m.vy = -4; m.vx = -way * 4; } }
+    }
+  }
+
+  // --- hits ------------------------------------------------------------------------
+  function hurt(ws, m, now) {
+    const armor = getItem(ws.profile.equipped.body), n = Math.max(1, Math.round(m.k.dmg * rnd(0.85, 1.15) * (1 - ((armor && armor.armor) || 0))));
+    ws.hp = (ws.hp ?? PLAYER_HP) - n; ws.safeUntil = now + SAFE_MS; ws.hurtAt = now;
+    g.broadcast(ws.roomRef, { t: 'struck', id: ws.player.id });
+    if (ws.hp > 0) { g.knock(ws); return g.send(ws, { t: 'vital', hp: ws.hp, from: m.x }); }
+    ws.hp = PLAYER_HP; ws.safeUntil = now + 3000; g.send(ws, { t: 'vital', hp: PLAYER_HP, died: true });
+    g.games.stopRace(ws); g.items.stop(ws); g.tellRoom(ws.roomRef, `💫 ${ws.profile.name} was knocked out by a ${m.k.name}.`);
+    const s = ws.roomRef.world.spawn; g.teleport(ws, [...(ws.player.motion.checkpoints.at(-1) || [s.x, s.y])]);
+  }
+  function heal(ws, n) { ws.hp = Math.min(PLAYER_HP, (ws.hp ?? PLAYER_HP) + n); g.send(ws, { t: 'vital', hp: ws.hp }); }
+  function strike(ws, id) {
+    const room = ws.roomRef, m = room && room.mobs && room.mobs.get(id), now = Date.now();
+    if (!m || ws.player.ghost || ws.trade || ws.dialog || now - (ws.swungAt || 0) < SWING_MS - 40) return;
+    const [px, py] = ws.player.pos, ex = px, ey = py - 0.5, tx = Math.max(m.x - m.k.w, Math.min(m.x + m.k.w, ex)), ty = Math.max(m.y - m.k.h, Math.min(m.y, ey));
+    if (Math.hypot(tx - ex, ty - ey) > SWING_REACH || !(clearLine(room.world, ex, ey, tx, ty) || clearLine(room.world, ex, ey - 0.35, tx, ty))) return;
+    ws.swungAt = now;
+    const crit = Math.random() < 0.1, n = Math.max(1, Math.round(attackPower(ws.profile.equipped, getItem) * rnd(0.85, 1.15) * (crit ? 2 : 1))), before = m.hp;
+    m.hp = Math.max(0, m.hp - n); m.seen = now; m.hitBy.set(ws.profile.name, (m.hitBy.get(ws.profile.name) || 0) + n);
+    g.broadcast(room, { t: 'mobhit', id, hp: m.hp, n, crit });
+    if (m.hp <= 0) return defeat(room, m, ws);
+    if (!m.k.boss) { m.vx = m.push = (m.x < px ? -1 : 1) * 5; m.vy = -4.5; if (m.k.move === 'fly') m.wait = 0.5; }
+    else if (Math.floor(before / 120) !== Math.floor(m.hp / 120)) for (const s of [-1, 1]) if (!hits(room.world, m.x + s, m.y - 0.5, MOBS.slime)) { const c = add(room, 'slime', m.x + s, m.y - 0.5); c.vx = c.push = s * 4; c.vy = -7; }
+  }
+  function defeat(room, m, ws) {
+    remove(room, m, true); const k = m.k, gems = Math.round(rnd(...k.gems));
+    if (!k.boss) {
+      g.spawnDrop(room, 'gem', null, gems, m.x, m.y - 0.4);
+      for (const [item, chance, most] of k.loot) if (Math.random() < chance) g.spawnDrop(room, 'item', item, 1 + ((Math.random() * most) | 0), m.x, m.y - 0.4);
+      room.markDirty(); g.gainXp(ws, k.xp); g.track(ws, 'slay', 1); return g.refresh(ws);
+    }
+    // everyone who did a fair share is paid straight into their backpack
+    g.tellRoom(room, `👑 The Slime King is defeated! ${ws.profile.name} landed the last hit.`);
+    for (const c of room.members) {
+      if ((m.hitBy.get(c.profile.name) || 0) < k.hp * 0.05) continue;
+      const got = [`${gems} gems`]; addGems(c.profile, gems);
+      for (const [item, chance, most] of k.loot) if (Math.random() < chance) { const n = item === GEL ? most : 1 + ((Math.random() * most) | 0); if (canHold(c.profile, item)) addItem(c.profile, item, n); else g.spawnDrop(room, 'item', item, n, c.player.pos[0], c.player.pos[1] - 0.5); got.push(`${n}× ${getItem(item).name}`); }
+      g.say(c, `🎁 You got ${got.join(', ')}!`); g.gainXp(c, k.xp); g.track(c, 'boss', 1); g.refresh(c);
+    }
+  }
+
+  let last = Date.now(), tried = 0, rested = 0;
+  function tick(now) {
+    const dt = Math.min(0.1, (now - last) / 1000), grow = now - tried > TRY_EVERY, rest = now - rested > 1000; last = now;
+    if (grow) tried = now; if (rest) rested = now;
+    for (const room of g.rooms.values()) {
+      if (rest) for (const c of room.members) if (c.hp < PLAYER_HP && now - c.hurtAt > REST_MS) heal(c, 4);
+      if (allowed(room.world)) { if (grow && room.members.size) appear(room); }
+      else if (room.mobs && room.mobs.size) for (const m of [...room.mobs.values()]) remove(room, m);
+      if (!room.mobs || !room.mobs.size) continue;
+      const people = targets(room), moved = [];
+      for (const m of [...room.mobs.values()]) { step(room, m, dt, now, people); const at = `${m.x.toFixed(2)},${m.y.toFixed(2)}`; if (at !== m.sent && room.mobs.has(m.id)) { m.sent = at; moved.push([m.id, +m.x.toFixed(2), +m.y.toFixed(2), m.face]); } }
+      if (moved.length) g.broadcast(room, { t: 'mobs', m: moved });
+    }
+  }
+  function entered(ws) { ws.hp = PLAYER_HP; ws.safeUntil = Date.now() + 3000; ws.hurtAt = 0; for (const m of (ws.roomRef.mobs || new Map()).values()) g.send(ws, { t: 'mob', ...view(m) }); }
+  function command(ws, cmd, parts) { // admins can place one to try it out
+    if (cmd !== 'mob') return false;
+    if (ws.profile.role !== 'admin' || !ws.roomRef) g.say(ws, 'No permission.');
+    else if (!Object.hasOwn(MOBS, parts[1] || '')) g.say(ws, `Usage: /mob <${Object.keys(MOBS).join('|')}>`);
+    else if (!allowed(ws.roomRef.world)) g.say(ws, 'Monsters are off in this world.');
+    else {
+      const [x, y] = ws.player.pos, at = [2, -2, 1, -1, 0].find((d) => clearLine(ws.roomRef.world, x, y - 0.5, x + d * 1.4, y - 0.5) && !hits(ws.roomRef.world, x + d, y - 0.1, MOBS[parts[1]])) || 0;
+      add(ws.roomRef, parts[1], x + at, y - 0.1); g.say(ws, `A ${MOBS[parts[1]].name} appears.`);
+    }
+    return true;
+  }
+  return { tick, strike, summon, heal, entered, allowed, command };
+}

@@ -20,7 +20,7 @@ import {
 } from './profiles.js';
 import { WORLDS_DIR, DATA_DIR, readJson, writeFileSafe } from './storage.js';
 import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
-import { createMotion, resetMotion, checkMove, canReach, bodyOverlapsTile, REACH, HALF_W, BODY_H } from './movement.js';
+import { createMotion, resetMotion, checkMove, canReach, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
 import { getBlockDef, isUnbreakable, blockSpecial, isSolid } from '../shared/blocks.js';
 import { recycleValue } from '../shared/economy.js';
@@ -1190,7 +1190,7 @@ function sendMoves() {
 
 // --- features (server/features/) -------------------------------------------
 const features = makeFeatures({
-  send, broadcast, find: findByName, findProfile, online: () => [...online.values()], rooms, enterWorld, leaveRoom, teleport, travel,
+  send, broadcast, find: findByName, findProfile, online: () => [...online.values()], rooms, enterWorld, leaveRoom, teleport, travel, knock: (ws) => knock(ws.player.motion, ws.player.pos),
   canReach, canBuildAt, bulkSet, despawnDrop: (room, id) => { if (room.drops.delete(id)) broadcast(room, { t: 'drop_despawn', id }); }, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
 });
 
@@ -1269,7 +1269,7 @@ wss.on('connection', (ws, req) => {
 const P_HW = HALF_W, P_H = BODY_H, DROP_HALF = 0.5;
 // A bug in one tick must not take the whole server down.
 function every(ms, name, fn) { setInterval(() => { try { fn(); } catch (e) { console.error(`[tick ${name}]`, e); } }, ms); }
-every(66, 'moves', sendMoves);
+every(66, 'moves', () => { features.fastTick(Date.now()); sendMoves(); });
 every(300, 'world', () => {
   const now = Date.now();
   features.tick(now);

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
-import { VENDING, STORAGE, DISPLAY, PASSDOOR, MAILBOX, DICE, DONATION, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR } from '../shared/blocks.js';
+import { VENDING, STORAGE, DISPLAY, PASSDOOR, MAILBOX, DICE, DONATION, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE } from '../shared/blocks.js';
 import { WORLD_LOCK, DIAMOND_LOCK, FIREWORK, ROD, WORM, BASE_SLOTS, ITEMS } from '../shared/items.js';
 import { SPLICES } from '../shared/recipes.js';
 
@@ -237,4 +237,70 @@ test('mannequins and magnets give back exactly what went in', async () => {
 test('makeovers are for owners, and ask first', async () => {
   const p = await rich('Painter', 'DUNES', { 807: 1, [WORLD_LOCK]: 1 }); p.send({ t: 'use', item: 807 }); await p.quiet(); assert.ok(saw(p, /Only the world owner/));
   await place(p, WORLD_LOCK); await p.opens({ t: 'use', item: 807 }); assert.equal(p.has(807), 1); await p.pressed('ok'); assert.equal(p.has(807), 0); const bulk = await p.wait('blockbulk'); assert.ok(bulk.cells.length > 100 && bulk.cells.every((c) => [8, 15, 30].includes(c[2]))); await p.close();
+});
+
+// an admin, so that /mob works
+async function keeper(name, world, items) {
+  await (await join(name)).close(); await sleep(60);
+  const file = path.join(server.dir, 'players', name.toLowerCase() + '.json'), saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  Object.assign(saved.inventory, items); saved.role = 'admin'; fs.writeFileSync(file, JSON.stringify(saved)); return join(name, world);
+}
+const mobsOf = (p) => { const all = new Map(); for (const m of p.log) { if (m.t === 'init') all.clear(); if (m.t === 'mob') all.set(m.id, { ...m }); if (m.t === 'mobgone') all.delete(m.id); if (m.t === 'mobs') for (const [id, x, y] of m.m) if (all.has(id)) Object.assign(all.get(id), { x, y }); } return all; };
+
+test('monsters: only a fair swing counts, and the loot is real', async () => {
+  const a = await keeper('Hunter', 'CAVES', { 640: 1 }), far = await join('Faraway', 'OTHERCAVE');
+  assert.match((await far.chat('/mob slime')).text, /No permission/);
+  assert.match((await a.chat('/mob slime')).text, /appears/); const id = [...mobsOf(a)].find(([, m]) => m.k === 'slime')[0], hits = () => a.log.filter((m) => m.t === 'mobhit' && m.id === id).length;
+  far.send({ t: 'strike', mob: id }); await far.quiet(); assert.equal(hits(), 0); // from another world
+  for (let i = 0; i < 6; i++) a.send({ t: 'strike', mob: id }); await a.quiet(); assert.ok(hits() <= 1, 'one swing at a time');
+  a.send({ t: 'equip', item: 640 }); const xp = a.me.xp;
+  for (let i = 0; i < 40 && mobsOf(a).has(id); i++) { a.send({ t: 'strike', mob: id }); await sleep(420); }
+  assert.ok(a.log.some((m) => m.t === 'mobgone' && m.id === id && m.dead)); await a.quiet(); assert.ok(a.me.xp > xp); assert.ok(a.log.some((m) => m.t === 'drop_spawn' && m.e.kind === 'gem'));
+  const n = hits(); a.send({ t: 'strike', mob: id }); a.send({ t: 'strike', mob: 'x' }); await a.quiet(); assert.equal(hits(), n);
+  await a.close(); await far.close();
+});
+
+test('monsters hurt, knock out and leave you your things', async () => {
+  const a = await keeper('Victim', 'LAIR', {}); const gems = a.me.gems; for (let i = 0; i < 6; i++) await a.chat('/mob bones');
+  const first = await a.wait((m) => m.t === 'vital' && m.hp < 100, 0, 8000); assert.ok(first.hp >= 75);
+  await a.wait((m) => m.t === 'vital' && m.died, 0, 15000); await a.quiet(); assert.ok(saw(a, /knocked out by a Rattlebones/)); assert.equal(a.me.gems, gems); assert.equal(a.has(DIRT), 50);
+  const v = a.log.filter((m) => m.t === 'vital'); for (let i = 1; i < v.length; i++) assert.ok(v[i].hp <= 100); await a.close();
+});
+
+test('owners keep monsters out, and the Slime King needs them on', async () => {
+  const o = await keeper('Peaceful', 'GARDEN', { 855: 2, [WORLD_LOCK]: 1 }); await o.chat('/mob slime'); assert.equal(mobsOf(o).size > 0, true);
+  const [x, y] = await place(o, WORLD_LOCK); await o.quiet(400); assert.equal(mobsOf(o).size, 0);
+  o.send({ t: 'use', item: 855 }); await o.quiet(); assert.equal(o.has(855), 2); assert.ok(saw(o, /Turn monsters on/));
+  await o.opens({ t: 'wrench', x, y }); await o.pressed('ok', { monsters: true, level: 1, bpm: 100 });
+  o.send({ t: 'use', item: 855 }); await o.quiet(); assert.equal(o.has(855), 1); assert.ok([...mobsOf(o).values()].some((m) => m.k === 'king'));
+  o.send({ t: 'use', item: 855 }); await o.quiet(); assert.equal(o.has(855), 1, 'one king at a time'); await o.close();
+  const n = await rich('Prankster', 'START', { 855: 1 }); n.send({ t: 'use', item: 855 }); await n.quiet(); assert.equal(n.has(855), 1); assert.ok(saw(n, /Not here/)); await n.close();
+});
+
+test('jobs: a kit per patient, pay only for a finished job, and no walking away', async () => {
+  const d = await rich('Medic', 'WARD', { [CLINIC]: 1, [STOVE]: 1, 856: 3 }), [x, y] = await place(d, CLINIC); let gems = d.me.gems;
+  await d.opens({ t: 'interact', x, y }); await d.pressed('fix'); await d.quiet(); assert.equal(d.has(856), 3); // not an answer to this dialog
+  let won = 0; for (let k = 0; k < 3 && !won; k++) {
+    await d.opens({ t: 'interact', x, y }); await d.pressed('ok'); await d.quiet(); assert.equal(d.has(856), 2 - k);
+    if (!k) { await d.pressed('fix'); await d.pressed('win'); await d.quiet(); assert.equal(d.me.gems, gems); }
+    if (!d.dialog) { await d.opens({ t: 'interact', x, y }); await d.pressed('ok'); }
+    for (let i = 0; i < 80 && d.dialog && !/All better|Not this time/.test(d.dialog.title); i++) {
+      const s = d.labels(), step = /Bleeding/.test(s) ? 'stitch' : /can’t see|hard to see/.test(s) ? 'sponge' : /🟥🟥🟥/.test(s) ? 'pill' : /Now close up/.test(s) ? 'stitch' : /Awake|for 1 more/.test(s) ? 'sleep' : /"fix"/.test(s) ? 'fix' : 'cut';
+      await d.pressed(step);
+    }
+    won = /All better/.test(d.dialog?.title) ? 1 : 0; if (d.dialog) await d.pressed('');
+    if (d.has(856) === 0) break;
+  }
+  if (won) { await d.quiet(); assert.ok(d.me.gems >= gems + 60); }
+  const [sx, sy] = await place(d, STOVE); gems = d.me.gems; await d.opens({ t: 'interact', x: sx, y: sy }); await d.pressed('ok');
+  const names = { Chop: 'chop', Stir: 'stir', Fry: 'fry', Bake: 'bake', Season: 'salt', Pour: 'pour' }, steps = d.dialog.rows.filter((r) => /^\d\./.test(r.text || '')).map((r) => names[r.text.split(' ').pop()]); assert.ok(steps.length >= 3);
+  await d.pressed('ok'); assert.doesNotMatch(d.labels(), new RegExp(`1\\. `)); for (const s of steps) await d.pressed(s); await d.quiet(); assert.match(d.dialog.title, /Delicious/); assert.ok(d.me.gems >= gems + 40); await d.close();
+});
+
+test('event gifts land where the player can get to them', async () => {
+  const { makeEvents } = await import('../server/features/events.js'), { World } = await import('../server/world.js'); const { land } = makeEvents({});
+  for (const name of ['START', 'ALPHA', 'HILLS', 'ZED']) { const w = new World(name); for (let i = 0; i < 100; i++) { const s = land(w, w.spawn.x, w.spawn.y); assert.ok(s, name); assert.ok(!w.get(s[0], s[1])); assert.ok(Math.abs(s[1] - w.spawn.y) <= 6); } }
+  // a gift never lands on a ledge four tiles up
+  const w = new World('LEDGE'); w.fg.fill(0); for (let x = 0; x < 100; x++) w.fg[x + 3000] = 3; for (let x = 52; x < 56; x++) w.fg[x + 2500] = 3;
+  for (let i = 0; i < 300; i++) assert.equal(land(w, 50.5, 30)[1], 29);
 });

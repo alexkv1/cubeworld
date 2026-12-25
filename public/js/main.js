@@ -320,6 +320,7 @@ class Game {
       this.net.send({ t: 'break', x: this.aim.tx, y: this.aim.ty, layer: 'fg' }); this.leaveWorld(); return;
     }
     if (mode === 'fist') {
+      if (this.swingAtMonster()) { this.leftDown = true; return; } // hold to keep swinging
       const cam = this.cam, foe = this.features.targetAt(cam.x + (this.mouse.x - cam.w / 2) / TILE, cam.y + (this.mouse.y - cam.h / 2) / TILE);
       if (foe !== null) { this.net.send({ t: 'strike', id: foe }); this.player.punch(this.aimAngle(this.aim.tx, this.aim.ty), this.aimDist(this.aim.tx, this.aim.ty)); return; }
       if (this.aim.tree && this.entities.treeReady(this.aim.tree)) { this.net.send({ t: 'harvest', id: this.aim.tree }); return; }
@@ -332,13 +333,14 @@ class Game {
       if (this.aim.inReach) { this.leftDown = true; this.lastPlaced = `${this.aim.tx},${this.aim.ty}`; this.placeHeld(this.aim.tx, this.aim.ty); }
     }
   }
+  swingAtMonster() { const cam = this.cam; return !this.player.ghost && this.features.mobs.swing(cam.x + (this.mouse.x - cam.w / 2) / TILE, cam.y + (this.mouse.y - cam.h / 2) / TILE); }
   stopPrimary() { this.leftDown = false; this.breakKey = null; this.breakAcc = 0; this.lastPlaced = null; }
 
   updatePrimary(dt) {
     if (!this.leftDown) return;
     const mode = this.heldMode();
     if (mode !== this.downMode) { this.stopPrimary(); return; } // placed the last one: don't start punching it
-    if (mode === 'fist') { this.updateBreaking(dt); return; }
+    if (mode === 'fist') { if (this.swingAtMonster()) this.breakKey = null; else this.updateBreaking(dt); return; }
     if (mode === 'block' && this.aim && this.aim.inReach) {
       const key = `${this.aim.tx},${this.aim.ty}`;
       if (key !== this.lastPlaced) { this.placeHeld(this.aim.tx, this.aim.ty); this.lastPlaced = key; }

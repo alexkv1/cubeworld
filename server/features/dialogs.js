@@ -15,7 +15,7 @@ let nextId = 1;
 export function makeDialogs(send) {
   function open(ws, spec, onAnswer) {
     const id = nextId++;
-    ws.dialog = { id, onAnswer, onClose: spec.onClose || null };
+    ws.dialog = { id, at: Date.now(), onAnswer, onClose: spec.onClose || null };
     const { onClose, ...view } = spec;
     send(ws, { t: 'dialog', id, ...view });
   }

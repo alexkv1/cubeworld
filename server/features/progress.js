@@ -6,7 +6,7 @@ import { addItem, addGems, spendGems, canHold, slotsOf } from '../profiles.js';
 const DAY = 86400000;
 const QUESTS = [
   ['break', 'Break blocks', 150], ['place', 'Place blocks', 100], ['plant', 'Plant seeds', 15], ['harvest', 'Harvest trees', 12],
-  ['splice', 'Splice seeds', 3], ['fish', 'Catch fish', 4], ['provide', 'Collect from machines or animals', 4], ['craft', 'Craft items', 5],
+  ['splice', 'Splice seeds', 3], ['fish', 'Catch fish', 4], ['provide', 'Collect from machines or animals', 4], ['craft', 'Craft items', 5], ['slay', 'Defeat monsters', 12],
 ];
 // [stat, goal, name, gems, tokens]
 const ACHIEVEMENTS = [
@@ -16,11 +16,13 @@ const ACHIEVEMENTS = [
   ['splice', 1, 'Mad Scientist', 40, 0], ['splice', 50, 'Geneticist', 500, 2], ['splice', 500, 'Seed Sage', 2500, 5],
   ['fish', 1, 'First Catch', 30, 0], ['fish', 100, 'Angler', 600, 2], ['trade', 1, 'Trader', 50, 0], ['trade', 50, 'Merchant', 600, 2],
   ['race', 1, 'Runner', 50, 0], ['race', 100, 'Speedster', 500, 2], ['battle', 1, 'Fighter', 50, 0], ['battle', 25, 'Champion', 500, 2], ['gift', 25, 'Gift Hunter', 200, 1],
+  ['slay', 10, 'Monster Hunter', 60, 0], ['slay', 500, 'Cave Guardian', 800, 3], ['boss', 1, 'King Slayer', 300, 2],
+  ['doctor', 1, 'First Aid', 40, 0], ['doctor', 40, 'Chief Surgeon', 800, 3], ['cook', 1, 'Kitchen Helper', 40, 0], ['cook', 40, 'Master Chef', 800, 3],
   ['vend', 10, 'Shopper', 100, 0], ['friend', 1, 'Friendly', 50, 0], ['friend', 20, 'Popular', 500, 2], ['craft', 50, 'Crafter', 200, 1],
   ['quest', 10, 'Reliable', 300, 2], ['quest', 100, 'Devoted', 2500, 10], ['days', 7, 'Regular', 300, 2], ['days', 30, 'Veteran', 1500, 8],
 ];
-const VERB = { break: 'Break %n blocks', place: 'Place %n blocks', harvest: 'Harvest %n trees', splice: 'Splice %n times', fish: 'Catch %n fish', trade: 'Finish %n trades', race: 'Finish %n races', battle: 'Win %n battles', gift: 'Open %n gifts', vend: 'Buy from vending machines %n times', friend: 'Make %n friends', craft: 'Craft %n times', quest: 'Finish %n daily quests', days: 'Play on %n days' };
-const describe = (k, n) => VERB[k].replace('%n', n === 1 ? '1' : n.toLocaleString('en-US')).replace(/1 (blocks|trees|times|trades|friends|days|races|battles|gifts)/, (_, w) => '1 ' + w.slice(0, -1));
+const VERB = { break: 'Break %n blocks', place: 'Place %n blocks', harvest: 'Harvest %n trees', splice: 'Splice %n times', fish: 'Catch %n fish', trade: 'Finish %n trades', slay: 'Defeat %n monsters', boss: 'Defeat the Slime King', doctor: 'Treat %n patients', cook: 'Cook %n orders', race: 'Finish %n races', battle: 'Win %n battles', gift: 'Open %n gifts', vend: 'Buy from vending machines %n times', friend: 'Make %n friends', craft: 'Craft %n times', quest: 'Finish %n daily quests', days: 'Play on %n days' };
+const describe = (k, n) => VERB[k].replace('%n', n === 1 ? '1' : n.toLocaleString('en-US')).replace(/1 (blocks|trees|times|trades|friends|days|races|battles|gifts|patients|orders)/, (_, w) => '1 ' + w.slice(0, -1));
 
 export function makeProgress(g) {
   const today = () => Math.floor(Date.now() / DAY);

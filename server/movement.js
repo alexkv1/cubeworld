@@ -71,6 +71,9 @@ function launchFrom(mv, y, lift, airJump = true) {
   mv.launches.push({ y, lift, airJump, air: 0 });
 }
 
+// A monster's hit throws a player up a little, even in mid-air.
+export function knock(mv, pos) { launchFrom(mv, pos[1], JUMP * 0.6, false); }
+
 // Same rule as LocalPlayer.solidAt.
 function blocked(world, x, y, passGates) {
   const id = world.get(x, y);
