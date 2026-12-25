@@ -48,7 +48,7 @@ world name.
 - **The Wilderness** — where everyone starts: one endless world shared by all players,
   with plains, forests, swamps, snow, deserts, badlands, giant mushrooms, mountains, lakes
   and caves. Ruins, pyramids, dungeons, mine shafts and islands in the sky hide treasure
-  chests. The further from the Main Door, the richer the ores and chests (`shared/wild.js`).
+  chests. Day and night take 20 minutes, the same for everyone. The further from the Main Door, the richer the ores and chests (`shared/wild.js`).
   Anyone can build and break there. World Locks don't work in it; up to five Small, Big or
   Huge Locks per player protect a base (`/base` takes you to the last one). You come back to
   where you left, until you use `/respawn` or die, which takes you to the Main Door.

@@ -154,6 +154,13 @@ test('chests hold treasure, better ones far away, and can be opened once', async
   await h.close();
 });
 
+test('days turn into nights and back without a jump', async () => {
+  const { darkness, isNight, DAY_MS } = await import('../shared/wild.js'); let night = 0, last = darkness(0);
+  for (let i = 1; i <= 1200; i++) { const now = 5 * DAY_MS + i * DAY_MS / 1200, d = darkness(now); assert.ok(d >= 0 && d <= 1 && Math.abs(d - last) < 0.02, `${i}: ${last} to ${d}`); last = d; night += isNight(now); }
+  assert.ok(night > 250 && night < 350);
+  const p = await Player.join(server, 'Clock', 'OPENWORLD'); assert.ok(Math.abs(p.world.now - Date.now()) < 5000); await p.close();
+});
+
 test('your own world can still be locked fully', async () => {
   const a = await settler('Lord', 0, { [WORLD_LOCK]: 1 }); await a.ask({ t: 'enter', world: 'LORDLAND' }, (m) => m.t === 'init' && m.world.name === 'LORDLAND');
   const from = a.log.length; await place(a, 52, Math.floor(a.pos[1]) - 3, WORLD_LOCK); assert.equal((await a.wait('ownership', from)).owner, 'Lord'); await a.close();

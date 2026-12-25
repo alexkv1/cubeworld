@@ -3,7 +3,7 @@
 // frames, so a frame only copies a few images. A chunk is repainted when a block
 // in or next to it changes. Animated tiles are left out and drawn on top.
 import { drawTile, warmTile, animatedTile, wallShade, crackCanvas, isAnimated, fillsTile, FRAMES } from '/js/textures.js';
-import { isOpaque } from '/shared/blocks.js';
+import { isOpaque, getBlockDef } from '/shared/blocks.js';
 
 // The Open World is endless and arrives in columns, 32 tiles wide, as the player
 // walks. `columns` holds those we have; it is null in every other world.
@@ -123,7 +123,7 @@ export class ClientWorld {
       for (let y = Math.max(0, ty - 1); y <= Math.min(this.h - 1, ty + CHUNK); y++)
         for (let x = Math.max(this.minX, tx - 1); x <= Math.min(this.maxX - 1, tx + CHUNK); x++) fn(x, y, (x - tx) * T, (y - ty) * T);
     };
-    c.animated = [];
+    c.animated = []; c.lights = [];
     // walls first, then blocks, so grass and glows can spill over their tile
     each((x, y, sx, sy) => {
       const bg = getBg(x, y); if (!bg || isOpaque(getFg(x, y)) && !this.edgeOpen(x, y)) return;
@@ -131,11 +131,15 @@ export class ClientWorld {
     });
     each((x, y, sx, sy) => {
       const fg = getFg(x, y); if (!fg) return;
+      if (getBlockDef(fg).light && x >= tx && y >= ty && x < tx + CHUNK && y < ty + CHUNK && this.edgeOpen(x, y)) c.lights.push([x, y]);
       if (!isAnimated(fg)) drawTile(ctx, getFg, x, y, fg, sx, sy, T, false);
       else if (x >= tx && y >= ty && x < tx + CHUNK && y < ty + CHUNK) c.animated.push(animatedTile(getFg, x, y, fg, T));
     });
     c.covered = this.isCovered(tx, ty); c.tile = T; c.dirty = false;
   }
+
+  // The shining blocks in and just around the view.
+  *lights() { const v = this.view; for (let cy = v.y0; cy <= v.y1; cy++) for (let cx = v.x0; cx <= v.x1; cx++) yield* this.chunkAt(cx, cy).lights || []; }
 
   // Draw the tile sprites a chunk needs, a few per frame, until `until`. New
   // sprites are the slow part of a chunk; true means they are all there.

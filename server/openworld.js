@@ -12,7 +12,7 @@ import { hash2, noise1D } from './world.js';
 import { isUnbreakable, MAIN_DOOR } from '../shared/blocks.js';
 import { tierAt } from '../shared/wild.js';
 import { build } from './ruins.js';
-import { WORLDS_DIR, readJson, writeFileSafe } from './storage.js';
+import { WORLDS_DIR, readJson, writeFileSoon } from './storage.js';
 
 export const OPEN = 'OPENWORLD';
 export const COL = 32;                 // tiles per column; the browser relies on it too (public/js/world.js)
@@ -223,7 +223,7 @@ export class OpenWorld {
   }
   store(c, extras) {
     const [fg, bg] = this.packed(c);
-    writeFileSafe(fileOf(c.cx), `{"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
+    writeFileSoon(fileOf(c.cx), `{"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
     c.changed = false; c.extras = extras;
   }
   packed(c) { return (c.packed ||= [pack(c.fg), pack(c.bg)]); }
