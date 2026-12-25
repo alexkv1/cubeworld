@@ -41,6 +41,9 @@ const PATHS = {
   check: '<path d="M5 12.5l5 5L19 7"/>',
   turn: '<path d="M4 12a8 8 0 1 1 2.5 5.8M4 19v-5h5"/>',
   chat: '<path d="M4 5h16v11H11l-4 4v-4H4z"/>',
+  sound: '<path d="M4 9.5v5h3.5L12 18.500V5.500L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.500v5h3.500L12 18.500V5.500L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>',
+  help: '<circle cx="12" cy="12" r="8.500"/><path d="M9.500 9.700a2.500 2.500 0 1 1 3.600 2.200c-.8.400-1.100.900-1.100 1.700M12 16.600v.1"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16 7l3 3"/>',
 };
 export function svg(name, size = 22, { stroke = 'currentColor', width = 2.4 } = {}) {
@@ -51,8 +54,8 @@ export function svg(name, size = 22, { stroke = 'currentColor', width = 2.4 } = 
 
 // Item art, always beside its name, so screen readers can skip it.
 export function art(id, size) { return h('img', { src: itemIconURL(id, size), alt: '', width: size, height: size, draggable: false }); }
-let craftURL = null, gemURL = null;
-export function craftArt(size) { craftURL ||= iconCanvas('ui_craft', 96).toDataURL(); return h('img', { src: craftURL, alt: '', width: size, height: size, draggable: false }); }
+let gemURL = null;
+export function craftArt(size) { return h('img', { src: '/img/craft.svg', alt: '', width: size, height: size, draggable: false }); }
 export function gem(size = 26) {
   gemURL ||= iconCanvas('gem', 96).toDataURL();
   return h('img', { src: gemURL, alt: 'gems', width: size, height: size, draggable: false });
