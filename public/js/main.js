@@ -9,6 +9,7 @@ import { Particles } from '/js/particles.js';
 import { drawSky } from '/js/art/sky.js';
 import { setTileScale, blockCanvas } from '/js/textures.js';
 import { play } from '/js/sound.js';
+import { startMusic } from '/js/music.js';
 import { settings, calm } from '/js/settings.js';
 import { drawBackdrop } from '/js/backdrop.js';
 import { Net, savedSession } from '/js/net.js';
@@ -33,6 +34,7 @@ class Game {
     this.world = new ClientWorld();
     this.player = new LocalPlayer(this.world);
     this.player.onEvent = play;
+    startMusic((playing) => this.mood(playing));
     this.remotes = new RemotePlayers();
     this.entities = new EntityManager();
     this.particles = new Particles();
@@ -238,6 +240,7 @@ class Game {
     if (on && (on.tagName === 'INPUT' || on.tagName === 'TEXTAREA')) return;
     if (hud.panelOpen && !hud.panel) return; // a small window is open
     if (c === 'KeyB' || c === 'KeyE') { if (!hud.panel) hud.toggleDrawer(); return; }
+    if (c === 'KeyM') { hud.toggleMute(); return; }
     if (c === 'KeyP') { hud.togglePanel('shop'); return; }
     if (c === 'KeyC') { hud.togglePanel('craft'); return; }
     if (c === 'KeyG') { hud.togglePanel('wardrobe'); return; }
@@ -512,6 +515,7 @@ class Game {
       case 'tree_update': this.entities.applyTreeUpdate(m); if (m.id === this.splicing) this.hud.tips.did('grow'); break;
       case 'tree_remove': this.entities.removeTree(m.id); break;
       case 'ownership':
+        if (m.owner && m.owner !== this.world.owner) play('lock');
         this.world.owner = m.owner; this.world.isPublic = m.isPublic;
         if (m.access) this.world.access = m.access;
         this.hud.setWorld({ name: this.hud.world.name, owner: m.owner, isPublic: m.isPublic, population: this.population });
@@ -519,9 +523,9 @@ class Game {
         this.remotes.setOwner(m.owner);
         break;
       case 'chat': this.hud.addChat(m); this.features.say(m.id, m.text); break;
-      case 'system': this.hud.addSystem(m.text); break;
+      case 'system': this.hud.addSystem(m.text); if (m.sound) play(m.sound); break;
       case 'ghost': this.player.setGhost(m.on); break;
-      case 'lock_add': this.locks.push(m.lock); break;
+      case 'lock_add': this.locks.push(m.lock); if (this.nearView(m.lock.x, m.lock.y)) play('lock'); break;
       case 'lock_update': this.locks = this.locks.map((l) => (l.id === m.lock.id ? m.lock : l));
         if (this.player.wallsAt([-9, -9]).some((l) => inside(l, Math.floor(this.player.spawnX), this.player.spawnY - 1))) [this.player.spawnX, this.player.spawnY] = this.spawnPoint; // that checkpoint is off limits now
         break;
@@ -616,7 +620,7 @@ class Game {
     }
     this.backdropShown = false;
     // the sky darkens underground
-    const ground = this.world.groundAt(cam.x), depth = Math.max(0, Math.min(1, (cam.y - ground - 6.24) / 26));
+    const ground = this.world.groundAt(cam.x), depth = this.depth = Math.max(0, Math.min(1, (cam.y - ground - 6.24) / 26));
     const horizon = (ground - cam.y) * TILE + cam.h / 2;
     const time = calm.matches ? 0 : performance.now() / 1000;
     const sky = () => { drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, time, depth); if (depth < 0.5) this.features.drawSky(ctx, this.vw, this.vh, time); };
@@ -637,6 +641,15 @@ class Game {
     this.features.drawFront(ctx, cam, time, depth, this.dpr);
     this.drawAim(ctx, cam);
     this.drawVitals(ctx);
+  }
+
+  // Which music fits: see js/songs.js. A world that plays its own Music Notes gets none.
+  mood(playing) {
+    const f = this.features, sky = f.meta.weather;
+    if (!this.inGame) return 'day';
+    if (f.hasSong) return null;
+    if (this.depth > (playing === 'underground' ? 0.15 : 0.35)) return 'underground';
+    return f.darkness > 0.5 || sky === 'night' || sky === 'space' ? 'night' : 'day';
   }
 
   drawNames(ctx, cam) {

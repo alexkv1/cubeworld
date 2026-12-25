@@ -41,6 +41,7 @@ world name.
 | **Wrench** (always carried) | Click a lock, door, sign, machine or player to set it up. Small, Big and Huge Locks have an access list, public building and a "blocks only" mode, and also decide who may use the doors inside them |
 | **Fishing Rod** | Click water to cast, then click again when it bites |
 | **Enter** | Chat (and `/commands`, see `/help`) |
+| **M** | Sound on or off |
 | **Esc** | Close what is open, or open the game menu (sound, display, password, friends, quests…) |
 
 ## What's in it
@@ -57,6 +58,8 @@ world name.
   where you left, until you use `/respawn` or die, which takes you to the Main Door.
 - **Browsers** — played in Chromium, Firefox and WebKitGTK (the engine family behind Safari), at computer and
   phone sizes. Every menu works with the keyboard alone; digging and building need a mouse or a finger.
+- **Music** — quiet original tunes for day, night and underground, made in code. Music and effects
+  have their own sliders in the menu, and **M** turns all sound off or on.
 - **First goals** — after the tips, a new player is led from the first log to a pickaxe, a
   Furnace, iron gear and a locked base, with gems for each step (`shared/goals.js`).
 - **Worlds of your own** — 100×52 side-view worlds you enter **by name**, with separate
@@ -156,14 +159,15 @@ public/          browser client (Canvas 2D)
   js/dialogs.js    the game's own dialogs: drop, recycle, sign, door, menu, connection
   js/kit.js        the shared pieces every menu is built from
   js/welcome.js    first-visit pieces: signing in, going into a world, the six tips
-  js/settings.js   sound volume, less motion, player names (kept in the browser)
+  js/settings.js   music and effects volume, mute, less motion, player names (kept in the browser)
   js/portrait.js   small pictures of the player for the menus
   js/backdrop.js   the scene behind the login page and world menu
   js/wildscene.js  the landscape on the world menu's Wilderness card
   js/features.js   weather, bubbles, music, machines' contents, fishing, fireworks
   js/dialog.js     draws the dialogs the server sends
   js/mobs.js       shows monsters, damage numbers and the boss bar
-  js/sound.js      sound effects, made in code
+  js/sound.js      sound effects, made in code, at levels measured to match
+  js/music.js      plays the background music; js/songs.js is the music, written as numbers
   js/net.js        websocket client
   js/main.js       bootstrap, input, mouse-to-tile interaction, render loop
 worlds/          saved worlds (created at runtime)
