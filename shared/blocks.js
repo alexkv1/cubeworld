@@ -223,6 +223,9 @@ export const COLLECTOR   = machine('Item Magnet', 'collector', 'collector', { li
 // jobs, see server/features/jobs.js
 export const CLINIC = machine('Clinic Bed', 'clinic', 'clinic');
 export const STOVE = machine('Stove', 'stove', 'stove', { light: true });
+// Found in the wilderness (server/ruins.js). Breaking it gives what is inside,
+// see server/features/treasure.js; nobody can own or place one.
+export const TREASURE = pushB('Treasure Chest', { all: 'treasure' }, { special: 'treasure', solid: false, opaque: false, hardness: 6, growable: false, light: true });
 export const WEATHER_KIND = {
   [WEATHER_NIGHT]: 'night', [WEATHER_RAIN]: 'rain', [WEATHER_SNOW]: 'snow', [WEATHER_SUNSET]: 'sunset', [WEATHER_SPACE]: 'space',
 };

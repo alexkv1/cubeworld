@@ -38,6 +38,7 @@ const SPECIAL = {
   lock: 'Place it to protect the blocks around it. Set it up with the Wrench.',
   door: 'Leads to another door or another world. Use the Wrench to set where.',
   portal: 'Takes you somewhere else when you touch it. Use the Wrench to set where.',
+  treasure: 'Break it to take what is inside.',
   gate: 'Only lets in players with access. Use the Wrench to open it for everyone.',
   sign: 'Shows a message. Use the Wrench to write on it.',
   spike: 'Hurts anyone who touches it.',
