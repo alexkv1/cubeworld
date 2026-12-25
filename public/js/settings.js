@@ -2,7 +2,7 @@
 import { setVolume } from '/js/sound.js';
 
 const KEY = 'cw_settings';
-export const settings = { sfx: 70, lessMotion: false, names: true };
+export const settings = { sfx: 70, lessMotion: false, names: true, ways: true };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem(KEY)));
   if (localStorage.getItem('cw_muted') === '1') { settings.sfx = 0; localStorage.removeItem('cw_muted'); } // the old mute button

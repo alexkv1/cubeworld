@@ -101,6 +101,7 @@ export function menuDialog(actions, extra) {
       h('h2.cw-heading', null, 'Screen'),
       toggle('Less motion', 'Stops drifting clouds and other idle movement', settings.lessMotion, (on) => changeSettings({ lessMotion: on })),
       toggle('Show player names', null, settings.names, (on) => changeSettings({ names: on })),
+      toggle('Show the way', 'Signs to your nearest base and to friends in the wilderness', settings.ways, (on) => changeSettings({ ways: on })),
       h('div.halves.last', null,
         button('', [svg('logout', 20), 'Log out'], go(actions.logout)),
         actions.leave && button('sel', 'Leave world', go(actions.leave))),
