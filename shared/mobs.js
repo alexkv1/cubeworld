@@ -1,7 +1,7 @@
 // Monsters: what each kind is like. Used by the server, which moves them and
 // decides every hit, and by the browser, which only draws them.
 // w = half width and h = height in tiles; gems = [least, most]; loot = [item, chance, most]
-import { GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, ROYAL_SWORD, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER } from './items.js';
+import { GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, ROYAL_SWORD, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, MOON_DUST } from './items.js';
 
 export const MOBS = {
   slime:  { name: 'Slime',      hp: 20,  dmg: 10, w: 0.4,  h: 0.62, move: 'hop',  gems: [1, 3],   xp: 4,   loot: [[GEL, 0.7, 2]] },
@@ -12,6 +12,7 @@ export const MOBS = {
   frost:  { name: 'Frost Slime', hp: 38, dmg: 14, w: 0.4,  h: 0.66, move: 'hop',  gems: [2, 6],   xp: 8,   loot: [[FROST_SHARD, 0.55, 2], [GEL, 0.3, 1]] },
   scorp:  { name: 'Scorpling',  hp: 42,  dmg: 17, w: 0.46, h: 0.62, move: 'walk', speed: 3.3, gems: [2, 7], xp: 9, loot: [[STINGER, 0.5, 1]] },
   magma:  { name: 'Magma Slime', hp: 90, dmg: 24, w: 0.46, h: 0.76, move: 'hop',  gems: [6, 14],  xp: 20,  loot: [[MAGMA_CORE, 0.5, 1]] },
+  gloom:  { name: 'Gloom', hp: 44, dmg: 18, w: 0.38, h: 0.8, move: 'fly', gems: [4, 10], xp: 14, loot: [[MOON_DUST, 0.6, 2], [STAR_SHARD, 0.03, 1]] }, // at night
   star:   { name: 'Fallen Star', hp: 420, dmg: 0, w: 0.62, h: 1.2,  move: 'none', shared: true, gems: [50, 90], xp: 60, loot: [[STAR_SHARD, 1, 4], [POTION, 0.3, 1]] },
   king:   { name: 'Slime King', hp: 600, dmg: 24, w: 1.35, h: 2.1,  move: 'hop',  boss: true, shared: true, gems: [120, 200], xp: 150, loot: [[GEL, 1, 8], [POTION, 1, 2], [ROYAL_SWORD, 0.12, 1]] },
 };

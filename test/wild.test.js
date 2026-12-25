@@ -7,6 +7,7 @@ import { makeServer, Player, sleep } from './harness.js';
 import { SMALL_LOCK, FURNACE, ORE } from '../shared/blocks.js';
 import { getItem, IRON_BAR, IRON_SWORD, STAR_SHARD, STAR_SWORD, DIAMOND_SWORD } from '../shared/items.js';
 import { MOBS, attackPower } from '../shared/mobs.js';
+import { DAY_MS } from '../shared/wild.js';
 import { makeMobs } from '../server/features/mobs.js';
 import { CRAFTING, SMELTING } from '../shared/recipes.js';
 
@@ -96,6 +97,22 @@ test('new players meet few monsters near the door, and none right after a knock-
   };
   assert.equal(run(0, 40), 2); assert.equal(run(0, 40, Infinity), 0);
   assert.ok(run(5000, 40) > 2); assert.ok(run(0, 2000) > 2, 'far away it is dangerous for all');
+});
+
+test('glooms roam far from the door at night, and burn up in the morning', () => {
+  const run = (x) => {
+    const world = { open: true, name: 'T', meta: {}, locks: [], spawn: { x: 0.5, y: 52 }, minX: -1e6, maxX: 1e6, h: 160, surfaceAt: () => 52, get: (_, y, l) => (l === 'bg' || y < 52 ? 0 : 3) };
+    const ws = { player: { pos: [x, 52], id: 1 }, profile: { xp: 9000, equipped: {} } }, room = { world, members: new Set([ws]), nearby: () => new Set([ws]), audience: () => [ws] };
+    const g = { rooms: new Map([['T', room]]), broadcast() {}, send() {}, tellRoom() {}, levelFor: () => 16 }, mobs = makeMobs(g), kinds = new Set();
+    const tick = (t) => { ws.safeUntil = Infinity; mobs.tick(t); for (const m of room.mobs?.values() || []) kinds.add(m.kind); };
+    // midnight of a day to come, so that the clock only runs forward
+    const day = (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS; for (let i = 0; i < 80; i++) tick(day + DAY_MS * 0.7 + i * 2300);
+    const levels = [...room.mobs.values()].map((m) => m.lv); for (let i = 0; i < 60; i++) tick(day + DAY_MS * 1.1 + i * 1100);
+    return { kinds, levels, dark: [...room.mobs.values()].filter((m) => m.dark).length };
+  };
+  const far = run(600), home = run(200);
+  assert.ok(far.kinds.has('gloom') && far.levels.every((l) => l >= 2), 'one more than by day'); assert.equal(far.dark, 0);
+  assert.ok(!home.kinds.has('gloom') && home.kinds.has('slime')); assert.equal(home.dark, 0);
 });
 
 test('in the wilderness, drops fall to the ground, and again when it is dug away', async () => {

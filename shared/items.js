@@ -87,11 +87,11 @@ for (const [id, name, tile, rarity, info] of [
   [GLOW_CAP, 'Glow Cap', 'mat_cap', 2, 'Dropped by shroomlings. Used in crafting.'], [OLD_BONE, 'Old Bone', 'mat_bone', 3, 'Dropped by rattlebones, deep down. Used in crafting.'],
 ]) reg({ id, name, kind: 'material', stack: 200, tile, rarity, info });
 // From the wilderness: smelted ore (server/features/furnace.js) and what its own monsters drop
-export const IRON_BAR = 857, GOLD_BAR = 858, STAR_SHARD = 859, MAGMA_CORE = 860, FROST_SHARD = 861, STINGER = 862;
+export const IRON_BAR = 857, GOLD_BAR = 858, STAR_SHARD = 859, MAGMA_CORE = 860, FROST_SHARD = 861, STINGER = 862, MOON_DUST = 863;
 for (const [id, name, tile, rarity, info] of [
   [IRON_BAR, 'Iron Bar', 'mat_iron', 2, 'Smelted from iron ore in a Furnace. Used for gear.'], [GOLD_BAR, 'Gold Bar', 'mat_gold', 3, 'Smelted from gold ore in a Furnace. Used for gear.'],
   [STAR_SHARD, 'Star Shard', 'mat_star', 4, 'From a star that fell in the wilderness. Used for rare gear.'], [MAGMA_CORE, 'Magma Core', 'mat_magma', 4, 'Dropped by magma slimes, very deep in the wilderness. Used for gear.'],
-  [FROST_SHARD, 'Frost Shard', 'mat_frost', 3, 'Dropped by frost slimes in snowy lands. Used at a Furnace.'], [STINGER, 'Stinger', 'mat_stinger', 3, 'Dropped by scorplings in the desert. Used at a Furnace.'],
+  [FROST_SHARD, 'Frost Shard', 'mat_frost', 3, 'Dropped by frost slimes in snowy lands. Used at a Furnace.'], [MOON_DUST, 'Moon Dust', 'mat_moon', 4, 'Dropped by glooms, which roam the wilderness at night. Used at a Furnace.'], [STINGER, 'Stinger', 'mat_stinger', 3, 'Dropped by scorplings in the desert. Used at a Furnace.'],
 ]) reg({ id, name, kind: 'material', stack: 200, tile, rarity, info });
 reg({ id: MEDKIT, name: 'Medical Kit', kind: 'material', stack: 200, tile: 'mat_kit', rarity: 1, info: 'Used at a Clinic Bed, one per patient.' });
 use(POTION, 'Healing Potion', 'use_potion', 'heal', { hp: 50, rarity: 2, info: 'Drink it to get 50 health back.' });
@@ -202,16 +202,17 @@ cos(666, 'Cyber Suit',     'body', 'spacesuit',{ color: '#19b9ff', rarity: 5 });
 cos(BONE_SWORD, 'Bone Sword',        'hand', 'sword', { color: '#efe6d0', rarity: 3 });
 cos(ROYAL_SWORD, 'Royal Slime Sword', 'hand', 'sword', { color: '#6fe07a', rarity: 6 });
 // Forged at a Furnace
-export const IRON_SWORD = 870, RUBY_SWORD = 871, DIAMOND_SWORD = 872, STAR_SWORD = 873, IRON_ARMOR = 874, EMERALD_ARMOR = 875, DIAMOND_ARMOR = 876;
+export const IRON_SWORD = 870, RUBY_SWORD = 871, DIAMOND_SWORD = 872, STAR_SWORD = 873, IRON_ARMOR = 874, EMERALD_ARMOR = 875, DIAMOND_ARMOR = 876, MOON_SWORD = 877;
 cos(IRON_SWORD, 'Iron Sword',       'hand', 'sword', { color: '#c6ccd8', rarity: 2 });
 cos(RUBY_SWORD, 'Ruby Sword',       'hand', 'sword', { color: '#f0506a', rarity: 4 });
+cos(MOON_SWORD, 'Moonblade',        'hand', 'sword', { color: '#8f7bff', rarity: 5 });
 cos(DIAMOND_SWORD, 'Diamond Sword', 'hand', 'sword', { color: '#6fe6de', rarity: 6 });
 cos(STAR_SWORD, 'Starfall Blade',   'hand', 'sword', { color: '#ffe06a', rarity: 7 });
 cos(IRON_ARMOR, 'Iron Armor',       'body', 'armor', { color: '#a4acbc', rarity: 2 });
 cos(EMERALD_ARMOR, 'Emerald Armor', 'body', 'armor', { color: '#3fc46e', rarity: 5 });
 cos(DIAMOND_ARMOR, 'Diamond Armor', 'body', 'armor', { color: '#6fdcea', rarity: 6 });
-for (const id of [BONE_SWORD, ROYAL_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR]) ITEMS[id].event = true; // made or won, never in packs
-for (const [id, damage] of [[640, 11], [IRON_SWORD, 14], [BONE_SWORD, 16], [646, 21], [RUBY_SWORD, 23], [ROYAL_SWORD, 26], [DIAMOND_SWORD, 29], [647, 32], [STAR_SWORD, 36]]) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. Hits monsters for about ${damage}.` });
+for (const id of [BONE_SWORD, ROYAL_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, MOON_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR]) ITEMS[id].event = true; // made or won, never in packs
+for (const [id, damage] of [[640, 11], [IRON_SWORD, 14], [BONE_SWORD, 16], [646, 21], [RUBY_SWORD, 23], [ROYAL_SWORD, 26], [MOON_SWORD, 27], [DIAMOND_SWORD, 29], [647, 32], [STAR_SWORD, 36]]) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. Hits monsters for about ${damage}.` });
 for (const [id, armor] of [[IRON_ARMOR, 0.15], [661, 0.25], [666, 0.3], [EMERALD_ARMOR, 0.32], [DIAMOND_ARMOR, 0.38], [665, 0.4]]) Object.assign(ITEMS[id], { armor, info: `Worn on your body. Monsters hurt you ${armor * 100}% less.` });
 
 export const COSMETIC_SLOTS = ['hat', 'face', 'back', 'hand', 'feet', 'body', 'pet'];

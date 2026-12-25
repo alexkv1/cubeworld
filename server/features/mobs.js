@@ -59,29 +59,31 @@ export function makeMobs(g) {
 
   // --- appearing ----------------------------------------------------------------
   // The wilderness has its own kinds: by the land above, and near the lava.
-  function wildKind(x, depth, out) {
+  function wildKind(x, depth, out, night) {
     const r = Math.random(), land = biomeAt(x);
+    if (night && out && tierAt(x) && Math.random() < 0.45) return 'gloom';
     if (depth > 74 && r < 0.4) return 'magma';
     if (depth < 34 && land === 'snow' && r < 0.6) return 'frost';
     if (depth < 34 && land === 'desert' && r < 0.6) return 'scorp';
     return out ? 'slime' : kindFor(depth);
   }
   function kindFor(depth) { const r = Math.random(); return depth < 12 ? (r < 0.6 ? 'slime' : 'bat') : depth < 22 ? (r < 0.3 ? 'slime' : r < 0.6 ? 'bat' : 'shroom') : r < 0.2 ? 'bat' : r < 0.5 ? 'shroom' : 'bones'; }
-  function appear(room) {
-    const w = room.world, night = w.open ? isNight(Date.now()) : w.meta.weather === 'night', everyone = targets(room.members);
+  function appear(room, now) {
+    const w = room.world, night = w.open ? isNight(now) : w.meta.weather === 'night', everyone = targets(room.members);
     for (const c of everyone) {
       const [px, py] = c.player.pos, people = w.open ? targets(room.nearby(px)) : everyone;
       let near = 0; if (room.mobs) for (const m of room.mobs.values()) if (!w.open || Math.abs(m.x - px) < 48) near++;
       const fresh = w.open && !tierAt(px) && g.levelFor(c.profile.xp || 0) < NEW_LEVEL;
-      if (near >= (fresh ? 1 + people.length : cap(people.length)) || (fresh && Date.now() < (c.quietUntil || 0))) continue;
+      if (near >= (fresh ? 1 + people.length : cap(people.length) * (w.open && night && tierAt(px) ? 1.5 : 1)) || (fresh && Date.now() < (c.quietUntil || 0))) continue;
       for (let i = 0; i < 12; i++) {
         const x = Math.floor(px + rnd(-FAR, FAR)), y = Math.floor(py + rnd(-9, 9)), depth = y - w.surfaceAt(x), out = depth < OUTDOORS;
         if (x < w.minX + 1 || x >= w.maxX - 1 || y < 2 || y >= w.h - 2 || (out && !night && !(w.open && tierAt(x))) || calm(w, x, y) || Math.hypot(x - w.spawn.x, y - w.spawn.y) < DOOR) continue;
         if (!NATURAL_WALLS.has(w.get(x, y, 'bg')) || w.get(x, y, 'fg')) continue;
-        const kind = w.open ? wildKind(x, depth, out) : out ? 'slime' : kindFor(depth), k = MOBS[kind];
+        const kind = w.open ? wildKind(x, depth, out, night) : out ? 'slime' : kindFor(depth), k = MOBS[kind];
         if (k.move !== 'fly' && !solid(w, x, y + 1)) continue;
         if (hits(w, x + 0.5, y + 1, k) || people.some((o) => Math.hypot(o.player.pos[0] - x, o.player.pos[1] - y) < NEAR)) continue;
-        add(room, kind, x + 0.5, y + 1, levelAt(w, x, depth)); break;
+        // the night makes those on the surface stronger, and the morning burns them up
+        const dark = w.open && night && out, m = add(room, kind, x + 0.5, y + 1, levelAt(w, x, depth) + (dark && tierAt(x) ? 1 : 0)); m.dark = dark; break;
       }
     }
   }
@@ -195,9 +197,10 @@ export function makeMobs(g) {
     if (grow) tried = now; if (rest) rested = now;
     for (const room of g.rooms.values()) {
       if (rest) for (const c of room.members) if (c.hp < PLAYER_HP && now - c.hurtAt > REST_MS) heal(c, 4);
-      if (allowed(room.world)) { if (grow && room.members.size) appear(room); }
+      if (allowed(room.world)) { if (grow && room.members.size) appear(room, now); }
       else if (room.mobs && room.mobs.size) for (const m of [...room.mobs.values()]) remove(room, m);
       if (!room.mobs || !room.mobs.size) continue;
+      if (rest && room.world.open && !isNight(now)) for (const m of [...room.mobs.values()]) if (m.dark && Math.random() < 0.25) remove(room, m, true);
       // columns of the Open World with the players near them; one group elsewhere
       const open = room.world.open, near = new Map(), groups = new Map();
       const peopleAt = (x) => { const c = open ? columnOf(x) : 0; if (!near.has(c)) near.set(c, targets(room.nearby(x))); return near.get(c); };

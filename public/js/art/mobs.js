@@ -20,6 +20,13 @@ const PAINT = {
     for (const s of [-1, 1]) cel(ctx, `M${s * 2} -13L${s * 7.4} -19L${s * 7} -10Z`, P, { ...S, w: 1.5 });
     cel(ctx, E(0, -8.4, 7.6, 7.2), P, S); eye(ctx, 0, -9.6, 2.3); eye(ctx, 5, -9.6, 2.1); curve(ctx, 'M-0.6 -5Q2.6 -2.8 5.4 -5', INK, 1.3); for (const x of [1, 4]) { poly(ctx, [x - 0.9, -4.4, x + 0.9, -4.4, x, -2]); fill(ctx, '#fff'); }
   },
+  gloom(ctx, t) {
+    const P = pal('#5a4bb8'), y = Math.sin(t * 2.4) * 1.4, k = (i) => Math.sin(t * 5 + i * 1.7) * 1.8; glow(ctx, 0, -13, 24, '#9a86ff', 0.4);
+    ctx.save(); ctx.translate(0, y);
+    cel(ctx, `M-10 -13C-10 -22 -5 -25 0 -25S10 -22 10 -13V${-3 + k(0)}L6.4 ${-6 + k(1)}L3.2 ${-1.4 + k(2)}L0 ${-5.6 + k(3)}L-3.2 ${-1.4 + k(4)}L-6.4 ${-6 + k(5)}L-10 ${-3 + k(6)}Z`, P, S);
+    cel(ctx, 'M-1 -29C-6 -29 -7 -24 -3 -22.6C-4.6 -25 -3.6 -27.6 -1 -29Z', pal('#ffe98a'), { ...S, w: 1.4 });
+    for (const x of [0, 6]) { el(ctx, x, -15.4, 2.3, 3); fill(ctx, '#ffe98a'); el(ctx, x + 0.6, -15, 0.9, 1.5); fill(ctx, INK); } curve(ctx, 'M0.6 -9.4Q3 -11 5.6 -9.4', INK, 1.5); ctx.restore();
+  },
   shroom(ctx, t, m) {
     const k = m.moving ? Math.sin(t * 11) : 0, C = pal('#e8584a'), B = pal('#ffe6c4'), bob = m.moving ? Math.abs(k) : Math.sin(t * 2.6) * 0.5;
     for (const s of [-1, 1]) cel(ctx, E(s * 4.2 + k * s * 2, -2 - Math.max(0, k * s) * 2.4, 3.9, 2.5), pal('#b98a5a'), { ...S, w: 1.5 });

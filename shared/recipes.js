@@ -1,7 +1,7 @@
 // Splicing (Growtopia-style: two seeds -> a new seed) and crafting
 // (Cubic-Castles-style: materials -> item). Shared by server and browser.
 import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE, GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, SLIME_CROWN, BONE_SWORD,
-  IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, FIREWORK, SPRAY, SUPER_SPRAY } from './items.js';
+  IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, MOON_DUST, MOON_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, FIREWORK, SPRAY, SUPER_SPRAY } from './items.js';
 import { ORE, FURNACE } from './blocks.js';
 
 // --- splicing ------------------------------------------------------------
@@ -136,6 +136,7 @@ export const SMELTING = [
   { tab: 'gear', inputs: [[GOLD_BAR, 6], [ORE.ruby, 10], [STINGER, 5]], output: [RUBY_SWORD, 1], xp: 60 },
   { tab: 'gear', inputs: [[GOLD_BAR, 8], [ORE.emerald, 14]], output: [EMERALD_ARMOR, 1], xp: 70 },
   { tab: 'gear', inputs: [[GOLD_BAR, 6], [ORE.diamond, 10]], output: [504, 1], xp: 80 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 8], [ORE.amethyst, 10], [MOON_DUST, 12]], output: [MOON_SWORD, 1], xp: 90 },
   { tab: 'gear', inputs: [[GOLD_BAR, 10], [ORE.diamond, 16], [MAGMA_CORE, 6]], output: [DIAMOND_SWORD, 1], xp: 120 },
   { tab: 'gear', inputs: [[GOLD_BAR, 14], [ORE.diamond, 24], [FROST_SHARD, 10]], output: [DIAMOND_ARMOR, 1], xp: 140 },
   { tab: 'gear', inputs: [[DIAMOND_SWORD, 1], [STAR_SHARD, 20], [MAGMA_CORE, 12]], output: [STAR_SWORD, 1], xp: 300 },

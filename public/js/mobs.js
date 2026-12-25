@@ -5,7 +5,7 @@ import { drawMob } from '/js/art/mobs.js';
 import { play } from '/js/sound.js';
 
 const DELAY = 0.13, FONT = 'Nunito, system-ui, sans-serif';
-const COLOR = { slime: '#58c94e', bat: '#a47ae6', shroom: '#e8584a', bones: '#f2ecdc', king: '#36b88a', frost: '#8fdcff', scorp: '#d08a3a', magma: '#ff7a2a', star: '#ffe06a' };
+const COLOR = { slime: '#58c94e', bat: '#a47ae6', shroom: '#e8584a', bones: '#f2ecdc', king: '#36b88a', frost: '#8fdcff', scorp: '#d08a3a', magma: '#ff7a2a', star: '#ffe06a', gloom: '#8f7bff' };
 
 const LEVEL = ['#d8ecf4', '#ffe06a', '#ff9f43', '#ff5a6a']; // the stronger, the redder
 
