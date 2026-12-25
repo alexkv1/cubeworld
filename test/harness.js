@@ -4,10 +4,11 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { register } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { isSolid } from '../shared/blocks.js';
 
+register('./browser-modules.mjs', import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'correct horse';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -55,18 +56,22 @@ export class Player {
   }
   send(m) { this.ws.send(JSON.stringify(m)); }
   at(x, y) { return this.cols.get(x >> 5)?.[(x & 31) + y * 32]; } // in the Open World
-  // Walk along the ground of the Open World at an honest pace; it has no steps higher than one.
+  // Walk to x with the browser's own physics, jumping over what is in the way.
   async walk(to) {
-    const dir = Math.sign(to - this.pos[0]), started = this.n;
-    while ((to - this.pos[0]) * dir > 0.3) {
-      let x = this.pos[0] + dir * 0.5, y = Math.floor(this.pos[1] + 0.001);
-      const solid = (tx, ty) => { const id = this.at(Math.floor(tx), ty); return id === undefined || isSolid(id); };
-      const hit = (yy) => [x - 0.3, x + 0.3].some((tx) => solid(tx, yy - 1));
-      if (hit(y)) y--; else while (![x - 0.3, x + 0.3].some((tx) => solid(tx, y))) y++;
-      this.pos = [x, y - 0.001]; this.simT += 1 / 15;
-      this.send({ t: 'move', pos: this.pos, facing: dir, ts: this.simT, n: this.n, held: 0, anim: {} });
-      await sleep(1000 / 15); assert.equal(this.n, started, 'an honest walk was corrected');
+    const { LocalPlayer } = await import('../public/js/player.js');
+    const has = (x) => this.cols.has(x >> 5), body = new LocalPlayer({ w: 1e6, minX: -1e6, maxX: 1e6, h: 160, has, get: (x, y) => (y < 0 ? 0 : this.at(x, y) ?? 16), doorAt: () => null });
+    body.canPass = this.canPass || (() => false); body.teleport(this.pos); body.simT = this.simT;
+    const dir = Math.sign(to - this.pos[0]), started = this.n; let last = performance.now(), stuck = 0;
+    for (let i = 0; (to - body.x) * dir > 0.1; i++) {
+      await sleep(16); const now = performance.now(), before = body.x;
+      if (stuck > 2) body.onJump();
+      body.advance((now - last) / 1000, { left: dir < 0, right: dir > 0, jumpHeld: true }); last = now;
+      stuck = Math.abs(body.x - before) < 0.01 ? stuck + 1 : 0; assert.ok(stuck < 200, `stuck at ${body.x}, ${body.y}`);
+      this.pos = [body.x, body.y]; this.simT = body.simT;
+      if (i % 4 === 3) this.send({ t: 'move', pos: this.pos, facing: dir, ts: this.simT, n: this.n, held: 0, anim: {} });
+      assert.equal(this.n, started, 'an honest walk was corrected');
     }
+    this.send({ t: 'move', pos: this.pos, facing: dir, ts: this.simT, n: this.n, held: 0, anim: {} }); await this.quiet(60);
   }
   async wait(type, from = 0, ms = 3000) {
     const match = typeof type === 'function' ? type : (m) => m.t === type;

@@ -76,7 +76,7 @@ function isCave(x, y, depth) {
 
 function generate(cx) {
   const fg = new Uint8Array(AREA), bg = new Uint8Array(AREA), x0 = cx * COL;
-  const put = (x, y, id) => { if (x >= x0 && x < x0 + COL && y >= 0) { const i = x - x0 + y * COL; if (!fg[i]) fg[i] = id; } };
+  const put = (x, y, id, layer = fg) => { if (x >= x0 && x < x0 + COL && y >= 0) { const i = x - x0 + y * COL; if (!layer[i] && !fg[i]) layer[i] = id; } };
   for (let x = x0; x < x0 + COL; x++) {
     const surf = surfaceAt(x), biome = biomeAt(x), lake = surf > SEA, col = x - x0;
     for (let y = SEA; lake && y < surf; y++) fg[col + y * COL] = biome === 'snow' && y === SEA ? ICE : WATER;
@@ -96,14 +96,15 @@ function generate(cx) {
       if (fg[i] === GLOWSTONE && r > 0.012) fg[i] = BASALT;
     }
   }
+  // Trees stand in the background: nobody has to cut a way through a forest.
   for (let x = x0 - 2; x < x0 + COL + 2; x++) { // treetops reach over from the columns beside this one
     const tall = plantAt(x); if (!tall) continue;
     const y = surfaceAt(x) - 1, biome = biomeAt(x);
     if (isCave(x, y + 1, 0)) continue;
-    if (biome === 'desert') { for (let i = 0; i < tall - 1; i++) put(x, y - i, CACTUS); continue; }
-    for (let i = 0; i < tall; i++) put(x, y - i, LOG);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) put(x + dx, y - tall + dy, LEAVES);
-    if (biome === 'snow') for (let dx = -1; dx <= 1; dx++) put(x + dx, y - tall - 2, SNOW);
+    if (biome === 'desert') { for (let i = 0; i < 2; i++) put(x, y - i, CACTUS); continue; }
+    for (let i = 0; i < tall; i++) put(x, y - i, LOG, bg);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) put(x + dx, y - tall + dy, LEAVES, bg);
+    if (biome === 'snow') for (let dx = -1; dx <= 1; dx++) put(x + dx, y - tall - 2, SNOW, bg);
     if (biome === 'plains' && tall === 5) put(x + 2, surfaceAt(x + 2) - 1, PUMPKIN);
   }
   if (cx === 0) { const s = surfaceAt(0); fg[s * COL] = MAIN_DOOR; }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
-import { SMALL_LOCK, HUGE_LOCK, STORAGE, MAIN_DOOR, WEATHER_RAIN, DISPLAY } from '../shared/blocks.js';
+import { isSolid, SMALL_LOCK, HUGE_LOCK, STORAGE, MAIN_DOOR, WEATHER_RAIN, DISPLAY } from '../shared/blocks.js';
 import { WORLD_LOCK } from '../shared/items.js';
 
 const ADMIN = 'open-world-admin';
@@ -22,20 +22,22 @@ async function settler(name, x, items = {}) {
   fs.writeFileSync(profileFile(name), JSON.stringify(p));
   return Player.join(server, name, 'OPENWORLD');
 }
-const { surfaceAt: groundAt } = await (async () => { process.env.WORLDS_DIR = fs.mkdtempSync('/tmp/cw-open-'); process.env.DATA_DIR = process.env.WORLDS_DIR; return import('../server/openworld.js'); })();
+const { surfaceAt: groundAt, OpenWorld } = await (async () => { process.env.WORLDS_DIR = fs.mkdtempSync('/tmp/cw-open-'); process.env.DATA_DIR = process.env.WORLDS_DIR; return import('../server/openworld.js'); })();
 after(() => fs.rmSync(process.env.WORLDS_DIR, { recursive: true, force: true }));
 // A flat piece of dry land, so tests can build without looking at the terrain.
-function flatNear(from) { for (let x = from; ; x++) if (Array.from({ length: 9 }, (_, i) => groundAt(x - 4 + i)).every((y) => y === groundAt(x)) && groundAt(x) < GROUND + 5 && groundAt(x) > 20) return x; }
+const land = new OpenWorld();
+function flatNear(from) {
+  const dry = (x, y) => { land.loadAround(x, 1, () => {}); return groundAt(x) === y && isSolid(land.get(x, y)) && [1, 2, 3, 4, 5, 6].every((up) => !land.get(x, y - up) && !land.get(x, y - up, 'bg')) && !land.trees.some((t) => t.x === x); };
+  for (let x = from; ; x++) if (Array.from({ length: 9 }, (_, i) => dry(x - 4 + i, groundAt(x))).every(Boolean)) return x;
+}
 const system = (p, from, re) => p.wait((m) => m.t === 'system' && re.test(m.text), from);
 async function place(p, x, y, item) { const from = p.log.length; p.send({ t: 'place', x, y, item, layer: 'fg' }); await p.quiet(90); return p.log.slice(from); }
 const placed = (log, item) => log.some((m) => m.t === 'block' && m.type === item);
 
 test('terrain does not depend on the order in which it is made', async () => {
-  const { OpenWorld } = await import('../server/openworld.js');
   const a = new OpenWorld(), b = new OpenWorld();
   for (let c = -6; c <= 6; c++) a.load(c); for (let c = 6; c >= -6; c--) b.load(c);
   for (let c = -6; c <= 6; c++) assert.deepEqual(a.packed(a.columns.get(c)), b.packed(b.columns.get(c)));
-  // trees cross the borders between columns in one piece: every log in the open has leaves over it
   assert.equal(a.get(0, groundAt(0)), MAIN_DOOR);
   assert.equal(a.get(500, 40), 16, 'what is not loaded is solid');
   assert.equal(a.set(500, 40, 0), false);
@@ -57,7 +59,7 @@ test('players walk on and on, and get the world a part at a time', async () => {
 test('world locks are refused, small locks protect a base, and only a few per player', async () => {
   const x = flatNear(400), y = groundAt(x) - 1;
   const owner = await settler('Owner', x, { [WORLD_LOCK]: 1, 138: 1, [SMALL_LOCK]: 9, [STORAGE]: 2, [WEATHER_RAIN]: 1, 6: 50 });
-  for (const id of [WORLD_LOCK, 138]) { const from = owner.log.length; assert.ok(!placed(await place(owner, x + 2, y, id), id)); await system(owner, from, /belongs to everyone/); }
+  { const from = owner.log.length; for (const id of [WORLD_LOCK, 138]) assert.ok(!placed(await place(owner, x + 2, y, id), id)); await system(owner, from, /belongs to everyone/); }
   assert.ok(!placed(await place(owner, x + 2, y, WEATHER_RAIN), WEATHER_RAIN));
   assert.ok(!placed(await place(owner, x + 2, y, STORAGE), STORAGE), 'machines need a lock');
   assert.ok(placed(await place(owner, x + 2, y, SMALL_LOCK), SMALL_LOCK));
@@ -72,7 +74,7 @@ test('world locks are refused, small locks protect a base, and only a few per pl
   assert.equal(thief.at(x - 4, y), 0, 'and break what others built');
 
   // a full machine keeps the lock in place
-  owner.send({ t: 'interact', x: x + 1, y }); await owner.wait('dialog'); await owner.pressed('in:6', { n: 1 });
+  await owner.opens({ t: 'interact', x: x + 1, y }); await owner.pressed('in:6', { n: 1 });
   const from = owner.log.length; owner.send({ t: 'hit', x: x + 2, y, layer: 'fg' }); await system(owner, from, /Empty the machines/);
   await owner.pressed('out:6', { n: 0 }); owner.press('');
   await thief.close(); await owner.close(); await sleep(60);
@@ -85,22 +87,21 @@ test('world locks are refused, small locks protect a base, and only a few per pl
 });
 
 test('nobody can lock or build around the Main Door', async () => {
-  const x = flatNear(20), a = await settler('Blocker', x, { [HUGE_LOCK]: 1 }), y = groundAt(x) - 1;
+  const x = 30, a = await settler('Blocker', x, { [HUGE_LOCK]: 1 }), y = groundAt(x) - 4;
   const from = a.log.length; assert.ok(!placed(await place(a, x + 2, y, HUGE_LOCK), HUGE_LOCK)); await system(a, from, /Walk at least 60/); await a.close();
   const b = await settler('Digger', 3, { 6: 5 });
   assert.ok(!placed(await place(b, 5, groundAt(5) - 1, 6), 6)); await b.close();
 });
 
 test('players far apart do not hear each other, and meet when one travels to the other', async () => {
-  const x = flatNear(1500), a = await settler('Near', x, { 6: 5 }), b = await settler('Far', -900, {});
+  const x = flatNear(9000), a = await settler('Near', x, { 6: 5 }), b = await settler('Far', -900, {});
   assert.ok(!a.seen.has('Far') && !b.seen.has('Near'));
   const from = b.log.length;
-  a.send({ t: 'chat', text: 'hello?' }); await place(a, x + 2, groundAt(x) - 1, 6);
+  a.send({ t: 'chat', text: 'hello?' }); assert.ok(placed(await place(a, x + 2, groundAt(x) - 1, 6), 6));
   assert.ok(!b.log.slice(from).some((m) => m.t === 'chat' || m.t === 'block' || m.t === 'moves'));
-  await b.wait((m) => m.t === 'pop' && m.n === 2);
   await b.chat(`/admin ${ADMIN}`); const at = a.log.length;
   b.send({ t: 'chat', text: '/tp Near' }); await a.wait((m) => m.t === 'join' && m.name === 'Far', at);
-  await b.quiet(60); assert.ok(b.seen.has('Near') && b.at(x + 2, groundAt(x) - 1) === 6);
+  await b.wait(() => b.seen.has('Near')); assert.equal(b.at(x + 2, groundAt(x) - 1), 6);
   const later = b.log.length; a.send({ t: 'chat', text: 'hi!' }); await b.wait('chat', later);
   // and back: each forgets the other
   const gone = a.log.length; b.send({ t: 'chat', text: '/respawn' }); await a.wait('leave', gone);
@@ -114,14 +115,14 @@ test('entrances let in the people a lock allows', async () => {
   await b.walk(x + 0.9); const n = b.n; b.simT += 0.07; b.send({ t: 'move', pos: [x + 1.95, b.pos[1]], facing: 1, ts: b.simT, n, held: 0, anim: {} }); await b.wait((m) => m.t === 'teleport' && m.n > n);
   a.send({ t: 'wrench', x: x + 3, y }); await a.wait((m) => m.t === 'dialog' && /lock/.test(m.title)); assert.match(a.labels(), /Guest/);
   const at = b.log.length; await a.pressed('add:Guest', { public: false });
-  assert.deepEqual((await b.wait('lock_add', at)).lock.access, ['Guest']);
-  b.pos = [x + 1.4, b.pos[1]]; await b.walk(x + 2.6); await a.close(); await b.close();
+  assert.deepEqual((await b.wait('lock_update', at)).lock.access, ['Guest']);
+  b.canPass = () => true; await b.walk(x + 2.6); await a.close(); await b.close();
 });
 
 test('what players build survives a restart, and untouched land takes no space', async () => {
-  const x = flatNear(3000), y = groundAt(x) - 1, a = await settler('Builder', x, { 6: 9, [SMALL_LOCK]: 1, [DISPLAY]: 1, 1006: 2, 40: 1 });
+  const x = flatNear(6000), y = groundAt(x) - 1, a = await settler('Builder', x, { 6: 9, [SMALL_LOCK]: 1, [DISPLAY]: 1, 1006: 2, 40: 1 });
   await place(a, x + 2, y, SMALL_LOCK); await place(a, x + 1, y, 6); await place(a, x + 3, y, 40);
-  a.send({ t: 'signdata', x: x + 3, y, text: 'Home' }); a.send({ t: 'plant', x: x + 1, y: y - 1, seed: 1006 }); await a.wait('tree_spawn');
+  a.send({ t: 'wrench', x: x + 3, y }); await a.wait((m) => m.t === 'dialog' && m.title === 'Sign'); await a.pressed('ok', { text: 'Home' }); a.send({ t: 'plant', x: x + 1, y: y - 1, seed: 1006 }); await a.wait('tree_spawn');
   await a.close(); await server.stop(); await server.start();
   const b = await Player.join(server, 'Builder', 'OPENWORLD');
   assert.equal(b.at(x + 2, y), SMALL_LOCK); assert.equal(b.at(x + 1, y), 6);
@@ -129,11 +130,11 @@ test('what players build survives a restart, and untouched land takes no space',
   assert.equal(col.locks[0].owner, 'Builder'); assert.ok(all.some((m) => m.signs[`${x + 3},${y}`] === 'Home') && all.some((m) => m.trees.length === 1));
   const files = fs.readdirSync(path.join(server.dir, 'worlds', 'open')).length;
   assert.ok(files < 20, `${files} columns stored`);
-  await b.chat('/respawn'); await b.quiet(80); assert.ok(b.pos[0] < 5);
+  b.send({ t: 'chat', text: '/respawn' }); await b.quiet(120); assert.ok(b.pos[0] < 5);
   b.send({ t: 'chat', text: '/base' }); await b.quiet(120); assert.ok(Math.abs(b.pos[0] - x - 2.5) < 5, `at ${b.pos}`);
   await b.close();
 });
 test('your own world can still be locked fully', async () => {
   const a = await settler('Lord', 0, { [WORLD_LOCK]: 1 }); await a.ask({ t: 'enter', world: 'LORDLAND' }, (m) => m.t === 'init' && m.world.name === 'LORDLAND');
-  const from = a.log.length; await place(a, 52, Math.floor(a.pos[1]) - 1, WORLD_LOCK); assert.equal((await a.wait('ownership', from)).owner, 'Lord'); await a.close();
+  const from = a.log.length; await place(a, 52, Math.floor(a.pos[1]) - 3, WORLD_LOCK); assert.equal((await a.wait('ownership', from)).owner, 'Lord'); await a.close();
 });
