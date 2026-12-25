@@ -256,3 +256,36 @@ test('neighbours: three players lock side by side, and nobody can shut another i
   assert.ok(!placed(await place(omar, x + 2, y - 1, 2), 2), 'inside Nora’s lock');
   await Promise.all([nora, omar, pia].map((p) => p.close()));
 });
+
+// A room without a server around it.
+async function bareRoom(saveProfile = () => {}) {
+  const { makeOpenRoom } = await import('../server/openroom.js'), { Drops } = await import('../server/drops.js'), nothing = () => {};
+  class Room { constructor({ world }) { this.world = world; this.drops = new Drops(); this.nextDropId = 1; this.members = new Set(); } }
+  return new (makeOpenRoom({ Room, send: nothing, sendRaw: nothing, saveProfile, snapshot: nothing, treeView: nothing, tilesIn: nothing, mobsIn: () => [] }))();
+}
+test('a player is stored together with every place they changed, and whoever else was there', async () => {
+  const saved = [], room = await bareRoom((p) => saved.push(p.name)), w = room.world, stored = [], store = w.store.bind(w);
+  w.store = (c, extras) => { stored.push(c.cx); store(c, extras); };
+  const someone = (name, cx) => { const ws = { profile: { name }, player: { id: name, pos: [cx * 32 + 5, 9] } }; room.members.add(ws); room.enter(ws); return ws; };
+  const go = (ws, cx) => { ws.player.pos = [cx * 32 + 5, 9]; room.place(ws); };
+  const a = someone('Ann', 700), b = someone('Ben', 700), c = someone('Cat', 740); room.storeAll([], [a, b, c]); saved.length = stored.length = 0;
+  w.locks.push({ id: 1, type: 'small', owner: 'Ann', x: 700 * 32, y: 9 }); go(a, 720); go(b, 760); w.set(760 * 32, 9, 2, 'fg');
+  room.storeAll([], [a]);
+  assert.deepEqual(stored.sort(), [700, 760], 'Ben was where Ann built, so where Ben built is stored too'); assert.deepEqual(saved.sort(), ['Ann', 'Ben']);
+  saved.length = stored.length = 0; w.set(700 * 32, 10, 2, 'fg'); room.storeAll([], [a]); assert.deepEqual([stored, saved], [[], ['Ann']], 'long gone from there');
+});
+
+test('land put away while it waits to be saved keeps its locks, machines and drops', async () => {
+  const room = await bareRoom(), w = room.world, at = (i) => (500 + i) * 32 + 5;
+  for (let i = 0; i < 30; i++) { // more than are saved at one time
+    w.load(500 + i); w.locks.push({ id: i, type: 'small', owner: 'Settler', x: at(i), y: 9 }); w.tiles[`${at(i)},10`] = { k: 'storage', owner: 'Settler', items: { 2: 5 } };
+    room.drops.set(room.nextDropId, { id: room.nextDropId++, kind: 'item', item: 2, count: 3, x: at(i) + 0.5, y: 11.5, born: Date.now() });
+  }
+  const start = Date.now();
+  room.tidiedAt = start; room.checkedAt = start - 5000; room.tick(start); assert.ok(room.queue.length, 'some still wait');
+  for (const c of w.columns.values()) c.idle = start - 60000; // nobody has been here for a while
+  for (let t = 1; t < 9; t++) room.tick(start + 5000 + t);
+  assert.equal(w.columns.size + w.locks.length + room.drops.size, 0, 'put away');
+  for (let i = 0; i < 30; i++) room.load(at(i), 0);
+  assert.equal(w.locks.length, 30); assert.equal(Object.keys(w.tiles).length, 30); assert.equal(room.drops.size, 30);
+});

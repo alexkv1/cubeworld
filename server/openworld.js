@@ -267,7 +267,7 @@ export class OpenWorld {
   unsaved(drops, only = null) {
     const all = this.extras(drops, only), out = [];
     for (const c of only || this.columns.values()) {
-      if (!c) continue;
+      if (!c || this.columns.get(c.cx) !== c) continue; // stored and put away already: its locks and machines are no longer here
       const e = all.get(c.cx), text = e ? JSON.stringify(e) : EMPTY;
       if (c.changed || text !== c.extras) out.push([c, text]);
     }
