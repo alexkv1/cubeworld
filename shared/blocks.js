@@ -39,6 +39,8 @@ function B(id, name, tiles, opts = {}) {
     growable: opts.growable,
     translucent: !!opts.translucent, // rendered in the see-through pass
     gen: opts.gen || null,           // procedural-texture descriptor (type + color)
+    plant: !!opts.plant,             // keeps its colours in the background
+    clings: opts.clings || 0,        // falls with the block under it (1) or over it (-1)
   };
 }
 
@@ -48,9 +50,9 @@ export const BLOCKS = [
   B(2,  'Dirt',         { all: 'dirt' }, { hardness: 2 }),
   B(3,  'Stone',        { all: 'stone' }, { hardness: 6 }),
   B(4,  'Cobblestone',  { all: 'cobble' }, { hardness: 6 }),
-  B(5,  'Wood Log',     { top: 'log_top', bottom: 'log_top', side: 'log_side' }, { hardness: 4 }),
+  B(5,  'Wood Log',     { top: 'log_top', bottom: 'log_top', side: 'log_side' }, { hardness: 4, plant: true }),
   B(6,  'Planks',       { all: 'planks' }, { hardness: 4 }),
-  B(7,  'Leaves',       { all: 'leaves' }, { opaque: false, hardness: 2 }),
+  B(7,  'Leaves',       { all: 'leaves' }, { opaque: false, hardness: 2, plant: true }),
   B(8,  'Sand',         { all: 'sand' }, { hardness: 2 }),
   B(9,  'Brick',        { all: 'brick' }, { hardness: 6 }),
   B(10, 'Glass',        { all: 'glass' }, { opaque: false, translucent: true, hardness: 2 }),
@@ -227,6 +229,28 @@ export const STOVE = machine('Stove', 'stove', 'stove', { light: true });
 // see server/features/treasure.js; nobody can own or place one.
 export const TREASURE = pushB('Treasure Chest', { all: 'treasure' }, { special: 'treasure', solid: false, opaque: false, hardness: 6, growable: false, light: true });
 export const FURNACE = machine('Furnace', 'furnace', 'furnace', { light: true });
+// Growing and lying around in the wilderness (server/openworld.js).
+const wild = (name, tile, color, opts = {}) => pushB(name, { all: tile }, { gen: { type: 'solid', color }, growable: false, ...opts });
+const leafy = { opaque: false, hardness: 2, plant: true }, flora = { solid: false, opaque: false, hardness: 1, plant: true, clings: 1 };
+export const BIRCH_LOG      = wild('Birch Log', 'log_birch', '#e9e4d6', { hardness: 4, plant: true });
+export const PINE_LEAVES    = wild('Pine Leaves', 'leaves_pine', '#2f8f63', leafy);
+export const GOLDEN_LEAVES  = wild('Golden Leaves', 'leaves_gold', '#f2a02c', leafy);
+export const BLOSSOM_LEAVES = wild('Blossom Leaves', 'leaves_blossom', '#ff9ccb', leafy);
+export const POPPY      = wild('Poppy', 'flora_poppy', '#ef4444', flora);
+export const BLUEBELL   = wild('Bluebell', 'flora_bluebell', '#5a7bff', flora);
+export const DAISY      = wild('Daisy', 'flora_daisy', '#ffffff', flora);
+export const TALL_GRASS = wild('Tall Grass', 'flora_grass', '#5cc234', flora);
+export const BERRY_BUSH = wild('Berry Bush', 'flora_bush', '#3f9a3a', flora);
+export const DEAD_BUSH  = wild('Dead Bush', 'flora_dead', '#a87848', flora);
+export const VINES      = wild('Vines', 'flora_vines', '#4aa83a', { ...flora, clings: -1 });
+export const GLOW_SHROOM = wild('Glowing Mushroom', 'flora_shroom', '#4de0d0', { ...flora, light: true });
+export const LILY_PAD   = wild('Lily Pad', 'flora_lily', '#46ad4e', { ...flora, clings: 0, oneway: true });
+export const KELP       = wild('Kelp', 'flora_kelp', '#3a9a5a', flora);
+export const ICICLE     = wild('Icicle', 'flora_icicle', '#bfeaff', { ...flora, clings: -1 });
+export const FROST_ROCK    = wild('Frost Rock', 'rock_frost', '#8fb4d8', { hardness: 6 });
+export const VIOLET_ROCK   = wild('Violet Rock', 'rock_violet', '#8a6cc0', { hardness: 6 });
+export const SCORCHED_ROCK = wild('Scorched Rock', 'rock_scorched', '#6a3a3a', { hardness: 6 });
+export const SANDSTONE = 21, MOSSY_STONE = 20, MUD = 108;
 export const ORE = { coal: 98, iron: 99, gold: 100, diamond: 101, ruby: 102, emerald: 103, lapis: 104, amethyst: 105 };
 export const isOre = (id) => id >= ORE.coal && id <= ORE.amethyst;
 export const WEATHER_KIND = {
