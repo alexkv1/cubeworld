@@ -1,0 +1,78 @@
+// Growtopia-style features, kept apart from the core loop in server/index.js.
+// index.js hands over a few of its own functions and calls the hooks returned
+// here; every message a feature acts on is checked against the live world and
+// profile, never against what the browser claims.
+import { blockSpecial } from '../../shared/blocks.js';
+import { makeDialogs } from './dialogs.js';
+import { makeTrade } from './trade.js';
+import { makeSocial } from './social.js';
+import { makeWorlds } from './worlds.js';
+import { makeBlocks } from './blocks.js';
+import { makeItems } from './items.js';
+import { makeProgress } from './progress.js';
+import { makeGuilds } from './guilds.js';
+
+export function makeFeatures(core) {
+  // core: send, broadcast, find, online, rooms, enterWorld, leaveRoom, teleport, travel, canReach, canBuildAt,
+  //       isStaff, isMuted, levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir
+  const g = { ...core };
+  g.say = (ws, text) => core.send(ws, { t: 'system', text });
+  g.tellRoom = (room, text) => core.broadcast(room, { t: 'system', text });
+  g.near = (ws, x, y) => core.canReach(ws.player, x, y);
+  g.commit = (ws) => core.saveProfile(ws.profile);
+  g.refresh = (ws) => { core.sendMe(ws); core.saveProfile(ws.profile); };
+  g.saveRoom = (room) => room.save();
+  g.cleanChat = (s) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  g.removeFrom = (ws, by, why) => { const { name } = ws.roomRef.world; core.leaveRoom(ws); core.send(ws, { t: 'exited', kicked: true, world: name, by, reason: why }); };
+  // At most `n` calls of a kind per `ms`, per account connection.
+  g.tooFast = (ws, kind, n, ms) => {
+    const now = Date.now(), all = (ws.pace ||= {}), times = (all[kind] || []).filter((t) => now - t < ms);
+    if (times.length >= n) { all[kind] = times; return true; }
+    times.push(now); all[kind] = times; return false;
+  };
+  g.dialogs = makeDialogs(core.send);
+  g.trade = makeTrade(g); g.social = makeSocial(g); g.worlds = makeWorlds(g); g.blocks = makeBlocks(g);
+  g.items = makeItems(g); g.progress = makeProgress(g); g.guilds = makeGuilds(g, core.dataDir);
+  g.track = (ws, stat, n = 1) => { g.progress.track(ws, stat, n); g.guilds.track(ws, stat, n); };
+
+  g.menu = (ws, what) => {
+    const fn = { friends: g.social.friends, quests: g.progress.openQuests, achievements: g.progress.openAchievements, tokens: g.progress.openTokens, backpack: g.progress.openBackpack, guild: g.guilds.open, me: (w) => g.social.card(w, w), world: (w) => w.roomRef && g.worlds.worldLock(w) }[what];
+    if (fn) fn(ws);
+  };
+
+  function wrench(ws, m) {
+    const room = ws.roomRef; if (!room || ws.trade) return;
+    if (m.player !== undefined) { for (const c of room.members) if (c.player.id === m.player) return g.social.card(ws, c); return; }
+    const x = m.x | 0, y = m.y | 0; if (!g.near(ws, x, y)) return;
+    const sp = blockSpecial(room.world.get(x, y, 'fg'));
+    if (sp === 'worldlock') g.worlds.worldLock(ws); else if (sp === 'lock') g.worlds.areaLock(ws, x, y); else if (!g.blocks.configure(ws, x, y)) g.say(ws, 'Nothing to set up here. Try a door, sign, lock, machine or player.');
+  }
+
+  return {
+    handlers: {
+      dialog: (ws, m) => g.dialogs.answer(ws, m),
+      wrench,
+      use: (ws, m) => { if (!ws.trade) g.items.use(ws, m.item | 0, m.x | 0, m.y | 0); },
+      menu: (ws, m) => { if (!ws.trade) g.menu(ws, String(m.what)); },
+      worldlist: (ws) => g.worlds.sendList(ws),
+    },
+    command: (ws, cmd, parts, rest) => g.social.command(ws, cmd, parts, rest) || g.worlds.command(ws, cmd, parts) || g.guilds.command(ws, cmd, parts, rest),
+    refuseEntry: g.worlds.refuse,
+    // extra fields for the 'init' message; replaces the private tile data
+    initFields: (room) => ({ tiles: g.blocks.publicTiles(room.world), meta: g.worlds.publicMeta(room.world) }),
+    entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); },
+    left: (ws) => { g.trade.leave(ws); g.items.stop(ws); if (ws.dialog) g.dialogs.close(ws); },
+    holds: g.blocks.holds,
+    placed: g.blocks.placed,
+    broken: g.blocks.broken,
+    punched: g.blocks.punched,
+    interact: g.blocks.open,
+    claimed: g.worlds.claimed, released: g.worlds.released,
+    track: g.track,
+    hears: g.social.hears,
+    cleanChat: g.cleanChat,
+    busy: (ws) => !!ws.trade,
+    tick: g.items.tick,
+    save: g.guilds.save,
+  };
+}

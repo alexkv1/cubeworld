@@ -1,10 +1,10 @@
 // The big screens: Inventory, Store, Craft and Wardrobe. Each is built again
 // from the player's profile whenever something it shows changes; swap() keeps
 // the scroll position and the focus.
-import { h, svg, art, gem, price, chips, stepper, closeButton, rarityTag, rarityColor } from '/js/kit.js';
+import { h, svg, art, gem, craftArt, price, chips, stepper, closeButton, rarityTag, rarityColor } from '/js/kit.js';
 import { getItem, itemName, SHOP, PACK_BY_ID, COSMETIC_SLOTS, WORLD_LOCK, DIAMOND_LOCK, rarityInfo, seedGrowSeconds, formatDuration, hitsToBreak } from '/shared/items.js';
 import { CRAFTING, SPLICE_LIST } from '/shared/recipes.js';
-import { blockSpecial } from '/shared/blocks.js';
+import { blockSpecial, DIALOG_SPECIALS } from '/shared/blocks.js';
 import { recycleValue } from '/shared/economy.js';
 
 export const WRENCH = 505;
@@ -47,7 +47,11 @@ function rarities(roll) {
   return names.length > 2 ? `${names[0]} to ${names[names.length - 1]}` : names.join(' or ');
 }
 function describe(id) {
-  const d = getItem(id);
+  const d = getItem(id), special = blockSpecial(d.blockId);
+  if (d.info) return d.info;
+  if (d.kind === 'fish') return 'Sell it with Recycle, trade it, or keep it to show off.';
+  if (d.kind === 'bait') return 'Your Fishing Rod uses it by itself.';
+  if (d.util === 'rod') return 'Click water to cast, and click again when something bites.';
   if (d.kind === 'seed') return `Plant it on soil. It grows in ${formatDuration(seedGrowSeconds(id))}.`;
   if (id === WRENCH) return 'Sets up doors, portals, entrances and signs.';
   if (d.kind === 'tool') return `Breaks blocks with ${d.power} times the strength of a fist.`;
@@ -59,8 +63,8 @@ function describe(id) {
     return r.type === 'seed' ? `Holds ${r.count} random seeds: ${rarities(r)}.` : `Holds 1 random thing to wear: ${rarities(r)}.`;
   }
   if (id === DIAMOND_LOCK) return 'Worth 100 World Locks.';
-  const special = SPECIAL[blockSpecial(id)];
-  if (special) return special;
+  if (SPECIAL[special]) return SPECIAL[special];
+  if (DIALOG_SPECIALS.has(special)) return 'Place it, then use the Wrench on it to set it up.';
   const hits = hitsToBreak(id);
   return d.kind === 'block' ? `Place it in a world. Takes ${hits} ${hits === 1 ? 'punch' : 'punches'} to break.` : d.info || '';
 }
@@ -94,11 +98,11 @@ export function renderInventory(hud, root) {
       onclick: () => { hud.invSel = id; again(); }, ondblclick: () => { if (hud.canHold(id)) { hud.hold(id); hud.closeDrawer(); } else primary(hud, id)?.run(); },
     }, art(id, 54), n > 1 && h('span.n', null, n > 9999 ? `${Math.floor(n / 1000)}k` : String(n)), worn && h('span.worn', null, svg('check', 14, { width: 3.6 })));
   };
-  const jump = (panel, icon, label) => h('button.cw-btn.jump', { onclick: () => hud.openPanel(panel), 'data-k': 'go-' + panel }, art(icon, 26), label);
+  const jump = (panel, icon, label) => h('button.cw-btn.jump', { onclick: () => hud.openPanel(panel), 'data-k': 'go-' + panel }, icon, label);
   swap(root,
-    h('header', null, art(121, 36), h('h1', null, 'Inventory'),
+    h('header', null, art(121, 36), h('h1', null, 'Inventory'), h('span.space', { title: 'Kinds of items you carry, and how many fit' }, `${all.length} / ${hud.profile.slots}`),
       chips(groups.map(([id, label]) => [id, label]), hud.invGroup, (id) => { hud.invGroup = id; again(); }),
-      jump('wardrobe', 601, 'Wardrobe'), jump('craft', WRENCH, 'Craft'), closeButton(() => hud.closeDrawer(), 'Close inventory')),
+      jump('wardrobe', art(601, 26), 'Wardrobe'), jump('craft', craftArt(26), 'Craft'), closeButton(() => hud.closeDrawer(), 'Close inventory')),
     h('div.split', null,
       h('div.bag', { 'data-scroll': 'bag-' + hud.invGroup }, items.length ? items.map(slot) : empty('Your bag is empty. Break some blocks, or visit the Store.')),
       hud.invSel !== null && itemDetail(hud, hud.invSel)),
@@ -138,7 +142,7 @@ function itemDetail(hud, id) {
 }
 
 // ---------- the window around Store, Craft and Wardrobe ----------
-const TABS = [['shop', 'Store', 705], ['craft', 'Craft', WRENCH], ['wardrobe', 'Wardrobe', 601]];
+const TABS = [['shop', 'Store', (size) => art(705, size)], ['craft', 'Craft', craftArt], ['wardrobe', 'Wardrobe', (size) => art(601, size)]];
 const SCREENS = { shop: store, craft, wardrobe };
 
 export function renderPanel(hud, root) {
@@ -147,8 +151,8 @@ export function renderPanel(hud, root) {
   root.setAttribute('aria-label', title); root.tabIndex = -1;
   swap(root, h('div.window.' + look, null,
     h('header', null,
-      h('div.plain', null, art(icon, 30), h('h1', null, title)),
-      h('nav', { 'aria-label': 'Screens' }, TABS.map(([id, label, item]) => h('button.cw-btn.tab', { 'aria-current': id === hud.panel && 'page', 'aria-label': label, 'data-k': 'tab-' + id, onclick: () => hud.openPanel(id) }, art(item, 30), h('span', null, label)))),
+      h('div.plain', null, icon(30), h('h1', null, title)),
+      h('nav', { 'aria-label': 'Screens' }, TABS.map(([id, label, item]) => h('button.cw-btn.tab', { 'aria-current': id === hud.panel && 'page', 'aria-label': label, 'data-k': 'tab-' + id, onclick: () => hud.openPanel(id) }, item(30), h('span', null, label)))),
       short.matches && filter,
       h('div.gem-pill', null, gem(26), hud.profile.gems.toLocaleString('en')),
       closeButton(() => hud.closePanel())),
@@ -156,7 +160,7 @@ export function renderPanel(hud, root) {
 }
 
 // ---------- Store ----------
-const SHELVES = [['blocks', 'Blocks'], ['wear', 'Clothes'], ['packs', 'Packs'], ['seeds', 'Seeds'], ['tools', 'Tools'], ['world', 'World'], ['mech', 'Mechanisms']];
+const SHELVES = [['blocks', 'Blocks'], ['wear', 'Clothes'], ['packs', 'Packs'], ['seeds', 'Seeds'], ['tools', 'Tools'], ['world', 'World'], ['machines', 'Machines'], ['mech', 'Traps']];
 
 function store(hud, again) {
   const goods = SHOP.filter((s) => s.cat === hud.shopCat);

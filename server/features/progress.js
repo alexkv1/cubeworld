@@ -1,0 +1,106 @@
+// Daily bonus, daily quests, achievements and the token store. Everything is
+// counted on the server from things that really happened (g.track).
+import { getItem, TOKEN_SHOP, slotUpgradePrice, SLOT_STEP, MAX_SLOTS } from '../../shared/items.js';
+import { addItem, addGems, spendGems, canHold, slotsOf } from '../profiles.js';
+
+const DAY = 86400000;
+const QUESTS = [
+  ['break', 'Break blocks', 150], ['place', 'Place blocks', 100], ['plant', 'Plant seeds', 15], ['harvest', 'Harvest trees', 12],
+  ['splice', 'Splice seeds', 3], ['fish', 'Catch fish', 4], ['provide', 'Collect from machines or animals', 4], ['craft', 'Craft items', 5],
+];
+// [stat, goal, name, gems, tokens]
+const ACHIEVEMENTS = [
+  ['break', 100, 'Digger', 50, 0], ['break', 2500, 'Miner', 400, 1], ['break', 25000, 'Mountain Mover', 3000, 5],
+  ['place', 100, 'Builder', 50, 0], ['place', 2500, 'Architect', 400, 1], ['place', 25000, 'World Shaper', 3000, 5],
+  ['harvest', 25, 'Gardener', 80, 0], ['harvest', 500, 'Farmer', 600, 2], ['harvest', 5000, 'Harvest Legend', 3000, 5],
+  ['splice', 1, 'Mad Scientist', 40, 0], ['splice', 50, 'Geneticist', 500, 2], ['splice', 500, 'Seed Sage', 2500, 5],
+  ['fish', 1, 'First Catch', 30, 0], ['fish', 100, 'Angler', 600, 2], ['trade', 1, 'Trader', 50, 0], ['trade', 50, 'Merchant', 600, 2],
+  ['vend', 10, 'Shopper', 100, 0], ['friend', 1, 'Friendly', 50, 0], ['friend', 20, 'Popular', 500, 2], ['craft', 50, 'Crafter', 200, 1],
+  ['quest', 10, 'Reliable', 300, 2], ['quest', 100, 'Devoted', 2500, 10], ['days', 7, 'Regular', 300, 2], ['days', 30, 'Veteran', 1500, 8],
+];
+const VERB = { break: 'Break %n blocks', place: 'Place %n blocks', harvest: 'Harvest %n trees', splice: 'Splice %n times', fish: 'Catch %n fish', trade: 'Finish %n trades', vend: 'Buy from vending machines %n times', friend: 'Make %n friends', craft: 'Craft %n times', quest: 'Finish %n daily quests', days: 'Play on %n days' };
+const describe = (k, n) => VERB[k].replace('%n', n === 1 ? '1' : n.toLocaleString('en-US')).replace(/1 (blocks|trees|times|trades|friends|days)/, (_, w) => '1 ' + w.slice(0, -1));
+
+export function makeProgress(g) {
+  const today = () => Math.floor(Date.now() / DAY);
+  function quests(p) {
+    const day = today();
+    if (!p.quests || p.quests.day !== day) {
+      let h = day; for (const c of p.name) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+      const pool = [...QUESTS], list = [];
+      for (let i = 0; i < 3; i++) { h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; const [k, , n] = pool.splice(h % pool.length, 1)[0]; list.push({ k, need: n, have: 0, got: false }); }
+      p.quests = { day, list };
+    }
+    return p.quests.list;
+  }
+
+  function track(ws, stat, n = 1) {
+    const p = ws.profile, s = (p.stats ||= {}); s[stat] = (s[stat] || 0) + n;
+    if (stat === 'quest' || stat === 'days') return check(ws, stat);
+    for (const q of quests(p)) if (q.k === stat && q.have < q.need) {
+      q.have = Math.min(q.need, q.have + n);
+      if (q.have === q.need) g.say(ws, '✔ Daily quest done! Open Quests to collect your reward.');
+    }
+    check(ws, stat);
+  }
+  function check(ws, stat) {
+    const p = ws.profile, got = (p.badges ||= []); let changed = false;
+    for (const [k, goal, name, gems, tokens] of ACHIEVEMENTS) if (k === stat && p.stats[k] >= goal && !got.includes(name)) {
+      got.push(name); addGems(p, gems); p.tokens = (p.tokens || 0) + tokens; changed = true;
+      g.say(ws, `🏆 Achievement: ${name}! +${gems} gems${tokens ? ` and ${tokens} token${tokens > 1 ? 's' : ''}` : ''}`);
+      if (ws.roomRef) g.broadcast(ws.roomRef, { t: 'emote', id: ws.player.id, icon: '🏆' });
+    }
+    if (changed) g.refresh(ws);
+  }
+
+  // First world visit of the day: a bonus that grows over a seven-day streak.
+  function daily(ws) {
+    const p = ws.profile, day = today(), d = (p.daily ||= { day: 0, streak: 0 });
+    if (d.day >= day) return;
+    d.streak = d.day === day - 1 ? d.streak + 1 : 1; d.day = day;
+    const step = (d.streak - 1) % 7 + 1, gems = 50 + step * 25, token = step === 7 ? 3 : 0;
+    addGems(p, gems); p.tokens = (p.tokens || 0) + token; track(ws, 'days', 1); g.refresh(ws);
+    g.dialogs.open(ws, { title: 'Daily bonus', icon: 'gift', rows: [
+      { t: 'text', text: `Day ${step} of 7: you got ${gems} gems${token ? ` and ${token} tokens` : ''}!` }, { t: 'bar', label: 'Your streak', value: step, max: 7 },
+      { t: 'note', text: step === 7 ? 'A full week. The streak starts over tomorrow.' : 'Come back tomorrow for more. Day 7 also pays 3 tokens.' },
+    ], ok: 'Daily quests', cancel: 'Play' }, () => openQuests(ws));
+  }
+
+  function openQuests(ws) {
+    const p = ws.profile, list = quests(p), left = (today() + 1) * DAY - Date.now();
+    const rows = [{ t: 'note', text: `New quests in ${Math.floor(left / 3600000)}h ${Math.floor(left / 60000) % 60}m. You have ${p.tokens || 0} tokens.` }];
+    list.forEach((q, i) => { rows.push({ t: 'bar', label: QUESTS.find((d) => d[0] === q.k)[1], value: q.have, max: q.need }); if (q.have >= q.need) rows.push(q.got ? { t: 'note', text: '✔ Reward collected' } : { t: 'buttons', items: [[`get:${i}`, 'Collect 150 gems and 1 token', 'go']] }); });
+    g.dialogs.open(ws, { key: 'quests', title: 'Daily quests', icon: 'quest', rows, cancel: 'Close' }, (b) => {
+      const q = quests(p)[Number(b.split(':')[1])];
+      if (b.startsWith('get:') && q && !q.got && q.have >= q.need) { q.got = true; addGems(p, 150); p.tokens = (p.tokens || 0) + 1; track(ws, 'quest', 1); g.refresh(ws); }
+      openQuests(ws);
+    });
+  }
+  function openAchievements(ws) {
+    const p = ws.profile, got = p.badges || [], s = p.stats || {};
+    g.dialogs.open(ws, { key: 'achievements', title: `Achievements ${got.length} of ${ACHIEVEMENTS.length}`, icon: 'trophy', rows: [
+      ...(got.length ? [{ t: 'choice', name: 'title', label: 'Title on your card', value: p.title || '', options: [['', 'None'], ...got.map((n) => [n, n])] }] : []),
+      ...ACHIEVEMENTS.map(([k, goal, name, gems, tokens]) => (got.includes(name) ? { t: 'text', text: `🏆 ${name}: ${describe(k, goal)}` } : { t: 'bar', label: `${name}: ${describe(k, goal)}`, value: Math.min(goal, s[k] || 0), max: goal, sub: `${gems} gems${tokens ? ` + ${tokens} token${tokens > 1 ? 's' : ''}` : ''}` })),
+    ], ok: got.length ? 'Save title' : null, cancel: 'Close' }, (b, f) => { const t = f.str('title', 30); p.title = got.includes(t) ? t : ''; g.commit(ws); });
+  }
+  function openTokens(ws) {
+    const p = ws.profile, have = p.tokens || 0;
+    g.dialogs.open(ws, { key: 'tokens', title: 'Token store', icon: 'token', rows: [
+      { t: 'note', text: `You have ${have} tokens. Earn them from daily quests, achievements and a 7-day streak.` },
+      ...TOKEN_SHOP.map((s) => ({ t: 'item', id: s.id, text: getItem(s.id).name, sub: `${s.price} token${s.price > 1 ? 's' : ''}`, btn: [`buy:${s.id}`, 'Buy', 'go'], off: have < s.price })),
+    ], cancel: 'Close' }, (b) => {
+      const s = TOKEN_SHOP.find((q) => `buy:${q.id}` === b);
+      if (s && (p.tokens || 0) >= s.price) { if (!canHold(p, s.id)) g.say(ws, 'Your backpack is full.'); else { p.tokens -= s.price; addItem(p, s.id, 1); g.refresh(ws); g.say(ws, `You got ${getItem(s.id).name}!`); } }
+      openTokens(ws);
+    });
+  }
+  function openBackpack(ws) {
+    const p = ws.profile, n = slotsOf(p), price = slotUpgradePrice(n), max = n >= MAX_SLOTS;
+    g.dialogs.open(ws, { key: 'backpack', title: 'Backpack', icon: 'storage', rows: [{ t: 'bar', label: 'Slots used', value: Object.keys(p.inventory).length, max: n }, { t: 'text', text: max ? 'Your backpack is as big as it gets.' : `Add ${SLOT_STEP} slots for ${price} gems? You have ${p.gems}.` }], ok: max ? null : `Buy for ${price} gems`, cancel: 'Close' }, () => {
+      if (slotsOf(p) !== n || max) return;
+      if (!spendGems(p, price)) return g.say(ws, 'Not enough gems.');
+      p.slots = n + SLOT_STEP; g.refresh(ws); g.say(ws, `Your backpack now has ${p.slots} slots.`);
+    });
+  }
+  return { track, daily, openQuests, openAchievements, openTokens, openBackpack, done: (p) => (p.badges || []).length };
+}

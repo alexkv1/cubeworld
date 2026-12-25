@@ -86,7 +86,8 @@ button.plate { cursor: pointer; }
 #chatlog { max-height: 190px; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 4px; }
 #chat.open #chatlog { pointer-events: auto; max-height: 300px; scrollbar-width: thin; }
 #chatlog .line { width: fit-content; max-width: 100%; padding: 4px 10px; border-radius: 8px; background: rgba(12,36,48,.82); font-size: 14px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-#chatlog b { font-weight: 900; } #chatlog .sys { color: var(--cw-gold); }
+#chatlog.more { -webkit-mask: linear-gradient(transparent, #000 26px); mask: linear-gradient(transparent, #000 26px); }
+#chatlog .nm { font-weight: 900; } #chatlog b { font-weight: 900; } #chatlog .sys { color: var(--cw-gold); }
 #chatlog .line:first-child { margin-top: auto; }
 #chatinput { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--cw-line); border-radius: 10px; background: rgba(12,36,48,.88); color: var(--cw-ink); font: inherit; font-size: 14px; }
 #chatinput::placeholder { color: var(--cw-muted); opacity: 1; }
@@ -113,6 +114,7 @@ kbd { display: inline-block; padding: 2px 8px; margin-right: 3px; border: 1px so
 @keyframes pop { from { transform: scale(.9); opacity: 0; } }
 .sign { max-width: min(420px, 86vw); padding: 16px 24px; border: 3px solid #6f4e1e; border-radius: 12px; background: linear-gradient(180deg, #caa04a, #9a7030); color: #2a1c08; font-size: 17px; font-weight: 800; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-height: 700px) and (min-width: 701px) { body:has(#panel:not(.hidden)) #toasts { top: 8px; } }
+@media (max-width: 700px), (max-height: 480px) { body:has(#panel:not(.hidden), #inv-drawer.open) #toasts { top: 8px; } body:has(#panel:not(.hidden), #inv-drawer.open) .toast:not(:last-child) { display: none; } }
 #sign-pop { position: fixed; left: 50%; top: 34%; z-index: 12; transform: translate(-50%, -50%); width: max-content; max-width: min(420px, 86vw); padding: 16px 24px; border: 3px solid #6f4e1e; border-radius: 12px; background: linear-gradient(180deg, #caa04a, #9a7030); color: #2a1c08; font-size: 17px; font-weight: 800; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 10px 34px rgba(0,0,0,.45); cursor: pointer; }
 
 /* on-screen buttons for touch */
@@ -134,7 +136,7 @@ kbd { display: inline-block; padding: 2px 8px; margin-right: 3px; border: 1px so
 .grip { flex: none; padding: 10px 0; cursor: ns-resize; touch-action: none; } .grip span { display: block; width: 48px; height: 5px; margin: auto; border-radius: 3px; background: var(--cw-line); }
 .bag-inside { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; outline: none; }
 .bag-inside header { display: flex; align-items: center; gap: 12px; } .bag-inside h1 { font-size: 20px; font-weight: 900; }
-.bag-inside header .chips { flex: 1; justify-content: center; } .jump { display: none; } .jump img { width: 26px; height: 26px; }
+.space { padding: 2px 9px; border-radius: 12px; background: var(--cw-deep); font-size: 13px; font-weight: 800; white-space: nowrap; } .bag-inside header .chips { flex: 1; justify-content: center; } .jump { display: none; } .jump img { width: 26px; height: 26px; }
 .split { flex: 1; min-height: 0; display: flex; gap: 14px; }
 .bag { flex: 1; min-width: 0; overflow-y: auto; padding: 10px; border: 1px solid var(--cw-line); border-radius: 12px; background: rgba(8,20,40,.5); display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 9px; align-content: start; }
 .cw-slot .worn { position: absolute; left: 4px; top: 4px; padding: 2px; border-radius: 50%; background: var(--cw-go); color: var(--cw-deep); }
@@ -228,7 +230,8 @@ kbd { display: inline-block; padding: 2px 8px; margin-right: 3px; border: 1px so
   .store .cards { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; } .store .card { height: 134px; padding: 8px 4px; } .store .card img { width: 52px; height: 52px; }
   .look { width: 230px; gap: 8px; } .place { height: 46px; font-size: 0; justify-content: center; padding: 0; } .place img { width: 30px; height: 30px; } .look > .cw-btn { min-height: 40px; }
   .rays { height: 120px; } .rays img { width: 92px; height: 92px; } .won { gap: 6px; padding-top: 10px; } .won h1 { font-size: 22px; }
-  .worlds, .login { padding: 14px; gap: 10px; } .brand h1 { font-size: 32px; margin: 0; } .ask img { width: 40px; height: 40px; } .me { padding: 5px 8px; }
+  .worlds { padding: 14px; gap: 10px; } .login { width: min(700px, 100%); padding: 18px 20px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto auto 1fr; gap: 9px 22px; align-items: start; }
+  .login > * { grid-column: 2; } .login .brand { grid-area: 1 / 1 / 3 / 2; } .login .cw-choice { grid-area: 3 / 1 / 4 / 2; } .login .small { grid-area: 4 / 1 / 5 / 2; } .login #login-error { grid-area: 5 / 1 / 7 / 2; } .brand h1 { font-size: 36px; } .login .cw-input { min-height: 44px; } .ask img { width: 40px; height: 40px; } .me { padding: 5px 8px; }
   .status img { width: 52px; height: 52px; }
 }
 @media (max-height: 480px) and (max-width: 760px) { .jump { width: 44px; padding: 0; font-size: 0; gap: 0; } }
@@ -252,7 +255,7 @@ kbd { display: inline-block; padding: 2px 8px; margin-right: 3px; border: 1px so
   .store .cards { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; } .store .card { height: 140px; } .store .card img { width: 54px; height: 54px; }
   .filter { flex-direction: column; align-items: stretch; gap: 8px; } .recipe { flex-wrap: wrap; gap: 8px 10px; } .parts { flex: 1 0 100%; } .part.out { flex: 1; width: auto; } .end { width: 124px; }
   .look { width: auto; } .stage { flex: none; height: 230px; } .place { height: 56px; }
-  .worlds { padding: 12px; gap: 12px; } .me { gap: 8px; padding: 6px 8px; } .me .gem-pill { padding: 0 10px 0 6px; font-size: 15px; } .ask h1 { font-size: 18px; } .ask img { width: 48px; height: 48px; } .worlds .go { flex-direction: column; } .worlds .go .cw-input { flex: none; }
+  .worlds { padding: 12px; gap: 12px; } .me { gap: 8px; padding: 6px 8px; } .me .gem-pill { padding: 0 10px 0 6px; font-size: 15px; } #wm-logout { display: none; } .me .sub { white-space: nowrap; } .ask h1 { font-size: 18px; } .ask img { width: 48px; height: 48px; } .worlds .go { flex-direction: column; } .worlds .go .cw-input { flex: none; }
   .login { padding: 22px 18px 18px; } .brand h1 { font-size: 38px; }
 }
 

@@ -1,0 +1,209 @@
+// The browser side of server/features/: opens its dialogs and draws what they
+// add to the world. Weather, speech bubbles, emotes, items in displays and
+// machines, dice, music, fishing lines and fireworks all live here; main.js
+// calls onMessage, update and the draw functions.
+import { Dialogs, iconURL } from '/js/dialog.js';
+import { itemIconCanvas } from '/js/textures.js';
+import { dicePips } from '/js/art/extras.js';
+import { play, note } from '/js/sound.js';
+
+const TAU = Math.PI * 2;
+const FONT = '"Century Gothic", "Avenir Next", Nunito, ui-rounded, system-ui, sans-serif';
+const TILE_ITEM = { vending: [0.42, 0.39, 0.36], display: [0.5, 0.38, 0.5] }; // centre x, y and size, in tiles
+const BUBBLE_MS = 6000, EMOTE_MS = 2600, NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const FIREWORK = ['#ff6b6b', '#ffd24a', '#52c76a', '#5cc8ff', '#c98aff', '#ff9ade'];
+const MENU = [['me', 'My card', 'player'], ['friends', 'Friends', 'friends'], ['quests', 'Quests', 'quest'], ['achievements', 'Achievements', 'trophy'], ['guild', 'Guild', 'guild'], ['tokens', 'Token store', 'token'], ['backpack', 'Backpack size', 'storage'], ['world', 'World lock', 'lock']];
+const rand = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+
+export class Features {
+  constructor(game) {
+    this.game = game;
+    this.dialogs = new Dialogs((m) => game.net.send(m), () => game.hud.profile.inventory || {});
+    for (const [what, label, icon] of MENU) game.hud.addMenuButton?.({ id: 'f-' + what, label, icon: iconURL(icon), onClick: () => game.net.send({ t: 'menu', what }) });
+    this.stars = Array.from({ length: 90 }, ((r) => () => ({ x: r(), y: r() * 0.8, s: r() < 0.2 ? 2.2 : 1.3, p: r() * TAU }))(rand(7)));
+    this.flakes = Array.from({ length: 130 }, ((r) => () => ({ x: r(), y: r(), v: 0.6 + r() * 0.6, p: r() * TAU }))(rand(11)));
+    this.reset();
+  }
+  reset() {
+    this.tiles = new Map(); // "x,y" -> { x, y, ...public tile data }
+    this.meta = {}; this.bubbles = new Map(); this.emotes = new Map(); this.lines = new Map(); this.sparks = []; this.step = null; this.columns = null;
+  }
+
+  // Returns true if the message was one of ours.
+  onMessage(m) {
+    const { hud } = this.game;
+    switch (m.t) {
+      case 'dialog': this.game.stopPrimary(); this.game.keys.clear(); this.dialogs.open(m); return true;
+      case 'dialog_close': this.dialogs.close(); return true;
+      case 'worldlist': hud.setWorldLists?.(m); return true;
+      case 'worldmeta': this.meta = m.meta; return true;
+      case 'tile': this.setTile(m.x, m.y, m.d); return true;
+      case 'dice': { const t = this.tiles.get(`${m.x},${m.y}`); if (t) t.roll = performance.now(); if (this.game.nearView(m.x, m.y)) play('dice'); return true; }
+      case 'spawnpoint': this.game.player.spawnX = m.x; this.game.player.spawnY = m.y; return true;
+      case 'emote': this.emotes.set(m.id, { icon: m.icon, at: performance.now() }); return true;
+      case 'pm': this.line(m.from ? `✉ ${m.from}` : `✉ to ${m.to}`, m.text, '#ff9ade'); if (m.from) { hud.toast(`${m.from}: ${m.text}`); play('message'); } return true;
+      case 'shout': this.line(`📢 ${m.from}${m.world ? ` (${m.world})` : ''}`, m.text, '#ffd24a'); hud.toast(`📢 ${m.from}: ${m.text}`); return true;
+      case 'guildchat': this.line(`[${m.guild}] ${m.from}`, m.text, '#b9a2ff'); return true;
+      case 'fish': if (m.x === null) this.lines.delete(m.id); else { this.lines.set(m.id, { x: m.x, y: m.y, bit: 0 }); play('splash'); } return true;
+      case 'bite': { const l = this.lines.get(m.id); if (l) l.bit = performance.now(); if (m.id === this.game.myId) { play('bite'); hud.toast('🎣 A bite! Click now!'); } return true; }
+      case 'fx': this.effect(m); return true;
+    }
+    return false;
+  }
+  enter(world) { this.reset(); this.meta = world.meta || {}; for (const k in world.tiles || {}) { const [x, y] = k.split(',').map(Number); this.setTile(x, y, world.tiles[k]); } }
+  setTile(x, y, d) {
+    const k = `${x},${y}`, old = this.tiles.get(k); this.columns = null;
+    if (d) this.tiles.set(k, { x, y, roll: old && old.roll, ...d }); else this.tiles.delete(k);
+  }
+  // a chat line with a coloured name, built from text nodes only
+  line(name, text, color) {
+    const el = document.createElement('div'), n = document.createElement('span'); el.className = 'line'; n.className = 'nm'; n.style.color = color; n.textContent = name + ': ';
+    el.append(n, text); this.game.hud.pushLine(el);
+  }
+  say(id, text) { this.bubbles.set(id, { text, at: performance.now(), canvas: null }); }
+
+  // Where a player stands right now, or null.
+  spot(id) { const g = this.game; if (id === g.myId) return { x: g.player.rx, y: g.player.ry, facing: g.player.facing }; return g.remotes.players.get(id) || null; }
+  // The player under a point given in tiles: { id }, or null.
+  playerAt(wx, wy) {
+    const hit = (p) => Math.abs(wx - p.x) < 0.45 && wy < p.y + 0.05 && wy > p.y - 1.1, { game: g } = this;
+    for (const [id, p] of g.remotes.players) if (hit(p)) return id;
+    return hit({ x: g.player.rx, y: g.player.ry }) ? g.myId : null;
+  }
+
+  // --- things that move on their own ---------------------------------------------
+  effect(m) {
+    const R = rand(m.seed || Math.random() * 1e6), add = (o) => this.sparks.push({ age: 0, grav: 4, drag: 1.6, size: 0.09, ...o });
+    if (m.k === 'spray') for (let i = 0; i < 16; i++) add({ x: m.x, y: m.y, vx: (R() - 0.5) * 3, vy: -R() * 2.4, life: 0.6 + R() * 0.5, color: ['#a8ff9a', '#5cc234', '#e8ffd8'][i % 3] });
+    else if (m.k === 'confetti') { play('pop'); for (let i = 0; i < 70; i++) add({ x: m.x, y: m.y, vx: (R() - 0.5) * 9, vy: -4 - R() * 7, life: 1.6 + R(), grav: 9, drag: 1.8, size: 0.13, spin: R() * 12, color: FIREWORK[i % 6] }); }
+    else if (m.k === 'firework') { play('launch'); add({ x: m.x, y: m.y, vx: (R() - 0.5) * 1.5, vy: -8.6, life: 0.85, grav: 3, drag: 0, size: 0.16, color: '#fff3b0', boom: R }); }
+    if (this.sparks.length > 900) this.sparks.splice(0, this.sparks.length - 900);
+  }
+  boom(p) {
+    play('boom'); const R = p.boom, a = FIREWORK[(R() * 6) | 0], b = FIREWORK[(R() * 6) | 0];
+    for (let i = 0; i < 84; i++) { const t = i / 84 * TAU, v = i % 2 ? 6.4 : 4 + R(); this.sparks.push({ x: p.x, y: p.y, vx: Math.cos(t) * v, vy: Math.sin(t) * v, age: 0, life: 1 + R() * 0.6, grav: 2.6, drag: 1.5, size: 0.11, color: i % 2 ? a : b }); }
+  }
+  update(dt) {
+    let n = 0; const list = this.sparks, booms = [];
+    for (const p of list) {
+      p.age += dt; if (p.age >= p.life) { if (p.boom) booms.push(p); continue; }
+      list[n++] = p; const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy = p.vy * k + p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+    list.length = n; booms.forEach((p) => this.boom(p)); this.music();
+  }
+  // Notes play column by column, left to right, over and over. The shared clock
+  // keeps everyone in the world at about the same place in the tune.
+  music() {
+    if (!this.columns) {
+      this.columns = new Map(); for (const t of this.tiles.values()) if (t.k === 'music') { if (!this.columns.has(t.x)) this.columns.set(t.x, []); this.columns.get(t.x).push(t); }
+      const xs = [...this.columns.keys()]; this.from = Math.min(...xs); this.length = Math.ceil((Math.max(...xs) - this.from + 1) / 4) * 4;
+    }
+    if (!this.columns.size || this.meta.noMusic) return;
+    const step = Math.floor(Date.now() / (15000 / (this.meta.bpm || 100))); // four columns to a beat
+    if (step === this.step) return; this.step = step;
+    const col = this.columns.get(this.from + step % this.length);
+    if (col) for (const t of col.slice(0, 8)) { t.lit = performance.now(); note(t.n, t.i); }
+  }
+
+  // --- drawing --------------------------------------------------------------------
+  // Behind the world, on top of the normal sky.
+  drawSky(ctx, w, h, time) {
+    const k = this.meta.weather; if (!k) return;
+    const wash = (stops) => { const key = k + h; if (this._washKey !== key) { this._washKey = key; this._wash = ctx.createLinearGradient(0, 0, 0, h); stops.forEach((c, i) => this._wash.addColorStop(i / (stops.length - 1), c)); } ctx.fillStyle = this._wash; ctx.fillRect(0, 0, w, h); };
+    if (k === 'night') wash(['rgba(10,14,56,0.93)', 'rgba(24,34,96,0.84)', 'rgba(60,80,150,0.7)']);
+    else if (k === 'space') wash(['rgba(6,4,24,0.98)', 'rgba(22,12,56,0.97)', 'rgba(58,24,96,0.92)']);
+    else if (k === 'sunset') wash(['rgba(110,50,150,0.66)', 'rgba(255,100,90,0.6)', 'rgba(255,200,90,0.6)']);
+    else if (k === 'rain') wash(['rgba(50,66,96,0.8)', 'rgba(96,118,146,0.66)', 'rgba(140,160,180,0.5)']);
+    else if (k === 'snow') wash(['rgba(150,186,220,0.62)', 'rgba(206,226,244,0.6)', 'rgba(238,246,255,0.6)']);
+    if (k !== 'night' && k !== 'space') return;
+    ctx.fillStyle = '#ffffff';
+    for (const s of this.stars) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 1.6 + s.p); ctx.fillRect(s.x * w, s.y * h, s.s, s.s); }
+    ctx.globalAlpha = 1;
+    if (k === 'night') { ctx.fillStyle = '#fff3c8'; ctx.beginPath(); ctx.arc(w * 0.78, h * 0.2, 30, 0, TAU); ctx.fill(); ctx.fillStyle = '#e2d29a'; for (const [x, y, r] of [[-9, -6, 6], [8, 9, 4.6], [10, -10, 3]]) { ctx.beginPath(); ctx.arc(w * 0.78 + x, h * 0.2 + y, r, 0, TAU); ctx.fill(); } }
+    else { const x = w * 0.76, y = h * 0.24; ctx.fillStyle = '#ff9a6a'; ctx.beginPath(); ctx.arc(x, y, 38, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,220,180,0.45)'; ctx.beginPath(); ctx.arc(x - 9, y - 9, 24, 0, TAU); ctx.fill(); ctx.strokeStyle = '#ffe0a0'; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(x, y, 66, 14, -0.35, 0.35, Math.PI - 0.35); ctx.stroke(); }
+  }
+
+  // Right after the tiles, behind trees and players.
+  drawTiles(ctx, cam, res) {
+    const T = cam.TILE, hw = cam.w / 2 / T + 1, hh = cam.h / 2 / T + 1, now = performance.now(), wall = Date.now();
+    for (const t of this.tiles.values()) {
+      if (Math.abs(t.x + 0.5 - cam.x) > hw || Math.abs(t.y + 0.5 - cam.y) > hh) continue;
+      const sx = (t.x - cam.x) * T + cam.w / 2, sy = (t.y - cam.y) * T + cam.h / 2, spot = TILE_ITEM[t.k];
+      if (spot && t.item) { const s = spot[2] * T; ctx.drawImage(this.icon(t.item, Math.round(s * res)), sx + spot[0] * T - s / 2, sy + spot[1] * T - s / 2, s, s); }
+      else if (t.k === 'dice') {
+        const rolling = t.roll && now - t.roll < 600; ctx.save(); ctx.translate(sx, sy); ctx.scale(T / 32, T / 32); dicePips(ctx, rolling ? 1 + Math.floor(now / 70) % 6 : t.n); ctx.restore();
+      } else if (t.k === 'music') {
+        const lit = t.lit ? Math.max(0, 1 - (now - t.lit) / 350) : 0;
+        if (lit) { ctx.fillStyle = `rgba(255,240,150,${lit * 0.55})`; ctx.beginPath(); ctx.arc(sx + T / 2, sy + T / 2, T * (0.45 + 0.2 * (1 - lit)), 0, TAU); ctx.fill(); }
+        this.text(ctx, sx + T * 0.8, sy + T * 0.94, NOTE_NAMES[t.n % 12], 10);
+      } else if ((t.k === 'provider' && wall >= t.at) || t.full) {
+        const y = sy - T * 0.16 + Math.sin(now / 260) * T * 0.05, x = sx + T / 2; ctx.fillStyle = '#7a4a00'; ctx.beginPath(); ctx.arc(x, y, T * 0.17, 0, TAU); ctx.fill(); ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(x, y, T * 0.135, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#5a3400'; ctx.font = `900 ${Math.round(T * 0.22)}px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('!', x, y + T * 0.08); ctx.textAlign = 'left';
+      }
+    }
+  }
+  icon(id, px) { const k = id + '@' + px, all = (this._icons ||= new Map()); let c = all.get(k); if (!c) { if (all.size > 300) all.clear(); c = itemIconCanvas(id, px); all.set(k, c); } return c; }
+  text(ctx, x, y, s, size) { ctx.font = `900 ${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(20,12,50,0.9)'; ctx.strokeText(s, x, y); ctx.fillStyle = '#fff'; ctx.fillText(s, x, y); ctx.textAlign = 'left'; }
+
+  // In front of the players: lines, sparks, weather, then what people say.
+  drawFront(ctx, cam, time, depth, res) {
+    const T = cam.TILE, X = (x) => (x - cam.x) * T + cam.w / 2, Y = (y) => (y - cam.y) * T + cam.h / 2, now = performance.now();
+    for (const [id, l] of this.lines) {
+      const p = this.spot(id); if (!p) continue;
+      const f = l.x < p.x ? -1 : 1, hx = X(p.x + f * 0.3), hy = Y(p.y - 0.42), tx = X(p.x + f * 0.95), ty = Y(p.y - 1.15), dip = l.bit ? Math.abs(Math.sin(now / 70)) * 0.16 : Math.sin(time * 2.2) * 0.04, bx = X(l.x), by = Y(l.y + dip);
+      ctx.lineCap = 'round'; ctx.strokeStyle = '#5a3420'; ctx.lineWidth = T * 0.09; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo(X(p.x + f * 0.6), Y(p.y - 0.62), tx, ty); ctx.stroke();
+      ctx.strokeStyle = '#d9a066'; ctx.lineWidth = T * 0.045; ctx.stroke(); ctx.strokeStyle = 'rgba(240,250,255,0.85)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo((tx + bx) / 2, Math.max(ty, by) + T * (l.bit ? 0 : 0.2), bx, by); ctx.stroke();
+      ctx.fillStyle = '#5a1420'; ctx.beginPath(); ctx.arc(bx, by, T * 0.12, 0, TAU); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(bx, by, T * 0.09, 0, TAU); ctx.fill(); ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(bx, by, T * 0.09, Math.PI, TAU); ctx.fill();
+      if (l.bit) this.text(ctx, bx, by - T * 0.3, '!', Math.round(T * 0.5));
+    }
+    for (const p of this.sparks) {
+      const x = X(p.x), y = Y(p.y); if (x < -9 || y < -9 || x > cam.w + 9 || y > cam.h + 9) continue;
+      const s = p.size * T; ctx.globalAlpha = Math.min(1, 2 * (1 - p.age / p.life)); ctx.fillStyle = p.color; const w = p.spin ? s * Math.abs(Math.cos(p.age * p.spin)) : s; ctx.fillRect(x - w / 2, y - s / 2, w, s);
+    }
+    ctx.globalAlpha = 1;
+    this.drawWeather(ctx, cam, time, depth);
+    for (const [id, e] of this.emotes) {
+      const age = now - e.at, p = age < EMOTE_MS && this.spot(id); if (!p) { this.emotes.delete(id); continue; }
+      const k = Math.min(1, age / 160), s = Math.round(T * 0.62); ctx.save(); ctx.globalAlpha = Math.min(1, (EMOTE_MS - age) / 400); ctx.translate(X(p.x), Y(p.y - 1.75) - Math.sin(age / 200) * 3); ctx.scale(k, k);
+      ctx.font = `${s}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(e.icon, 0, 0); ctx.restore();
+    }
+    for (const [id, b] of this.bubbles) {
+      const age = now - b.at, p = age < BUBBLE_MS && this.spot(id); if (!p) { this.bubbles.delete(id); continue; }
+      if (!b.canvas || b.res !== res) { b.res = res; b.canvas = bubble(ctx, b.text, res); }
+      const w = b.canvas.width / res, ht = b.canvas.height / res, lift = this.emotes.has(id) ? 2.35 : 1.62;
+      const x = Math.max(4, Math.min(cam.w - w - 4, X(p.x) - w / 2)), y = Math.max(4, Y(p.y - lift) - ht); ctx.globalAlpha = Math.min(1, age / 120, (BUBBLE_MS - age) / 500); ctx.drawImage(b.canvas, x, y, w, ht);
+    }
+    ctx.globalAlpha = 1;
+  }
+  drawWeather(ctx, cam, time, depth) {
+    const k = this.meta.weather, a = 1 - Math.min(1, depth * 3); if (!k || a <= 0) return;
+    const { w, h, TILE: T } = cam;
+    if (k === 'night' || k === 'space') { ctx.fillStyle = `rgba(14,16,64,${0.26 * a})`; ctx.fillRect(0, 0, w, h); return; }
+    if (k === 'sunset') { ctx.fillStyle = `rgba(255,120,60,${0.09 * a})`; ctx.fillRect(0, 0, w, h); return; }
+    if (!time) return; // reduced motion: the sky alone shows the weather
+    const wrap = (v, n) => ((v % n) + n) % n;
+    if (k === 'rain') {
+      ctx.strokeStyle = `rgba(190,225,255,${0.5 * a})`; ctx.lineWidth = 1.5; ctx.beginPath();
+      for (const f of this.flakes) { const y = wrap(f.y * h + time * 900 * f.v - cam.y * T, h + 40) - 20, x = wrap(f.x * w - time * 130 * f.v - cam.x * T, w + 40) - 20; ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 18 * f.v); } ctx.stroke();
+    } else if (k === 'snow') {
+      ctx.fillStyle = `rgba(255,255,255,${0.9 * a})`; ctx.beginPath();
+      for (const f of this.flakes) { const y = wrap(f.y * h + time * 60 * f.v - cam.y * T, h + 20) - 10, x = wrap(f.x * w + Math.sin(time * 0.9 + f.p) * 22 - cam.x * T, w + 20) - 10, r = 1.2 + f.v * 1.6; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); } ctx.fill();
+    }
+  }
+}
+
+// A speech bubble as a ready-made picture, wrapped to about 200 px.
+function bubble(ctx, text, res) {
+  const font = `bold 14px ${FONT}`, lines = []; ctx.font = font; let line = '';
+  const fits = (s) => ctx.measureText(s).width <= 200;
+  for (let word of text.split(' ')) {
+    if (line && fits(line + ' ' + word)) { line += ' ' + word; continue; }
+    if (line) lines.push(line);
+    while (!fits(word)) { let n = word.length; while (n > 1 && !fits(word.slice(0, n))) n--; lines.push(word.slice(0, n)); word = word.slice(n); }
+    line = word;
+  }
+  lines.push(line); if (lines.length > 5) { lines.length = 5; lines[4] = lines[4].slice(0, -1) + '…'; }
+  const w = Math.ceil(Math.max(...lines.map((l) => ctx.measureText(l).width))) + 22, h = lines.length * 18 + 14, c = document.createElement('canvas'); c.width = Math.ceil((w + 4) * res); c.height = Math.ceil((h + 12) * res);
+  const q = c.getContext('2d'); q.scale(res, res); q.translate(2, 2); q.beginPath(); q.roundRect(0, 0, w, h, 11); q.moveTo(w / 2 - 7, h - 1); q.lineTo(w / 2, h + 8); q.lineTo(w / 2 + 7, h - 1);
+  q.lineJoin = 'round'; q.strokeStyle = '#1b3450'; q.lineWidth = 3; q.stroke(); q.fillStyle = '#ffffff'; q.fill(); q.font = font; q.fillStyle = '#14283f'; q.textAlign = 'center'; lines.forEach((l, i) => q.fillText(l, w / 2, 20 + i * 18)); return c;
+}

@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { promisify } from 'util';
-import { STARTER_INVENTORY, STARTER_GEMS } from '../shared/items.js';
+import { STARTER_INVENTORY, STARTER_GEMS, BASE_SLOTS, SLOT_STEP } from '../shared/items.js';
 import { DATA_DIR, PLAYERS_DIR, readJson, writeFileSafe } from './storage.js';
 
 const scrypt = promisify(crypto.scrypt);
@@ -126,6 +126,8 @@ function migrate(p) {
   for (const s of ['tool', 'hat', 'face', 'back', 'hand', 'feet', 'body']) if (!(s in p.equipped)) p.equipped[s] = null;
   if (!p.role) p.role = 'player';
   if (!Array.isArray(p.sessions)) p.sessions = [];
+  // accounts from before backpack limits keep room for everything they own
+  if (!p.slots) p.slots = Math.max(BASE_SLOTS, Math.ceil((Object.keys(p.inventory).length + SLOT_STEP) / SLOT_STEP) * SLOT_STEP);
 }
 
 // Writes the profile if it changed since the last save. Returns false on failure.
@@ -138,13 +140,19 @@ export function save(profile) {
 }
 
 // --- inventory helpers ---------------------------------------------------
+// Backpack slots: one per kind of item. `ids` = everything about to arrive.
+export function slotsOf(profile) { return profile.slots || BASE_SLOTS; }
+export function canHold(profile, ...ids) {
+  const fresh = new Set(ids.filter((id) => !profile.inventory[id]));
+  return !fresh.size || Object.keys(profile.inventory).length + fresh.size <= slotsOf(profile);
+}
 export function addItem(profile, id, count = 1) {
   if (count <= 0) return;
   profile.inventory[id] = (profile.inventory[id] || 0) + count;
 }
 export function removeItem(profile, id, count = 1) {
   const have = profile.inventory[id] || 0;
-  if (have < count) return false;
+  if (!(count > 0) || have < count) return false;
   if (have === count) {
     delete profile.inventory[id];
     // you can't keep wearing or using something you no longer have

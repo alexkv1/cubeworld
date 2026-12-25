@@ -1,7 +1,7 @@
 // HUD controller: login, the World Menu, everything on screen inside a world
 // (player and world cards, gems, chat, quick bar) and opening the big screens
 // (panels.js) and small windows (dialogs.js). Talks to the game through `cb`.
-import { h, svg, art, gem, note, dialogOpen, dismissDialog, closeDialogs, trapTab } from '/js/kit.js';
+import { h, svg, art, craftArt, gem, note, dialogOpen, dismissDialog, closeDialogs, trapTab } from '/js/kit.js';
 import { drawPortrait } from '/js/portrait.js';
 import { calm } from '/js/settings.js';
 import { renderInventory, renderPanel, WRENCH } from '/js/panels.js';
@@ -11,7 +11,6 @@ import { MAIN_DOOR } from '/shared/blocks.js';
 
 const ROLE_COLOR = { player: '#eef5ff', mod: '#c77dff', admin: '#ff9f43' };
 const FEATURED = ['START', 'BUILD', 'SHOP', 'PARKOUR', 'HOME', 'TRADE'];
-const FISHING_ROD = 510;
 const SLOTS = 8, FIXED = 2; // the quick bar: Fist, Wrench and six places of your own
 const $ = (id) => document.getElementById(id);
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
@@ -54,7 +53,7 @@ export class HUD {
     button($('btn-exit'), art(MAIN_DOOR, 42), () => this.cb.onExit());
     button($('btn-chat'), svg('chat'), () => (this.chatOpen ? this.closeChat() : this.openChat()));
     button($('btn-inv'), art(121, 42), () => this.toggleDrawer());
-    for (const b of document.querySelectorAll('#bottombar [data-panel]')) button(b, art(b.dataset.panel === 'craft' ? WRENCH : 601, 42), () => this.togglePanel(b.dataset.panel));
+    for (const b of document.querySelectorAll('#bottombar [data-panel]')) button(b, b.dataset.panel === 'craft' ? craftArt(42) : art(601, 42), () => this.togglePanel(b.dataset.panel));
     for (const b of document.querySelectorAll('#touch [data-icon]')) b.append(svg(b.dataset.icon, b.classList.contains('small') ? 22 : 30));
     $('btn-wall').onclick = () => { this.wallMode = !this.wallMode; $('btn-wall').setAttribute('aria-pressed', String(this.wallMode)); };
     if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
@@ -205,7 +204,7 @@ export class HUD {
     this.pushLine(h('div.line', null, h('b', { style: { color: owner ? '#7cfc6b' : ROLE_COLOR[role] || ROLE_COLOR.player } }, name + ': '), text));
   }
   addSystem(text) { this.pushLine(h('div.line.sys', null, text)); this.toast(text); }
-  pushLine(line) { const log = $('chatlog'); log.append(line); while (log.children.length > 60) log.firstChild.remove(); log.scrollTop = log.scrollHeight; }
+  pushLine(line) { const log = $('chatlog'); log.append(line); while (log.children.length > 60) log.firstChild.remove(); log.classList.toggle('more', log.scrollHeight > log.clientHeight); log.scrollTop = log.scrollHeight; }
   toast(text, icon) {
     const all = $('toasts'), t = h('div.toast', null, icon && art(icon, 28), text);
     all.append(t); while (all.children.length > 4) all.firstChild.remove();
@@ -216,7 +215,7 @@ export class HUD {
   get chatOpen() { return $('chat').classList.contains('open'); }
 
   // ---------- quick bar: Fist, Wrench, then six places the player fills ----------
-  canHold(id) { const d = getItem(id); return !!d && (['block', 'seed', 'consumable'].includes(d.kind) || id === FISHING_ROD); }
+  canHold(id) { const d = getItem(id); return !!d && (['block', 'seed', 'consumable'].includes(d.kind) || d.util === 'rod'); }
   // Things you run out of leave the bar; things you get for the first time take a free place.
   computeBar() {
     const { name, inventory } = this.profile, has = (id) => inventory[id] > 0 && this.canHold(id);

@@ -51,7 +51,8 @@ export function svg(name, size = 22, { stroke = 'currentColor', width = 2.4 } = 
 
 // Item art, always beside its name, so screen readers can skip it.
 export function art(id, size) { return h('img', { src: itemIconURL(id, size), alt: '', width: size, height: size, draggable: false }); }
-let gemURL = null;
+let craftURL = null, gemURL = null;
+export function craftArt(size) { craftURL ||= iconCanvas('ui_craft', 96).toDataURL(); return h('img', { src: craftURL, alt: '', width: size, height: size, draggable: false }); }
 export function gem(size = 26) {
   gemURL ||= iconCanvas('gem', 96).toDataURL();
   return h('img', { src: gemURL, alt: 'gems', width: size, height: size, draggable: false });

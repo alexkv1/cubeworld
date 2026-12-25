@@ -1,6 +1,6 @@
 // Splicing (Growtopia-style: two seeds -> a new seed) and crafting
 // (Cubic-Castles-style: materials -> item). Shared by server and browser.
-import { seedIdFor } from './items.js';
+import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE } from './items.js';
 
 // --- splicing ------------------------------------------------------------
 // Combine two different seeds to discover a new seed. Keyed by the sorted
@@ -42,7 +42,38 @@ const SPLICE_DEFS = [
   [10, 13, 14], // glass + gold   => lamp
   [6, 17, 36],  // planks+ lava   => bounce pad
   [10, 12, 18], // glass + snow   => ice
+  [2, 8, 22],   // dirt  + sand   => gravel
+  // --- more wools ---
+  [34, 35, 57], [34, 57, 58], [30, 31, 59], [29, 30, 60], [32, 33, 61], [28, 35, 62], [31, 34, 63],
+  // --- concretes: gravel + the matching wool ---
+  [22, 34, 41], [22, 28, 42], [22, 61, 43], [22, 63, 44], [22, 29, 45], [22, 60, 46], [22, 33, 47], [22, 57, 48],
+  [22, 58, 49], [22, 59, 50], [22, 32, 51], [22, 31, 52], [22, 62, 53], [22, 30, 54], [22, 27, 55], [22, 35, 56],
+  // --- stained glass: glass + wool ---
+  [10, 27, 64], [10, 28, 65], [10, 29, 66], [10, 30, 67], [10, 31, 68], [10, 32, 69], [10, 33, 70], [10, 35, 71],
+  // --- neon: lamp + wool ---
+  [14, 34, 72], [14, 27, 73], [14, 30, 74], [14, 31, 75], [14, 29, 76], [14, 59, 77], [14, 33, 78], [14, 28, 79],
+  // --- planks, stones, bricks ---
+  [6, 34, 80], [6, 62, 81], [6, 35, 82], [6, 28, 83], [6, 30, 84],
+  [3, 27, 85], [3, 34, 86], [3, 57, 87], [3, 35, 88], [17, 19, 89], [34, 86, 90], [35, 90, 91], [31, 90, 92], [3, 22, 93],
+  [9, 31, 94], [9, 35, 95], [9, 28, 96], [9, 34, 97],
+  // --- ores: stone + the metal, gem or dye ---
+  [3, 5, 98], [3, 23, 99], [3, 13, 100], [3, 24, 101], [3, 25, 102], [3, 26, 103], [3, 31, 104], [3, 32, 105],
+  // --- nature ---
+  [8, 15, 106], [17, 106, 107], [2, 15, 108], [2, 7, 109], [8, 27, 110], [21, 27, 111], [2, 22, 112], [1, 29, 113],
+  [8, 30, 114], [7, 28, 115], [7, 15, 116], [1, 5, 117], [2, 34, 118], [15, 33, 119], [15, 29, 120], [5, 6, 121],
+  [6, 23, 122], [6, 7, 123], [15, 34, 124], [15, 30, 125],
+  // --- metals and treasures ---
+  [23, 28, 126], [23, 34, 127], [13, 126, 128], [10, 24, 129], [24, 32, 130], [17, 27, 131], [18, 32, 132], [14, 17, 133],
 ];
+
+// Splice rarity: base seeds count 1, a splice is the sum of its two parents.
+// Growing time follows the same curve Growtopia uses (r^3 + 30r seconds).
+export const SPLICE_RARITY = {};
+{
+  const parents = new Map(SPLICE_DEFS.map(([a, b, out]) => [out, [a, b]]));
+  const calc = (id) => (SPLICE_RARITY[id] ??= parents.has(id) ? parents.get(id).reduce((n, p) => n + calc(p), 0) : 1);
+  for (const d of Object.values(ITEMS)) if (d.kind === 'seed') { const r = calc(d.grows); d.growSecs = r ** 3 + 30 * r; }
+}
 
 export const SPLICES = {};
 for (const [a, b, out] of SPLICE_DEFS) {
@@ -78,7 +109,9 @@ export const CRAFTING = [
   { inputs: [[3, 3], [6, 2]], output: [502, 1] },       // stone pickaxe
   { inputs: [[23, 3], [6, 2]], output: [503, 1] },      // iron pickaxe
   { inputs: [[24, 3], [6, 2]], output: [504, 1] },      // diamond pickaxe
-  { inputs: [[6, 4], [23, 1]], output: [505, 1] },      // wrench
+  { inputs: [[6, 4], [35, 1]], output: [510, 1] },      // fishing rod
   { inputs: [[3, 8], [13, 2]], output: [38, 1] },       // world lock
   { inputs: [[6, 2], [33, 2]], output: [36, 1] },       // bounce pad
+  { inputs: [[EGG, 3], [MILK, 1]], output: [OMELETTE, 1] },
+  { inputs: [[EGG, 2], [MILK, 2], [113, 1]], output: [CAKE, 1] }, // eggs, milk, hay
 ];

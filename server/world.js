@@ -46,6 +46,8 @@ export class World {
     this.locks = [];   // { id, type, owner, x, y, x0, y0, x1, y1, access }
     this.signs = {};   // "x,y" -> text
     this.doors = {};   // "x,y" -> { target, label, locked } (doors / portals / gates)
+    this.tiles = {};   // "x,y" -> data of machines (vending, storage…). Private: see features/blocks.js
+    this.meta = {};    // world settings: { minLevel, weather, jammed, bpm, noMusic, bans }
     this.nextEntityId = 1;
     if (!fg) this.generate();
     this.spawn = this.findSpawn();
@@ -124,7 +126,7 @@ export class World {
       fg: Buffer.from(this.fg).toString('base64'),
       bg: Buffer.from(this.bg).toString('base64'),
       owner: this.owner, access: this.access, isPublic: this.isPublic,
-      trees: this.trees, locks: this.locks, signs: this.signs, doors: this.doors, nextEntityId: this.nextEntityId,
+      trees: this.trees, locks: this.locks, signs: this.signs, doors: this.doors, tiles: this.tiles, meta: this.meta, nextEntityId: this.nextEntityId,
       updatedAt: this.updatedAt,
     };
   }
@@ -143,6 +145,8 @@ export class World {
     w.locks = obj.locks || [];
     w.signs = obj.signs || {};
     w.doors = obj.doors || {};
+    w.tiles = obj.tiles || {};
+    w.meta = obj.meta || {};
     w.nextEntityId = obj.nextEntityId || (w.trees.reduce((m, t) => Math.max(m, t.id), 0) + 1);
     w.updatedAt = obj.updatedAt || Date.now();
     return w;
