@@ -3,7 +3,7 @@
 // the scroll position and the focus.
 import { h, svg, art, gem, craftArt, price, chips, stepper, closeButton, rarityTag, rarityColor } from '/js/kit.js';
 import { getItem, itemName, SHOP, PACK_BY_ID, COSMETIC_SLOTS, WORLD_LOCK, DIAMOND_LOCK, rarityInfo, seedGrowSeconds, formatDuration, hitsToBreak } from '/shared/items.js';
-import { CRAFTING, SPLICE_LIST } from '/shared/recipes.js';
+import { CRAFTING, SMELTING, SPLICE_LIST } from '/shared/recipes.js';
 import { blockSpecial, DIALOG_SPECIALS, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } from '/shared/blocks.js';
 import { recycleValue } from '/shared/economy.js';
 
@@ -50,6 +50,7 @@ const SPECIAL = {
   collector: 'Collects one kind of dropped item in a world that you own. Use the Wrench to choose it.',
   clinic: 'Work as a doctor here. Uses one Medical Kit per patient.',
   stove: 'Work as a cook here: remember the recipe, then make it.',
+  furnace: 'Turns ore into bars, and bars into swords, armor and tools. Place it, then use the Wrench on it.',
   platform: 'Jump up through it and land on top. Hold down to drop through.',
 };
 function rarities(roll) {
@@ -174,7 +175,7 @@ export function renderPanel(hud, root) {
 }
 
 // ---------- Store ----------
-const SHELVES = [['blocks', 'Blocks'], ['machines', 'Machines'], ['wear', 'Clothes'], ['packs', 'Packs'], ['seeds', 'Seeds'], ['tools', 'Tools'], ['world', 'World'], ['mech', 'Traps']];
+const SHELVES = [['blocks', 'Blocks'], ['world', 'Locks & doors'], ['machines', 'Machines'], ['wear', 'Clothes'], ['packs', 'Packs'], ['seeds', 'Seeds'], ['tools', 'Tools'], ['mech', 'Traps']];
 
 function store(hud, again) {
   const goods = SHOP.filter((s) => s.cat === hud.shopCat || s.also === hud.shopCat);
@@ -217,6 +218,9 @@ function craft(hud, again) {
   if (hud.craftTab === 'splice') {
     tip = 'Plant one seed, then use the other on the growing tree.';
     rows = SPLICE_LIST.map((s) => row([[s.a, 1], [s.b, 1]], [s.out, 1], h('div.why', null, svg('clock', 16), `Grows in ${formatDuration(seedGrowSeconds(s.out))}`)));
+  } else if (hud.craftTab === 'furnace') {
+    tip = 'Place a Furnace and use the Wrench on it.';
+    rows = SMELTING.map((r) => { const no = lacking(r.inputs); return row(r.inputs, r.output, h('div.why', null, no ? `Need ${(no[1] - owned(hud, no[0])).toLocaleString('en')} more ${itemName(no[0])}` : 'Ready to make')); });
   } else {
     rows = CRAFTING.map((r, i) => {
       const no = lacking(r.inputs);
@@ -228,7 +232,7 @@ function craft(hud, again) {
   }
   return {
     look: 'crafting',
-    filter: h('div.filter', null, chips([['craft', 'All recipes'], ['can', 'Can make now'], ['splice', 'Splicing']], hud.craftTab, (id) => { hud.craftTab = id; again(); }), h('span.tip', null, tip)),
+    filter: h('div.filter', null, chips([['craft', 'All recipes'], ['can', 'Can make now'], ['furnace', 'Furnace'], ['splice', 'Splicing']], hud.craftTab, (id) => { hud.craftTab = id; again(); }), h('span.tip', null, tip)),
     body: (filter) => h('div.main', null, filter, h('div.recipes', { 'data-scroll': 'craft-' + hud.craftTab }, rows)),
   };
 }
@@ -247,7 +251,7 @@ function wardrobe(hud, again) {
   };
   const card = (id) => {
     const on = isWorn(hud, id);
-    return h('div.card' + (on ? '.on' : ''), { style: { '--rc': rarityColor(id) } }, art(id, 66), h('span.name', null, itemName(id)), rarityTag(id),
+    return h('div.card' + (on ? '.on' : ''), { style: { '--rc': rarityColor(id) } }, art(id, 66), h('span.name', null, itemName(id)), getItem(id).damage || getItem(id).armor ? h('span.stat', null, getItem(id).damage ? `Hits for ${getItem(id).damage}` : `Blocks ${Math.round(getItem(id).armor * 100)}%`) : rarityTag(id),
       h('button.cw-btn' + (on ? '' : '.sel'), { 'data-k': 'wear-' + id, 'aria-label': `${on ? 'Take off' : 'Wear'} ${itemName(id)}`, onclick: () => hud.cb.onEquip(id) }, on ? 'Take off' : 'Wear'));
   };
   const visit = h('button.cw-btn.go', { onclick: () => { hud.shopCat = 'wear'; hud.openPanel('shop'); } }, 'Visit the Store');

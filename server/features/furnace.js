@@ -2,7 +2,7 @@
 // are in shared/recipes.js. The browser only names one; everything is checked here.
 import { getItem } from '../../shared/items.js';
 import { SMELTING } from '../../shared/recipes.js';
-import { addItem, removeItem, hasItem, canHold } from '../profiles.js';
+import { addItem, removeItem, hasItem, canHold, wearNew } from '../profiles.js';
 
 const TABS = [['smelt', 'Smelt'], ['gear', 'Gear'], ['other', 'Other']], TIMES = [1, 5, 25];
 
@@ -35,8 +35,8 @@ export function makeFurnace(g) {
     if (r.inputs.some(([id, c]) => !hasItem(p, id, c * n))) return g.say(ws, 'You don’t have everything for that.');
     if (!canHold(p, out) && !r.inputs.some(([id, c]) => p.inventory[id] === c * n)) return g.say(ws, 'Your backpack is full.');
     for (const [id, c] of r.inputs) removeItem(p, id, c * n);
-    addItem(p, out, count * n); g.gainXp(ws, (r.xp || 1) * n); g.track(ws, 'smelt', n); g.refresh(ws);
-    g.say(ws, `🔥 You made ${count * n > 1 ? `${count * n} × ` : ''}${getItem(out).name}.`);
+    addItem(p, out, count * n); const worn = wearNew(p, out); g.gainXp(ws, (r.xp || 1) * n); g.track(ws, 'smelt', n); g.refresh(ws);
+    g.say(ws, `🔥 You made ${count * n > 1 ? `${count * n} × ` : ''}${getItem(out).name}.${worn}`);
   }
   return { open };
 }

@@ -4,6 +4,7 @@ import { h, svg, art, gem, closeButton } from '/js/kit.js';
 import { drawPortrait } from '/js/portrait.js';
 import { BLOCKS, MAIN_DOOR } from '/shared/blocks.js';
 import { WORLD_LOCK, FIST } from '/shared/items.js';
+import { GOALS } from '/shared/goals.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = () => document.body.classList.contains('touch');
@@ -62,10 +63,12 @@ const TIPS = [
 ];
 export class Tips {
   // bar: () => the ids on the hotbar. onEnd: they were finished or skipped.
-  constructor(bar, onEnd) { this.bar = bar; this.onEnd = onEnd; this.at = -1; }
+  constructor(bar, onEnd) { this.bar = bar; this.onEnd = onEnd; this.at = -1; this.done = new Set(); }
   get on() { return this.at >= 0; }
-  start() { this.show(0); }
+  start() { this.done.clear(); this.show(0); }
   stop() { clearTimeout(this.timer); this.at = -1; $('tips').classList.add('hidden'); this.onEnd(); }
+  // on to the first one after i that the player has not done already
+  next(i) { do i++; while (TIPS[i] && this.done.has(TIPS[i].does)); if (TIPS[i]) this.show(i); else this.stop(); }
   show(i) {
     clearTimeout(this.timer);
     this.at = i; this.from = null; this.praised = false;
@@ -75,13 +78,15 @@ export class Tips {
       h('div.pair', null, this.badge, h('div', { role: 'status' }, h('h2', null, tip.title), h('p', null, touch() ? tip.touch : tip.text))),
       h('footer', null, h('div', null, touch() ? null : tip.keys(slot).map((k) => (k === 'then' ? h('span', null, k) : h('kbd', null, k)))), h('span', null, `${i + 1} of ${TIPS.length}`),
         !last && h('button.cw-btn', { id: 'tips-skip', onclick: () => this.stop() }, 'Skip'),
-        h('button.cw-btn.go', { id: 'tips-next', onclick: () => (last ? this.stop() : this.show(i + 1)) }, last ? 'Start playing' : 'Next')));
+        h('button.cw-btn.go', { id: 'tips-next', onclick: () => this.next(i) }, last ? 'Start playing' : 'Next')));
     $('tips').classList.remove('hidden');
   }
   did(what) {
-    if (!this.on || this.praised || TIPS[this.at].does !== what) return;
+    if (!this.on) return;
+    this.done.add(what);
+    if (this.praised || TIPS[this.at].does !== what) return;
     this.praised = true; this.badge.classList.add('did'); this.badge.append(svg('check', 30, { width: 3.6 }));
-    this.timer = setTimeout(() => (this.at === TIPS.length - 1 ? this.stop() : this.show(this.at + 1)), 1100);
+    this.timer = setTimeout(() => this.next(this.at), 1100);
   }
   // safe: the part around START's door where nothing can be changed; the next tips need to be clear of it
   walked(x, safe) {
@@ -89,6 +94,23 @@ export class Tips {
     this.from ??= x; const clear = !safe || x < safe.x0 - 1 || x > safe.x1 + 2;
     if (clear && Math.abs(x - this.from) > 1.5) this.did('walk');
   }
+}
+
+// ---------- what to do next, after the tips ----------
+// goal: { at, have: [so far, needed] } or null. It folds to one line, and
+// is folded to begin with on phones.
+let shownGoal = '', shownAt = -1, folded = false;
+export function showGoal(goal, onOpen) {
+  const box = $('goal'), key = JSON.stringify(goal); box.classList.toggle('hidden', !goal);
+  if (!goal || key === shownGoal) return;
+  const small = matchMedia('(max-width: 700px), (max-height: 480px)').matches;
+  if (small && goal.at !== shownAt) folded = true;
+  shownGoal = key; shownAt = goal.at;
+  const { icon, title, text, open } = GOALS[goal.at], [n, of] = goal.have || [];
+  const top = h('button.top', { 'aria-expanded': String(!folded), onclick: () => { folded = !folded; box.classList.toggle('folded', folded); top.setAttribute('aria-expanded', String(!folded)); } },
+    art(icon, 30), h('span.what', null, title), h('span.at', null, goal.have ? `${n} / ${of}` : `${goal.at + 1} of ${GOALS.length}`), svg('down', 16));
+  box.classList.toggle('folded', folded);
+  box.replaceChildren(top, h('div.more', null, h('p', null, text), open && h('button.cw-btn.go', { onclick: () => onOpen(open) }, open === 'shop' ? 'Open the Store' : 'Open Craft')));
 }
 
 // ---------- a world nobody has used before ----------

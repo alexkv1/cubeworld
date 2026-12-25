@@ -7,7 +7,7 @@ import { makeServer, Player, sleep } from './harness.js';
 import { SMALL_LOCK, FURNACE, ORE } from '../shared/blocks.js';
 import { getItem, IRON_BAR, IRON_SWORD, STAR_SHARD, STAR_SWORD, DIAMOND_SWORD } from '../shared/items.js';
 import { MOBS, attackPower } from '../shared/mobs.js';
-import { SMELTING } from '../shared/recipes.js';
+import { CRAFTING, SMELTING } from '../shared/recipes.js';
 
 const ADMIN = 'wilderness-admin';
 const server = makeServer(31000 + (process.pid % 9000), { ADMIN_CODE: ADMIN });
@@ -82,4 +82,23 @@ test('locks: a name, no monsters inside, and the same people at every lock', asy
   await q.chat(`/admin ${ADMIN}`); const before = q.log.length; q.send({ t: 'chat', text: '/mob slime' }); await q.quiet(400);
   const born = q.log.find((m, i) => i >= before && m.t === 'mob' && m.k === 'slime' && Math.abs(m.x - far) < 3); assert.ok(born && q.log.some((m) => m.t === 'mobgone' && m.id === born.id), 'no monster stays inside');
   await q.close(); await pal.close();
+});
+
+test('a new player is led from the first log to a locked base, and gear goes on by itself', async () => {
+  const x = flatNear(260), y = surfaceAt(x) - 1;
+  const p = await settler('Goals', x, { 5: 2, 3: 23, [ORE.coal]: 30, [ORE.iron]: 40, [SMALL_LOCK]: 1 });
+  const me = () => p.log.filter((m) => m.t === 'me').at(-1), craft = (id) => CRAFTING.findIndex((r) => r.output[0] === id);
+  const make = async (id) => { p.send({ t: 'craft', index: craft(id) }); await p.quiet(120); };
+  await make(501); assert.equal(me().goal.at, 3, 'wood, a pickaxe, stone and coal are done'); assert.equal(me().profile.equipped.tool, 501);
+  await make(502); assert.equal(me().profile.equipped.tool, 502, 'the better pickaxe is in use');
+  await make(501); assert.equal(me().profile.equipped.tool, 502, 'a worse one is not');
+  await make(FURNACE); assert.equal(me().goal.at, 4);
+  await put(p, x + 1, y, FURNACE); let d = await wrench(p, x + 1, y);
+  const i = (id) => SMELTING.findIndex((r) => r.output[0] === id);
+  for (let n = 0; n < 8; n++) d = await press(p, d, `make:${i(IRON_BAR)}`);
+  d = await press(p, d, 'tab:gear'); d = await press(p, d, `make:${i(IRON_SWORD)}`);
+  assert.equal(me().goal.at, 5); assert.equal(me().profile.equipped.hand, IRON_SWORD);
+  p.send({ t: 'dialog', id: d.id, button: '', fields: {} }); await p.quiet(60);
+  await put(p, x - 2, y, SMALL_LOCK); assert.equal(me().goal, null, 'all done'); await p.close(); await sleep(300);
+  assert.equal(JSON.parse(fs.readFileSync(file('Goals'))).goal, undefined);
 });
