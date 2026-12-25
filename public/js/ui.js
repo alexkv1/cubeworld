@@ -11,6 +11,7 @@ import { dropDialog, recycleDialog, packDialog, passwordDialog, menuDialog, cont
 import { getItem, itemName, isSeedId, seedGrowSeconds, formatDuration, FIST, SHOP, WORLD_LOCK, DIAMOND_LOCK } from '/shared/items.js';
 import { MAIN_DOOR } from '/shared/blocks.js';
 import { parseColors } from '/shared/colors.js';
+import { TIERS, tierAt } from '/shared/wild.js';
 import { drawWildScene } from '/js/wildscene.js';
 
 const ROLE_COLOR = { player: '#eef5ff', mod: '#c77dff', admin: '#ff9f43' };
@@ -259,7 +260,10 @@ export class HUD {
   // The Open World: how far the Main Door is, in blocks.
   showDistance(x) {
     const n = Math.round(x); if (n === this._distance) return;
-    this._distance = n; $('world-owner').textContent = Math.abs(n) < 5 ? 'At the Main Door' : `${Math.abs(n).toLocaleString('en')} blocks ${n < 0 ? 'left' : 'right'}`;
+    const tier = tierAt(n);
+    if (this._distance !== null && tier !== this._tier) this.toast(tier > this._tier ? `You’ve reached the ${TIERS[tier].name}. Richer ground, tougher monsters.` : `Back in the ${TIERS[tier].name}.`);
+    this._distance = n; this._tier = tier;
+    $('world-owner').textContent = Math.abs(n) < 5 ? 'At the Main Door' : `${TIERS[tier].name}, ${Math.abs(n).toLocaleString('en')} ${n < 0 ? 'left' : 'right'}`;
   }
   setPopulation(n) { $('pop').replaceChildren(svg('people', 15), String(n)); $('pop').setAttribute('aria-label', `${n} here`); }
 
