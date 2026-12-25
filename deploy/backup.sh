@@ -1,6 +1,6 @@
 #!/bin/sh
 # Saves all accounts and worlds to backups/, keeping the newest 14.
-# Run daily with cron:  0 4 * * * /path/to/cubeworld/deploy/backup.sh
+# setup.sh has cron run this every night.
 set -eu
 cd "$(dirname "$0")/.."
 umask 077
