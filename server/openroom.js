@@ -71,7 +71,7 @@ export function makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot, treeV
       const here = (e) => columnOf(e.x) === c.cx, [fg, bg] = this.world.packed(c), w = this.world;
       const keyed = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => columnOf(parseInt(k, 10)) === c.cx));
       send(ws, {
-        t: 'col', cx: c.cx, fg, bg, ground: w.surfaceAt(c.cx * 32 + 16),
+        t: 'col', cx: c.cx, fg, bg, tops: Array.from({ length: 32 }, (_, i) => w.surfaceAt(c.cx * 32 + i)),
         trees: w.trees.filter(here).map(treeView), locks: w.locks.filter(here), drops: [...this.drops.values()].filter(here),
         signs: keyed(w.signs), doors: keyed(w.doors), tiles: tilesIn(keyed(w.tiles)),
         players: [...this.people.get(c.cx) || []].filter((o) => o !== ws).map(snapshot), mobs: mobsIn(this, c.cx),

@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { hash2, noise1D } from './world.js';
 import { isUnbreakable, MAIN_DOOR } from '../shared/blocks.js';
-import { tierAt } from '../shared/wild.js';
+import { tierAt, naturalWall } from '../shared/wild.js';
 import { build } from './ruins.js';
 import { WORLDS_DIR, readJson, writeFileSoon } from './storage.js';
 
@@ -98,7 +98,7 @@ function generate(cx) {
     for (let y = SEA; lake && y < surf; y++) fg[col + y * COL] = biome === 'snow' && y === SEA ? ICE : WATER;
     for (let y = surf; y < H; y++) {
       const i = col + y * COL, depth = y - surf, r = hash2(x, y, SEED ^ 401);
-      if (depth > 0) bg[i] = depth <= 4 ? DIRT : STONE; // natural walls, see NATURAL_WALLS in shared/mobs.js
+      bg[i] = naturalWall(depth); // see also NATURAL_WALLS in shared/mobs.js
       if (y >= H - 2) { fg[i] = BEDROCK; continue; }
       if (!(lake && depth < 5) && isCave(x, y, depth)) { if (y >= H - 9) fg[i] = LAVA; continue; }
       const soil = 3 + Math.floor(hash2(x, 3, SEED ^ 402) * 3);
@@ -174,10 +174,13 @@ export class OpenWorld {
     if (!this.inBounds(x, y)) return AIR;
     const c = this.columns.get(x >> 5); return c ? c[layer][(x & 31) + y * COL] : BEDROCK;
   }
+  // Is the wall here just the earth itself? Nobody can dig that away.
+  isEarth(x, y) { const wall = naturalWall(y - surfaceAt(x)); return wall !== 0 && this.get(x, y, 'bg') === wall; }
   set(x, y, type, layer = 'fg', force = false) {
     const c = this.inBounds(x, y) && this.columns.get(x >> 5); if (!c) return false;
     const i = (x & 31) + y * COL;
     if (!force && layer === 'fg' && isUnbreakable(c.fg[i])) return false;
+    if (layer === 'bg' && !type) type = naturalWall(y - surfaceAt(x));
     c[layer][i] = type & 0xff; c.changed = true; c.packed = null;
     return true;
   }
@@ -191,6 +194,8 @@ export class OpenWorld {
     if (saved) {
       try { c.fg = unpack(saved.fg); c.bg = unpack(saved.bg); }
       catch (e) { console.error(`[open world] column ${cx} is unreadable (${e.message}); kept as ${cx}.json.damaged`); fs.renameSync(fileOf(cx), `${fileOf(cx)}.damaged`); saved.extras = {}; }
+      // walls dug away before the earth stayed behind them
+      for (let col = 0; col < COL; col++) for (let y = surfaceAt(cx * COL + col) + 1, top = y - 1; y < H; y++) c.bg[col + y * COL] ||= naturalWall(y - top);
       const { trees = [], locks = [], signs = {}, doors = {}, tiles = {}, drops = [] } = saved.extras || {};
       for (const t of trees) this.trees.push({ id: this.nextEntityId++, ...t });
       for (const l of locks) this.locks.push({ id: this.nextEntityId++, ...l });

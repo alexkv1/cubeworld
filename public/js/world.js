@@ -2,8 +2,9 @@
 // server. Tiles are painted into 8x8 chunk canvases that are kept between
 // frames, so a frame only copies a few images. A chunk is repainted when a block
 // in or next to it changes. Animated tiles are left out and drawn on top.
-import { drawTile, warmTile, animatedTile, wallShade, crackCanvas, isAnimated, fillsTile, FRAMES } from '/js/textures.js';
+import { drawTile, drawSprite, warmTile, animatedTile, wallShade, crackCanvas, isAnimated, fillsTile, FRAMES } from '/js/textures.js';
 import { isOpaque, getBlockDef } from '/shared/blocks.js';
+import { naturalWall } from '/shared/wild.js';
 
 // The Open World is endless and arrives in columns, 32 tiles wide, as the player
 // walks. `columns` holds those we have; it is null in every other world.
@@ -48,7 +49,11 @@ export class ClientWorld {
     if (this.columns) { const c = y >= 0 && y < this.h && this.columns.get(x >> 5); return c ? c[layer][(x & 31) + y * COL] : 0; }
     return this.inBounds(x, y) ? this[layer][this.idx(x, y)] : 0;
   }
+  // The natural wall of the wilderness, and whether it is what stands here.
+  earthAt(x, y) { const c = this.columns && this.columns.get(x >> 5); return c ? naturalWall(y - c.tops[x & 31]) : 0; }
+  isEarth(x, y) { const wall = this.earthAt(x, y); return wall !== 0 && this.get(x, y, 'bg') === wall; }
   set(x, y, type, layer = 'fg') {
+    if (layer === 'bg' && !type) type = this.earthAt(x, y); // like the server does
     if (this.columns) {
       const c = y >= 0 && y < this.h && this.columns.get(x >> 5), i = (x & 31) + y * COL;
       if (!c || c[layer][i] === type) return;
@@ -80,7 +85,7 @@ export class ClientWorld {
   // m: a 'col' message
   addColumn(m) {
     const size = COL * this.h, x0 = m.cx * COL;
-    this.columns.set(m.cx, { fg: unpack(m.fg, size), bg: unpack(m.bg, size), ground: m.ground });
+    this.columns.set(m.cx, { fg: unpack(m.fg, size), bg: unpack(m.bg, size), tops: m.tops, ground: m.tops[COL / 2] });
     Object.assign(this.signs, m.signs); Object.assign(this.doors, m.doors);
     // painted without this column, if at all
     for (const c of this.chunks.values()) if (c.cx * CHUNK + CHUNK >= x0 - 1 && c.cx * CHUNK <= x0 + COL + 1) { c.dirty = true; c.warm = 0; }
@@ -213,7 +218,7 @@ export class ClientWorld {
     const W = cam.w * res, H = cam.h * res;
     for (let cy = v.y0; cy <= v.y1; cy++) for (let cx = v.x0; cx <= v.x1; cx++) for (const a of this.chunkAt(cx, cy).animated) {
       const sx = ox + a.x * T, sy = oy + a.y * T;
-      if (sx > -T * 1.5 && sy > -T * 1.5 && sx < W + T / 2 && sy < H + T / 2) ctx.drawImage(a.sprite(a.frame(time)), sx - T / 2, sy - T / 2);
+      if (sx > -T * 1.5 && sy > -T * 1.5 && sx < W + T / 2 && sy < H + T / 2) drawSprite(ctx, a.sprite(a.frame(time)), sx - T / 2, sy - T / 2);
     }
     // shared crack overlay (server-authoritative break progress)
     for (const [key, cr] of this.cracks) {

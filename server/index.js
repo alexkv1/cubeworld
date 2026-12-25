@@ -482,7 +482,7 @@ function handleHit(ws, x, y, layer) {
   const w = room.world;
   if (!inReach(ws, x, y)) return;
   const cur = w.get(x, y, layer);
-  if (cur === 0) return;
+  if (cur === 0 || (layer === 'bg' && w.open && w.isEarth(x, y))) return;
   if (layer === 'fg' && blockSpecial(cur) === 'maindoor') return; // exit is a click, not a punch
   // dice, weather machines and the like react once per punch, not to a held button
   const at = `${x},${y}`, last = ws.lastHit, nowMs = Date.now();
@@ -511,7 +511,8 @@ function handlePlace(ws, x, y, item, layer) {
   if (!def || def.kind !== 'block') return;
   if (!hasItem(ws.profile, item, 1)) { send(ws, { t: 'system', text: "You don't have that block." }); return; }
   if (!w.inBounds(x, y) || !inReach(ws, x, y)) return;
-  if (w.get(x, y, layer) !== 0) return; // occupied
+  const under = w.get(x, y, layer);
+  if (under === item || (under !== 0 && !(layer === 'bg' && w.open && w.isEarth(x, y)))) return; // occupied
   if (layer === 'bg' && blockSpecial(item)) { notice(ws, `${def.name} can't go in the background.`); return; }
   if (layer === 'fg') {
     if (w.trees.some((t) => t.x === x && t.y === y)) { notice(ws, 'A tree is growing there.'); return; }
