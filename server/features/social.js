@@ -85,11 +85,14 @@ export function makeSocial(g) {
     // only show where a friend is while the friendship still runs both ways
     const rows = names.map((name) => { const o = g.find(name), on = !!(o && has(list(o.profile, 'friends'), ws.profile.name)); return { name, on, room: on && o.roomRef }; })
       .sort((a, b) => b.on - a.on || a.name.localeCompare(b.name))
-      .map(({ name, on, room }) => ({ t: 'player', name, on, sub: !on ? 'Offline' : room ? `In ${room.world.name}` : 'Online', btns: on ? [...(room && room !== ws.roomRef ? [[`go:${name}`, 'Visit', 'go']] : []), [`msg:${name}`, 'Message']] : [[`del:${name}`, 'Remove', 'red']] }));
+      .map(({ name, on, room }) => ({ t: 'player', name, on, sub: !on ? 'Offline' : room ? `In ${room.world.open ? 'the Open World' : room.world.name}` : 'Online', btns: on ? [...(room && (room !== ws.roomRef || room.world.open) ? [[`go:${name}`, 'Visit', 'go']] : []), [`msg:${name}`, 'Message']] : [[`del:${name}`, 'Remove', 'red']] }));
     g.dialogs.open(ws, { title: 'Friends', icon: 'friends', rows: rows.length ? rows : [{ t: 'note', text: 'No friends yet. Wrench a player and choose Add friend.' }], cancel: 'Close' }, (b) => {
       const [cmd, name] = b.split(':'); if (!has(names, name || '')) return;
       const o = g.find(name);
-      if (cmd === 'go' && o && o.roomRef && has(list(o.profile, 'friends'), ws.profile.name)) g.enterWorld(ws, o.roomRef.world.name);
+      if (cmd === 'go' && o && o.roomRef && has(list(o.profile, 'friends'), ws.profile.name)) {
+        const { world } = o.roomRef; if (world.open && g.tooFast(ws, 'base', 4, 20000)) return g.say(ws, 'Wait a moment before you travel again.');
+        g.enterWorld(ws, world.name); if (world.open && ws.roomRef === o.roomRef) g.teleport(ws, [...o.player.pos]); // friends meet each other there
+      }
       else if (cmd === 'msg') compose(ws, name);
       else if (cmd === 'del') { removeFriend(ws, name); friends(ws); }
     });

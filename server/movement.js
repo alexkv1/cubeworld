@@ -8,7 +8,6 @@
 // messages together are harmless. The simulated clock itself may not run ahead
 // of the server's clock, which is what stops speed hacks.
 
-import { WIDTH, HEIGHT } from './world.js';
 import { isSolid, isPain, isDeadly, blockSpecial } from '../shared/blocks.js';
 import { getItem } from '../shared/items.js';
 
@@ -74,13 +73,14 @@ function launchFrom(mv, y, lift, airJump = true) {
 // A monster's hit throws a player up a little, even in mid-air.
 export function knock(mv, pos) { launchFrom(mv, pos[1], JUMP * 0.6, false); }
 
-// Same rule as LocalPlayer.solidAt.
+// Same rule as LocalPlayer.solidAt. passGates: true, false, or a function of the
+// tile where every entrance has its own rule.
 function blocked(world, x, y, passGates) {
   const id = world.get(x, y);
   if (!id) return false;
   if (blockSpecial(id) === 'gate') {
     const d = world.doors[`${x},${y}`];
-    return (d ? d.locked : true) && !passGates;
+    return (d ? d.locked : true) && !(typeof passGates === 'function' ? passGates(x, y) : passGates);
   }
   return isSolid(id);
 }
@@ -171,7 +171,7 @@ function noteCheckpoints(mv, world, pos) {
 // seconds. Returns { ok: true } or { ok: false, why }.
 export function checkMove(mv, { world, from, to, ts, now, ghost, equipped, passGates }) {
   if (!Number.isFinite(to[0]) || !Number.isFinite(to[1])) return { ok: false, why: 'invalid' };
-  if (to[0] < 0 || to[0] > WIDTH || to[1] < -60 || to[1] > HEIGHT + 12) return { ok: false, why: 'bounds' };
+  if (to[0] < world.minX || to[0] > world.maxX || to[1] < -60 || to[1] > world.h + 12) return { ok: false, why: 'bounds' };
 
   // simulated time covered by this message, never more than real time allows
   if (mv.seen !== null) mv.clock = Math.min(CLOCK_BANK, mv.clock + Math.max(0, now - mv.seen) * 1.01);

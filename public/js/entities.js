@@ -36,6 +36,11 @@ export class EntityManager {
   treeReady(id) { const t = this.trees.get(id); return !!(t && t.ready); }
   removeTree(id) { const t = this.trees.get(id); if (t) { this.treeCells.delete(`${t.x},${t.y}`); this.trees.delete(id); } }
   getTreeAt(x, y) { return this.treeCells.get(`${x},${y}`); }
+  // Forget what stands or lies from x0 up to x1.
+  clearColumns(x0, x1) {
+    for (const [id, d] of this.drops) if (d.x >= x0 && d.x < x1) this.drops.delete(id);
+    for (const [id, t] of this.trees) if (t.x >= x0 && t.x < x1) this.removeTree(id);
+  }
   clear() { this.drops.clear(); this.trees.clear(); this.treeCells.clear(); }
 
   update(dt, player) {

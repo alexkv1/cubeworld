@@ -1,0 +1,206 @@
+// The Open World: one endless world that everybody shares. It is made of columns,
+// 32 tiles wide and as high as the world. A column is generated from its number
+// alone, so it only has to be stored once somebody has changed it.
+//
+// It looks like a World (world.js) to the rest of the server. Trees, locks,
+// signs, doors and machines of all loaded columns sit together in the usual
+// places. A tile of a column that isn't loaded reads as bedrock, and only
+// `load` loads one, so no message can make the server read far-away places.
+import fs from 'fs';
+import path from 'path';
+import { hash2, noise1D } from './world.js';
+import { isUnbreakable, MAIN_DOOR } from '../shared/blocks.js';
+import { WORLDS_DIR, readJson, writeFileSafe } from './storage.js';
+
+export const OPEN = 'OPENWORLD';
+export const COL = 32;                 // tiles per column; the browser relies on it too (public/js/world.js)
+const H = 160, GROUND = 52;            // height, and the row around which the surface rolls
+const LIMIT = COL * 31250;             // a million tiles each way: 36 hours of running
+const SEED = 0x51ab7e;
+const AREA = COL * H;
+const DIR = path.join(WORLDS_DIR, 'open');
+fs.mkdirSync(DIR, { recursive: true });
+
+export const columnOf = (x) => Math.floor(x / COL);
+const fileOf = (cx) => path.join(DIR, `${cx}.json`);
+
+// --- terrain -------------------------------------------------------------------
+const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COBBLE = 4, LOG = 5, LEAVES = 7, SAND = 8, SNOW = 12, WATER = 15, BEDROCK = 16, LAVA = 17, ICE = 18;
+const SANDSTONE = 21, GRAVEL = 22, GEM_ROCK = 37, SLATE = 88, BASALT = 89, CLAY = 106, CACTUS = 114, PUMPKIN = 115, GLOWSTONE = 133;
+// [block, shallowest, deepest, share of veins], by rows under the surface
+const ORES = [[98, 4, 70, 0.2], [99, 8, 90, 0.17], [104, 22, 80, 0.07], [100, 32, 110, 0.08], [105, 38, 110, 0.06], [103, 52, 110, 0.045], [102, 60, 110, 0.045], [101, 72, 110, 0.04]];
+const SEA = GROUND + 7;                // hollows deeper than this are lakes
+const PLAIN = 26;                      // around the Main Door the ground is level
+const CELL = 7;                        // one possible ore vein per cell of this size
+
+const smooth = (t) => t * t * (3 - 2 * t);
+function noise2D(x, y, seed) {
+  const x0 = Math.floor(x), y0 = Math.floor(y), fx = smooth(x - x0), fy = smooth(y - y0);
+  const a = hash2(x0, y0, seed), b = hash2(x0 + 1, y0, seed), c = hash2(x0, y0 + 1, seed), d = hash2(x0 + 1, y0 + 1, seed);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+
+export function surfaceAt(x) {
+  const hills = (noise1D(x / 95, SEED) - 0.5) * 34 + (noise1D(x / 31, SEED ^ 11) - 0.5) * 12 + (noise1D(x / 10, SEED ^ 23) - 0.5) * 4;
+  return Math.round(GROUND + hills * smooth(Math.max(0, Math.min(1, (Math.abs(x) - PLAIN) / 60))));
+}
+export function biomeAt(x) {
+  if (Math.abs(x) < 150) return 'plains';
+  const heat = noise1D(x / 170, SEED ^ 77);
+  return heat < 0.3 ? 'snow' : heat > 0.7 ? 'desert' : noise1D(x / 60, SEED ^ 91) > 0.6 ? 'forest' : 'plains';
+}
+// What grows at x: a trunk height, or 0. The highest of five neighbours wins, so
+// treetops never run into each other.
+function plantAt(x) {
+  const r = hash2(x, 1, SEED ^ 501);
+  if (Math.abs(x) < 7) return 0;
+  for (const d of [-2, -1, 1, 2]) if (hash2(x + d, 1, SEED ^ 501) >= r) return 0;
+  if (r < { plains: 0.8, forest: 0.45, snow: 0.76, desert: 0.72 }[biomeAt(x)] || surfaceAt(x) > SEA) return 0;
+  return 3 + Math.floor(hash2(x, 2, SEED ^ 502) * 3);
+}
+function oreAt(x, y, depth) {
+  const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL), r = hash2(gx, gy, SEED ^ 601);
+  const cx = gx * CELL + 1.5 + hash2(gx, gy, SEED ^ 602) * (CELL - 4), cy = gy * CELL + 1.5 + hash2(gx, gy, SEED ^ 603) * (CELL - 4);
+  if (Math.hypot(x - cx, y - cy) > 0.7 + hash2(x, y, SEED ^ 604) * 1.3) return 0;
+  let at = 0;
+  for (const [id, from, to, share] of ORES) if (depth >= from && depth <= to && r < (at += share)) return id;
+  return 0;
+}
+// Winding tunnels everywhere, wide halls further down, and here and there a way in.
+function isCave(x, y, depth) {
+  if (depth < 6 && (Math.abs(x) < PLAIN + 8 || noise1D(x / 13, SEED ^ 303) < 0.76)) return false;
+  const tunnel = noise2D(x / 19, y / 10, SEED ^ 301) * 0.7 + noise2D(x / 8, y / 6, SEED ^ 302) * 0.3;
+  if (Math.abs(tunnel - 0.5) < 0.04 + Math.min(0.025, depth / 3000)) return true;
+  return depth > 28 && noise2D(x / 24, y / 13, SEED ^ 304) > 0.77;
+}
+
+function generate(cx) {
+  const fg = new Uint8Array(AREA), bg = new Uint8Array(AREA), x0 = cx * COL;
+  const put = (x, y, id) => { if (x >= x0 && x < x0 + COL && y >= 0) { const i = x - x0 + y * COL; if (!fg[i]) fg[i] = id; } };
+  for (let x = x0; x < x0 + COL; x++) {
+    const surf = surfaceAt(x), biome = biomeAt(x), lake = surf > SEA, col = x - x0;
+    for (let y = SEA; lake && y < surf; y++) fg[col + y * COL] = biome === 'snow' && y === SEA ? ICE : WATER;
+    for (let y = surf; y < H; y++) {
+      const i = col + y * COL, depth = y - surf, r = hash2(x, y, SEED ^ 401);
+      if (depth > 0) bg[i] = depth <= 4 ? DIRT : STONE; // natural walls, see NATURAL_WALLS in shared/mobs.js
+      if (y >= H - 2) { fg[i] = BEDROCK; continue; }
+      if (!(lake && depth < 5) && isCave(x, y, depth)) { if (y >= H - 9) fg[i] = LAVA; continue; }
+      const soil = 3 + Math.floor(hash2(x, 3, SEED ^ 402) * 3);
+      if (depth <= soil) {
+        fg[i] = lake || biome === 'desert' ? (lake && r < 0.15 ? CLAY : SAND) : biome === 'snow' && depth < 2 ? SNOW : depth ? DIRT : GRASS;
+        continue;
+      }
+      if (biome === 'desert' && depth <= soil + 9) { fg[i] = SANDSTONE; continue; }
+      const deep = depth + (noise1D(x / 9, SEED ^ 403) - 0.5) * 10;
+      fg[i] = oreAt(x, y, depth) || (r < 0.005 ? GEM_ROCK : r < 0.03 ? (deep > 70 ? GLOWSTONE : biome === 'snow' ? ICE : r < 0.017 ? GRAVEL : COBBLE) : deep > 78 ? BASALT : deep > 42 ? SLATE : STONE);
+      if (fg[i] === GLOWSTONE && r > 0.012) fg[i] = BASALT;
+    }
+  }
+  for (let x = x0 - 2; x < x0 + COL + 2; x++) { // treetops reach over from the columns beside this one
+    const tall = plantAt(x); if (!tall) continue;
+    const y = surfaceAt(x) - 1, biome = biomeAt(x);
+    if (isCave(x, y + 1, 0)) continue;
+    if (biome === 'desert') { for (let i = 0; i < tall - 1; i++) put(x, y - i, CACTUS); continue; }
+    for (let i = 0; i < tall; i++) put(x, y - i, LOG);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) put(x + dx, y - tall + dy, LEAVES);
+    if (biome === 'snow') for (let dx = -1; dx <= 1; dx++) put(x + dx, y - tall - 2, SNOW);
+    if (biome === 'plains' && tall === 5) put(x + 2, surfaceAt(x + 2) - 1, PUMPKIN);
+  }
+  if (cx === 0) { const s = surfaceAt(0); fg[s * COL] = MAIN_DOOR; }
+  return { fg, bg };
+}
+
+// --- storage -------------------------------------------------------------------
+// Runs of equal tiles as [count, tile] pairs; a column takes 2 to 4 KB.
+export function pack(a) {
+  const out = [];
+  for (let i = 0; i < a.length;) { let n = 1; while (n < 255 && a[i + n] === a[i]) n++; out.push(n, a[i]); i += n; }
+  return Buffer.from(out).toString('base64');
+}
+export function unpack(text) {
+  const b = Buffer.from(String(text), 'base64'), a = new Uint8Array(AREA); let at = 0;
+  for (let i = 0; i + 1 < b.length; i += 2) { a.fill(b[i + 1], at, at + b[i]); at += b[i]; }
+  if (at !== AREA) throw new Error('wrong size');
+  return a;
+}
+const without = ({ id, _stage, ...rest }) => rest; // numbers and such that only mean something while loaded
+const EMPTY = '';
+
+export class OpenWorld {
+  constructor() {
+    this.name = OPEN; this.open = true;
+    this.minX = -LIMIT; this.maxX = LIMIT; this.h = H;
+    this.owner = null; this.access = []; this.isPublic = true;
+    this.trees = []; this.locks = []; this.signs = {}; this.doors = {}; this.tiles = {}; this.meta = {};
+    this.nextEntityId = 1;
+    this.columns = new Map(); // column number -> { cx, fg, bg, changed, extras, packed, viewers, idle }
+    this.spawn = { x: 0.5, y: surfaceAt(0) };
+  }
+  surfaceAt(x) { return surfaceAt(x); }
+  inBounds(x, y) { return x >= this.minX && x < this.maxX && y >= 0 && y < H; }
+  get(x, y, layer = 'fg') {
+    if (!this.inBounds(x, y)) return AIR;
+    const c = this.columns.get(x >> 5); return c ? c[layer][(x & 31) + y * COL] : BEDROCK;
+  }
+  set(x, y, type, layer = 'fg', force = false) {
+    const c = this.inBounds(x, y) && this.columns.get(x >> 5); if (!c) return false;
+    const i = (x & 31) + y * COL;
+    if (!force && layer === 'fg' && isUnbreakable(c.fg[i])) return false;
+    c[layer][i] = type & 0xff; c.changed = true; c.packed = null;
+    return true;
+  }
+
+  // Bring a column into memory. Returns it, and hands stored drops to `onDrops`.
+  load(cx, onDrops = () => {}) {
+    let c = this.columns.get(cx); if (c) return c;
+    if (cx * COL < this.minX || cx * COL >= this.maxX) return null;
+    c = { cx, ...generate(cx), changed: false, extras: EMPTY, packed: null, viewers: new Set(), idle: 0 };
+    const saved = readJson(fileOf(cx)); // a damaged file is set aside, not overwritten
+    if (saved) {
+      try { c.fg = unpack(saved.fg); c.bg = unpack(saved.bg); }
+      catch (e) { console.error(`[open world] column ${cx} is unreadable (${e.message}); kept as ${cx}.json.damaged`); fs.renameSync(fileOf(cx), `${fileOf(cx)}.damaged`); saved.extras = {}; }
+      const { trees = [], locks = [], signs = {}, doors = {}, tiles = {}, drops = [] } = saved.extras || {};
+      for (const t of trees) this.trees.push({ id: this.nextEntityId++, ...t });
+      for (const l of locks) this.locks.push({ id: this.nextEntityId++, ...l });
+      Object.assign(this.signs, signs); Object.assign(this.doors, doors); Object.assign(this.tiles, tiles);
+      c.extras = saved.extras ? JSON.stringify(saved.extras) : EMPTY;
+      this.columns.set(cx, c); onDrops(drops); return c;
+    }
+    this.columns.set(cx, c); return c;
+  }
+  loadAround(x, r, onDrops) { for (let cx = columnOf(x) - r; cx <= columnOf(x) + r; cx++) this.load(cx, onDrops); }
+
+  // Everything but the tiles, sorted by column.
+  extras(drops) {
+    const all = new Map(), of = (x) => { const cx = columnOf(x); let e = all.get(cx); if (!e) all.set(cx, e = {}); return e; };
+    for (const t of this.trees) (of(t.x).trees ||= []).push(without(t));
+    for (const l of this.locks) (of(l.x).locks ||= []).push(without(l));
+    for (const kind of ['signs', 'doors', 'tiles']) for (const k in this[kind]) (of(parseInt(k, 10))[kind] ||= {})[k] = this[kind][k];
+    for (const d of drops) (of(d.x).drops ||= []).push(without(d));
+    return all;
+  }
+  // The columns that differ from what is stored: [[column, its extras], …]
+  unsaved(drops, only = null) {
+    const all = this.extras(drops), out = [];
+    for (const c of only || this.columns.values()) {
+      if (!c) continue;
+      const e = all.get(c.cx), text = e ? JSON.stringify(e) : EMPTY;
+      if (c.changed || text !== c.extras) out.push([c, text]);
+    }
+    return out;
+  }
+  store(c, extras) {
+    const [fg, bg] = this.packed(c);
+    writeFileSafe(fileOf(c.cx), `{"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
+    c.changed = false; c.extras = extras;
+  }
+  packed(c) { return (c.packed ||= [pack(c.fg), pack(c.bg)]); }
+
+  // Forget columns; they must have been stored.
+  unload(gone) {
+    const keep = (x) => !gone.has(columnOf(x));
+    for (const cx of gone) this.columns.delete(cx);
+    this.trees = this.trees.filter((t) => keep(t.x)); this.locks = this.locks.filter((l) => keep(l.x));
+    for (const kind of ['signs', 'doors', 'tiles']) for (const k in this[kind]) if (!keep(parseInt(k, 10))) delete this[kind][k];
+  }
+}

@@ -1,5 +1,7 @@
 // World ownership tools: lock settings, moderation by the owner, home world,
 // "my worlds", and the list of busy worlds for the world menu.
+import { OPEN } from '../openworld.js';
+
 const MAX_ACCESS = 26, RESERVED = new Set(['EXIT', 'ADMIN', 'SYSTEM']);
 const lower = (s) => String(s || '').toLowerCase();
 
@@ -59,14 +61,14 @@ export function makeWorlds(g) {
     ...(list.length ? list.map((n) => ({ t: 'player', name: n, on: !!g.find(n), sub: g.find(n) ? 'Online' : 'Offline', btns: [[`rem:${n}`, 'Remove', 'red']] })) : [{ t: 'note', text: 'Only you.' }]),
   ];
   function addRow(ws, list, owner) {
-    const names = [...ws.roomRef.members].map((c) => c.profile.name).filter((n) => n !== owner && !list.includes(n));
-    return list.length >= MAX_ACCESS ? [{ t: 'note', text: 'The list is full.' }] : names.length ? [{ t: 'heading', text: 'Add someone in this world' }, { t: 'buttons', items: names.slice(0, 12).map((n) => [`add:${n}`, '+ ' + n]) }] : [{ t: 'note', text: 'Players in this world can be added here.' }];
+    const names = [...ws.roomRef.nearby(ws.player.pos[0])].map((c) => c.profile.name).filter((n) => n !== owner && !list.includes(n));
+    return list.length >= MAX_ACCESS ? [{ t: 'note', text: 'The list is full.' }] : names.length ? [{ t: 'heading', text: 'Add someone who is here' }, { t: 'buttons', items: names.slice(0, 12).map((n) => [`add:${n}`, '+ ' + n]) }] : [{ t: 'note', text: 'Players who are near you can be added here.' }];
   }
   function edit(list, button, ws) { // -> true if the access list changed
     const [cmd, name] = button.split(':');
     if (cmd === 'rem' && list.includes(name)) { list.splice(list.indexOf(name), 1); return true; }
     if (cmd === 'add' && list.length < MAX_ACCESS && !list.includes(name) && [...ws.roomRef.members].some((c) => c.profile.name === name)) {
-      list.push(name); const o = g.find(name); if (o) g.say(o, `${ws.profile.name} gave you access in ${ws.roomRef.world.name}.`); return true;
+      list.push(name); const o = g.find(name); if (o) g.say(o, `${ws.profile.name} gave you access in ${ws.roomRef.world.open ? 'their base' : ws.roomRef.world.name}.`); return true;
     }
     return false;
   }
@@ -105,13 +107,14 @@ export function makeWorlds(g) {
     g.dialogs.open(ws, { key: 'arealock', title: 'Edit area lock', icon: 'lock', rows: [{ t: 'check', name: 'public', label: 'Let anyone build and break in this area', value: !!L.isPublic }, ...accessRows(L.access), ...addRow(ws, L.access, L.owner)], ok: 'Save', cancel: 'Close' }, (b, f) => {
       if (ws.roomRef !== room || !room.world.locks.includes(L) || L.owner !== me) return;
       L.isPublic = f.bool('public'); edit(L.access, b, ws); room.markDirty();
+      g.broadcast(room, { t: 'lock_add', lock: L }); // entrances ask it who may pass
       if (b === 'ok') g.say(ws, '✔ Lock saved.'); else areaLock(ws, x, y);
     });
   }
 
   // --- lists for the world menu ------------------------------------------------------------
-  function top() { return [...g.rooms.values()].filter((r) => r.members.size && !r.world.meta.jammed).sort((a, b) => b.members.size - a.members.size).slice(0, 12).map((r) => ({ name: r.world.name, players: r.members.size })); }
-  function sendList(ws) { g.send(ws, { t: 'worldlist', top: top(), mine: (ws.profile.worlds || []).slice(-24).reverse().map((name) => ({ name, players: g.rooms.has(name) ? g.rooms.get(name).members.size : 0 })), home: ws.profile.home || null, online: g.online().length }); }
+  function top() { return [...g.rooms.values()].filter((r) => r.members.size && !r.world.open && !r.world.meta.jammed).sort((a, b) => b.members.size - a.members.size).slice(0, 12).map((r) => ({ name: r.world.name, players: r.members.size })); }
+  function sendList(ws) { g.send(ws, { t: 'worldlist', top: top(), mine: (ws.profile.worlds || []).slice(-24).reverse().map((name) => ({ name, players: g.rooms.has(name) ? g.rooms.get(name).members.size : 0 })), home: ws.profile.home || null, open: g.rooms.has(OPEN) ? g.rooms.get(OPEN).members.size : 0, online: g.online().length }); }
   const publicMeta = (w) => ({ weather: w.meta.weather || null, bpm: w.meta.bpm || 100, noMusic: !!w.meta.noMusic, jammed: !!w.meta.jammed });
 
   function command(ws, cmd, parts) {

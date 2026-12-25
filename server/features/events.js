@@ -3,7 +3,6 @@
 import { eventOn, GIFT_GOALS } from '../../shared/events.js';
 import { getItem, SUPER_SPRAY, SPRAY, FIREWORK, CONFETTI, LURE, CAKE } from '../../shared/items.js';
 import { isSolid } from '../../shared/blocks.js';
-import { WIDTH, HEIGHT } from '../world.js';
 import { addItem, addGems, removeItem, canHold } from '../profiles.js';
 
 const GIFT_EVERY = 240000, SPREAD = 120000;
@@ -35,7 +34,7 @@ export function makeEvents(g, now = Date.now) {
   // walk or jump to: searches outward from their feet, up to three tiles above
   // the last ground.
   function land(w, px, py) {
-    const open = (x, y) => x > 0 && x < WIDTH - 1 && y > 0 && y < HEIGHT - 1 && !isSolid(w.get(x, y, 'fg'));
+    const open = (x, y) => x > w.minX && x < w.maxX - 1 && y > 0 && y < w.h - 1 && !isSolid(w.get(x, y, 'fg'));
     const sx = Math.floor(px), sy = Math.floor(py - 0.1), queue = [[sx, sy, 0]], seen = new Map([[`${sx},${sy}`, 0]]), spots = [];
     for (let i = 0; i < queue.length && i < 1500; i++) {
       const [x, y, up] = queue[i], floor = isSolid(w.get(x, y + 1, 'fg')), rise = floor ? 0 : up;

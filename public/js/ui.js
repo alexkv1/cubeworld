@@ -13,6 +13,8 @@ import { MAIN_DOOR } from '/shared/blocks.js';
 import { parseColors } from '/shared/colors.js';
 
 const ROLE_COLOR = { player: '#eef5ff', mod: '#c77dff', admin: '#ff9f43' };
+const OPEN = 'OPENWORLD'; // the endless world that everyone shares
+const titleOf = (world) => (world === OPEN ? 'Open World' : world);
 const FEATURED = ['START', 'BUILD', 'SHOP', 'PARKOUR', 'HOME', 'TRADE'];
 const SLOTS = 8, FIXED = 2; // the quick bar: Fist, Wrench and six places of your own
 const $ = (id) => document.getElementById(id);
@@ -56,6 +58,7 @@ export class HUD {
     $('wm-form').onsubmit = (e) => { e.preventDefault(); this.goWorld($('wm-input').value); };
     $('wm-input').oninput = () => { this.askWorld(); this.worldHint(); };
     $('wm-start-door').append(art(MAIN_DOOR, 64)); $('wm-go').onclick = () => this.goWorld('START');
+    $('wm-open-art').append(art(1, 64)); $('wm-open-go').onclick = () => this.goWorld(OPEN);
     // world
     const button = (el, icon, onclick) => { el.append(icon); el.onclick = onclick; };
     $('btn-store').prepend(gem(26)); $('btn-store').onclick = () => this.togglePanel('shop');
@@ -158,8 +161,8 @@ export class HUD {
 
   goWorld(text) {
     const name = worldName(text); if (!name) { this.worldHint('', true); $('wm-input').focus(); return; }
-    this.addRecent(name);
-    this.leaveScreens(); show('world-menu', false); showGoing(name);
+    if (name !== OPEN) this.addRecent(name);
+    this.leaveScreens(); show('world-menu', false); showGoing(titleOf(name));
     this.cb.onEnterWorld(name);
   }
   // The line under the name: what will happen, or why you are back here.
@@ -168,7 +171,7 @@ export class HUD {
     const known = [...this.lists.mine, ...this.lists.top].some((x) => x.name === w) || this.recents.includes(w);
     $('wm-notice').classList.toggle('told', !!notice);
     $('wm-notice').textContent = notice || (!w ? (asked ? 'Type a world name first, or pick one below.' : 'An unused name becomes your new world!')
-      : known || fresh === false ? `${w} is open. Go on in!` : fresh ? `${w} is unused. It becomes your new world!` : `Press Enter to go to ${w}.`);
+      : known || fresh === false ? `${titleOf(w)} is open. Go on in!` : fresh ? `${w} is unused. It becomes your new world!` : `Press Enter to go to ${w}.`);
     $('wm-enter').textContent = w && fresh && !known ? 'Create World' : 'Enter World';
   }
   // Ask the server, once the player stops typing, whether the name is taken.
@@ -183,7 +186,8 @@ export class HUD {
     try { localStorage.setItem('cw_recent', JSON.stringify(this.recents)); } catch { /* private mode */ }
   }
   // Live lists from the server: worlds you own and busy worlds, [{ name, players }].
-  setWorldLists({ mine = [], top = [], online }) {
+  setWorldLists({ mine = [], top = [], open = 0, online }) {
+    $('wm-open-players').replaceChildren(...(open ? [svg('people', 15), `${open} playing now`] : []));
     this.lists = { mine, top: top.length ? top : FEATURED.map((name) => ({ name })) };
     $('wm-online').textContent = online ? ` · ${online} online` : '';
     if (visible('world-menu')) this.renderWorlds();
@@ -233,11 +237,16 @@ export class HUD {
   }
   setWorld(info) {
     this.world = info;
-    $('world-name').textContent = info.name;
-    $('world-icon').replaceChildren(art(info.owner ? WORLD_LOCK : MAIN_DOOR, 30));
+    $('world-name').textContent = titleOf(info.name); this._distance = null;
+    $('world-icon').replaceChildren(art(info.owner ? WORLD_LOCK : info.open ? 1 : MAIN_DOOR, 30));
     $('world-owner').textContent = info.owner ? (info.owner === this.profile.name ? 'Your world' : `Owned by ${info.owner}`) : info.fresh ? 'Nobody owns this yet' : 'Anyone can build';
     if (info.owner) hideFresh();
     if (info.population !== undefined) this.setPopulation(info.population);
+  }
+  // The Open World: how far the Main Door is, in blocks.
+  showDistance(x) {
+    const n = Math.round(x); if (n === this._distance) return;
+    this._distance = n; $('world-owner').textContent = Math.abs(n) < 5 ? 'At the Main Door' : `${Math.abs(n).toLocaleString('en')} blocks ${n < 0 ? 'left' : 'right'}`;
   }
   setPopulation(n) { $('pop').replaceChildren(svg('people', 15), String(n)); $('pop').setAttribute('aria-label', `${n} here`); }
 
@@ -396,7 +405,7 @@ export class HUD {
   showConnection(kind, options = {}) {
     hideGoing();
     if (kind !== 'lost' || !this._lost) {
-      const d = connectionDialog(kind, { inWorld: visible('hud'), ...options }, (action) => this.cb.onConnection(action, kind, options));
+      const d = connectionDialog(kind, { inWorld: visible('hud'), ...options, world: titleOf(options.world) }, (action) => this.cb.onConnection(action, kind, options));
       if (kind === 'lost') this._lost = d;
     }
     if (kind === 'lost') this._lost.attempt(options.attempt);

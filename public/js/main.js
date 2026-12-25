@@ -272,7 +272,12 @@ class Game {
     else if (d.kind === 'block') { this.net.send({ t: 'place', x: tx, y: ty, item: held, layer: this.layerMod() }); this.player.punch(a, dist); }
   }
 
-  // The part around START's door that nobody can change.
+  // May I pass the entrances at x, y? Only locks have a say in the Open World.
+  lockLetsMe(x, y) {
+    const L = this.locks.find((l) => x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1);
+    return !L || L.owner === this.myName || !!L.isPublic || (L.access || []).includes(this.myName) || this.player.role !== 'player';
+  }
+  // The part around a shared world's door that nobody can change.
   isSafe(x, y) { const a = this.safe; return !!a && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1; }
   // Is this tile free for the held block? A solid block can't go where you stand.
   canPlace(tx, ty, d) {
@@ -425,14 +430,15 @@ class Game {
         this.world.load(m.world);
         this.locks = m.locks || []; this.safe = m.safe;
         this.remotes.clear(); this.entities.clear();
-        this.player.spawn(m.spawn); this.moveN = m.n; this.spawnPoint = [m.spawn.x, m.spawn.y];
+        this.player.spawn(m.spawn); if (m.at) this.player.teleport(m.at); this.moveN = m.n; this.spawnPoint = [m.spawn.x, m.spawn.y];
         for (const p of m.players) this.remotes.add(p);
         for (const d of m.drops) this.entities.addDrop(d);
         for (const tr of m.trees) this.entities.addTree(tr);
-        this.population = m.players.length + 1;
-        this.hud.setWorld({ name: m.world.name, owner: m.world.owner, isPublic: m.world.isPublic, fresh: m.fresh, population: this.population });
+        this.population = m.population;
+        this.hud.setWorld({ name: m.world.name, open: m.world.open, owner: m.world.owner, isPublic: m.world.isPublic, fresh: m.fresh, population: this.population });
         this.player.setOwnerFlag(m.world.owner === this.myName);
         this.player.canAccess = this.world.hasAccess(this.myName);
+        this.player.mayPass = m.world.open ? (x, y) => this.lockLetsMe(x, y) : null;
         this.player.onInteract = (x, y) => this.net.send({ t: 'interact', x, y });
         this.player.onCheckpoint = () => this.hud.addSystem('Checkpoint set.');
         this.remotes.setOwner(m.world.owner);
@@ -441,8 +447,26 @@ class Game {
         this.inGame = true;
         break;
       }
-      case 'join': if (m.id !== this.myId) { this.remotes.add(m); this.population++; this.hud.setPopulation(this.population); } break;
-      case 'leave': this.remotes.remove(m.id); this.population = Math.max(1, this.population - 1); this.hud.setPopulation(this.population); break;
+      // the Open World: a part of it comes into reach, or goes out of it
+      case 'col':
+        this.world.addColumn(m); this.locks.push(...m.locks);
+        for (const d of m.drops) this.entities.addDrop(d);
+        for (const tr of m.trees) this.entities.addTree(tr);
+        for (const p of m.players) this.remotes.add(p);
+        for (const k in m.tiles) { const [x, y] = k.split(',').map(Number); this.features.setTile(x, y, m.tiles[k]); }
+        for (const mob of m.mobs) this.features.onMessage({ t: 'mob', ...mob });
+        break;
+      case 'coloff': {
+        const from = m.cx * 32, to = from + 32;
+        this.world.dropColumn(m.cx); this.entities.clearColumns(from, to); this.features.clearColumns(from, to);
+        this.locks = this.locks.filter((l) => l.x < from || l.x >= to);
+        for (const id of m.players) this.remotes.remove(id);
+        for (const id of m.mobs) this.features.onMessage({ t: 'mobgone', id });
+        break;
+      }
+      case 'pop': this.population = m.n; this.hud.setPopulation(m.n); break;
+      case 'join': if (this.world.columns) { this.remotes.add(m); break; } if (m.id !== this.myId) { this.remotes.add(m); this.population++; this.hud.setPopulation(this.population); } break;
+      case 'leave': this.remotes.remove(m.id); if (this.world.columns) break; this.population = Math.max(1, this.population - 1); this.hud.setPopulation(this.population); break;
       case 'moves':
         for (const [id, x, y, facing, punch, pa, pd] of m.p) if (id !== this.myId) this.remotes.move(id, [x, y], facing, punch ? { punch, pa, pd } : null);
         break;
@@ -499,7 +523,7 @@ class Game {
       case 'chat': this.hud.addChat(m); this.features.say(m.id, m.text); break;
       case 'system': this.hud.addSystem(m.text); break;
       case 'ghost': this.player.setGhost(m.on); break;
-      case 'lock_add': this.locks.push(m.lock); break;
+      case 'lock_add': this.locks = [...this.locks.filter((l) => l.id !== m.lock.id), m.lock]; break; // new, or its settings changed
       case 'lock_remove': this.locks = this.locks.filter((l) => l.id !== m.id); break;
       case 'teleport': this.moveN = m.n; this.player.teleport(m.pos); break;
       default: this.features.onMessage(m);
@@ -526,6 +550,7 @@ class Game {
       this.player.advance(dt, input);
       this.hud.tips.walked(this.player.x, this.safe);
       if (this.hud.signOpen && Math.hypot(this.player.x - this.reading[0] - 0.5, this.player.y - this.reading[1] - 1) > 3) this.hud.hideSign(); // walked away
+      if (this.world.columns) this.hud.showDistance(this.player.x - this.spawnPoint[0]);
       this.updateCamera();
       this.updateAim();
       this.updatePrimary(dt);
@@ -554,8 +579,9 @@ class Game {
     cam.w = this.vw; cam.h = this.vh; cam.TILE = TILE;
     const t = this.player.cameraTarget();
     const halfW = cam.w / 2 / TILE, halfH = cam.h / 2 / TILE;
-    cam.x = this.world.w <= halfW * 2 ? this.world.w / 2 : Math.max(halfW, Math.min(this.world.w - halfW, t.x));
-    cam.y = this.world.h <= halfH * 2 ? this.world.h / 2 : Math.max(halfH, Math.min(this.world.h - halfH, t.y));
+    const { w, h, minX, maxX } = this.world;
+    cam.x = w <= halfW * 2 ? (minX + maxX) / 2 : Math.max(minX + halfW, Math.min(maxX - halfW, t.x));
+    cam.y = h <= halfH * 2 ? h / 2 : Math.max(halfH, Math.min(h - halfH, t.y));
   }
 
   // wing trails: emit effect particles behind flying players (local + remotes)
@@ -589,8 +615,8 @@ class Game {
     }
     this.backdropShown = false;
     // the sky darkens underground
-    const depth = Math.max(0, Math.min(1, (cam.y / this.world.h - 0.44) * 2));
-    const horizon = (this.world.h * 0.32 - cam.y) * TILE + cam.h / 2;
+    const ground = this.world.groundAt(cam.x), depth = Math.max(0, Math.min(1, (cam.y - ground - 6.24) / 26));
+    const horizon = (ground - cam.y) * TILE + cam.h / 2;
     const time = calm.matches ? 0 : performance.now() / 1000;
     const sky = () => { drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, time, depth); if (depth < 0.5) this.features.drawSky(ctx, this.vw, this.vh, time); };
     this.world.prepare(cam, this.dpr);
