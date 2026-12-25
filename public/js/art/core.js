@@ -82,8 +82,11 @@ export function cel(ctx, d, P, o = {}) {
   ctx.restore();
   return p;
 }
+const carved = new WeakMap(); // path -> { "dx,dy": everything outside the shifted path }
 function carve(ctx, p, dx, dy, color) {
-  const inv = new Path2D(); inv.rect(-400, -400, 800, 800); inv.addPath(p, new DOMMatrix([1, 0, 0, 1, dx, dy]));
+  let m = carved.get(p); if (!m) carved.set(p, m = {});
+  const k = dx + ',' + dy; let inv = m[k];
+  if (!inv) { inv = m[k] = new Path2D(); inv.rect(-400, -400, 800, 800); inv.addPath(p, new DOMMatrix([1, 0, 0, 1, dx, dy])); }
   ctx.fillStyle = color; ctx.fill(inv, 'evenodd');
 }
 // ellipse / rounded-rect as path strings, for cel()

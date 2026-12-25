@@ -73,7 +73,14 @@
 
     <!-- top-right: gems + store -->
     <div id="hud-gems"><span id="stat-gems" class="gems">0</span><button id="btn-store" title="Store (P)">🛒</button></div>
+    <div id="hud-tools"><button class="qbtn" id="btn-chat" title="Chat (Enter)" aria-label="Chat">💬</button><button class="qbtn" id="btn-sound" title="Sound" aria-label="Mute sound">🔊</button></div>
     <span id="stat-level" class="hidden"></span>
+
+    <!-- on-screen buttons, shown on touch screens -->
+    <div id="touch">
+      <div><button data-key="KeyA" aria-label="Move left">◀</button><button data-key="KeyD" aria-label="Move right">▶</button></div>
+      <div><button id="btn-wall" aria-label="Build on the background wall">WALL</button><button data-key="KeyS" aria-label="Drop down">▼</button><button data-key="KeyW" aria-label="Jump, or enter a door">▲</button></div>
+    </div>
 
     <div id="held-name"></div>
 

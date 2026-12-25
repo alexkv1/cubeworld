@@ -1,0 +1,49 @@
+// Sound effects, made in code like the art. Browsers only allow sound after the
+// first click or key press, so the audio context is created on the first play.
+const KEY = 'cw_muted';
+let ac = null, out = null, noise = null;
+let muted = false; try { muted = localStorage.getItem(KEY) === '1'; } catch {}
+
+export function isMuted() { return muted; }
+export function setMuted(on) { muted = on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch {} }
+
+function ready() {
+  if (!ac) {
+    if (!navigator.userActivation?.hasBeenActive && navigator.userActivation) return false;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+    ac = new AC(); out = ac.createGain(); out.gain.value = 0.22; out.connect(ac.destination);
+    noise = ac.createBuffer(1, ac.sampleRate * 0.4, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return true;
+}
+function env(t, dur, vol) { const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); g.connect(out); return g; }
+function tone(type, from, to, dur, vol, delay = 0) {
+  const t = ac.currentTime + delay, o = ac.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + dur); o.connect(env(t, dur, vol)); o.start(t); o.stop(t + dur);
+}
+function hiss(freq, dur, vol) {
+  const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(); s.buffer = noise; f.type = 'bandpass'; f.frequency.value = freq * (0.9 + Math.random() * 0.2); f.Q.value = 0.8;
+  s.connect(f); f.connect(env(t, dur, vol)); s.start(t); s.stop(t + dur);
+}
+const SOUNDS = {
+  jump: () => tone('square', 260, 520, 0.12, 0.16),
+  flap: () => { hiss(700, 0.16, 0.5); tone('sine', 340, 620, 0.14, 0.25); },
+  bounce: () => tone('sine', 180, 760, 0.22, 0.5),
+  hurt: () => tone('sawtooth', 320, 110, 0.18, 0.3),
+  die: () => tone('sawtooth', 420, 60, 0.45, 0.35),
+  hit: () => { hiss(900, 0.07, 0.6); tone('triangle', 170, 90, 0.07, 0.5); },
+  thud: () => tone('triangle', 110, 60, 0.09, 0.6),
+  break: () => { hiss(600, 0.2, 0.9); tone('triangle', 220, 70, 0.16, 0.5); },
+  place: () => { tone('triangle', 190, 260, 0.07, 0.6); hiss(1400, 0.04, 0.3); },
+  item: () => { tone('sine', 620, 640, 0.07, 0.35); tone('sine', 930, 940, 0.1, 0.3, 0.05); },
+  gem: () => { tone('sine', 1180, 1190, 0.07, 0.3); tone('sine', 1760, 1770, 0.16, 0.26, 0.06); },
+  level: () => [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f * 1.01, 0.18, 0.16, i * 0.09)),
+};
+const last = {};
+export function play(name) {
+  if (muted || document.hidden) return;
+  const now = performance.now(); if (now - (last[name] || 0) < 45) return; // a big batch makes one sound
+  last[name] = now;
+  if (ready()) SOUNDS[name]();
+}

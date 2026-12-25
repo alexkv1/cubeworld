@@ -3,6 +3,7 @@
 // art in art/wearables.js. The body still fits a one-tile gap.
 import { SKIN, pal, fromHsl, alpha, el, fill, stroke, line, curve, cel, E, R, spark } from '/js/art/core.js';
 import { FEET, OUTFIT, TORSO, item, hatInfo, drawHat, drawFaceItem, drawHandItem, drawBackItem, drawCapeCollar } from '/js/art/wearables.js';
+import { drawLabel } from '/js/textures.js';
 
 const ROLE_COLOR = { player: '#f2fbff', mod: '#c77dff', admin: '#ff9f43' };
 const W = 3.5;
@@ -81,21 +82,21 @@ export function drawCharacter(ctx, sx, sy, T, o) {
   if (!o.noName) drawName(ctx, sx, sy - (cos.hat ? 1.5 : 1.26) * T, o);
 }
 
-// Other players: painted to a small canvas 15 times a second (staggered, so they
+// Other players: painted to a small canvas 15 times a second, 8 when idle (staggered, so they
 // never all repaint on one frame) and simply moved in between. A punch reaches
 // far outside that canvas, so it is drawn directly.
 let nextPhase = 0;
-const FPS = 15, BOX = 2, TOP = 2.1, FOOT = 0.5;
+const FPS = 15, IDLE_FPS = 8, BOX = 2, TOP = 2.1, FOOT = 0.5;
 export function drawCharacterCached(ctx, sx, sy, T, o, cache) {
   if (o.punchT > 0) { drawCharacter(ctx, sx, sy, T, o); return; }
   const t = o.time ?? performance.now() / 1000, s = Math.max(1, ctx.getTransform().a);
   cache.phase ??= (nextPhase = (nextPhase + 0.618) % 1); // golden-ratio steps spread any number of players evenly
-  const step = Math.floor(t * FPS + cache.phase), c = o.cosmetics || {};
+  const step = Math.floor(t * (o.moving || o.air ? FPS : IDLE_FPS) + cache.phase), c = o.cosmetics || {};
   const key = `${step}|${o.facing < 0 ? -1 : 1}|${o.moving ? 1 : 0}|${o.air ? 1 : 0}|${o.ghost ? 1 : 0}|${c.hat}|${c.face}|${c.back}|${c.hand}|${c.feet}|${c.body}|${T * s}`;
   const w = Math.ceil(T * s * BOX * 2), hh = Math.ceil(T * s * (TOP + FOOT));
   if (!cache.sprite || cache.sprite.width !== w || cache.sprite.height !== hh) { cache.sprite = document.createElement('canvas'); cache.sprite.width = w; cache.sprite.height = hh; cache.key = ''; }
   if (cache.key !== key) { const x = cache.sprite.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, hh); x.scale(s, s); drawCharacter(x, T * BOX, T * TOP, T, { ...o, time: t, noName: true }); cache.key = key; }
-  ctx.drawImage(cache.sprite, Math.round(sx - T * BOX), Math.round(sy - T * TOP), w / s, hh / s);
+  ctx.drawImage(cache.sprite, Math.round((sx - T * BOX) * s) / s, Math.round((sy - T * TOP) * s) / s, w / s, hh / s);
   if (!o.noName) drawName(ctx, sx, sy - (c.hat ? 1.5 : 1.26) * T, o);
 }
 
@@ -134,14 +135,14 @@ function punchArm(ctx, x, y, T, angle, punch, sleeve, hand, dist) {
   ctx.restore();
 }
 
+const NAME_FONT = 'bold 13px "Century Gothic", "Avenir Next", Nunito, ui-rounded, system-ui, sans-serif';
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 function drawName(ctx, cx, y, o) {
   const base = o.owner ? `${o.name} 🔑` : (o.role && o.role !== 'player' ? `[${o.role.toUpperCase()}] ${o.name}` : o.name);
   const label = o.ghost ? `👻 ${base}` : base;
-  ctx.font = 'bold 13px "Century Gothic", "Avenir Next", Nunito, ui-rounded, system-ui, sans-serif';
-  const w = ctx.measureText(label).width + 16;
-  ctx.fillStyle = 'rgba(16,34,64,0.86)'; rr(ctx, cx - w / 2, y - 16, w, 20, 7); ctx.fill();
-  ctx.fillStyle = o.owner ? '#7CFC6B' : (ROLE_COLOR[o.role] || '#f2fbff');
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, cx, y - 5.6);
-  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  const color = o.owner ? '#7CFC6B' : (ROLE_COLOR[o.role] || '#f2fbff');
+  drawLabel(ctx, cx, y, NAME_FONT, label, color, 9, (c, tw) => {
+    c.fillStyle = 'rgba(16,34,64,0.86)'; rr(c, -tw / 2 - 8, -16, tw + 16, 20, 7); c.fill();
+    c.fillStyle = color; c.textBaseline = 'middle'; c.fillText(label, 0, -5.6);
+  });
 }

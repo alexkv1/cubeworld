@@ -82,8 +82,8 @@ export const BLOCKS = [
   B(36, 'Bounce Pad',   { all: 'bounce' }, { special: 'bounce', hardness: 4 }),
   B(37, 'Gem Rock',     { all: 'gemrock' }, { hardness: 10, gems: 25, growable: false }),
   B(38, 'World Lock',   { all: 'worldlock' }, { special: 'worldlock', hardness: 8, growable: false }),
-  B(39, 'Door',         { all: 'door' }, { special: 'door', opaque: false, hardness: 4, growable: false }),
-  B(40, 'Sign',         { all: 'sign' }, { special: 'sign', opaque: false, hardness: 4, growable: false }),
+  B(39, 'Door',         { all: 'door' }, { special: 'door', solid: false, opaque: false, hardness: 4, growable: false }),
+  B(40, 'Sign',         { all: 'sign' }, { special: 'sign', solid: false, opaque: false, hardness: 4, growable: false }),
 ];
 
 // ---------------------------------------------------------------------------

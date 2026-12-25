@@ -1,5 +1,6 @@
 // 2D particles: block-break bursts + Growtopia-style wing trail effects
 // (fire embers, dark smoke, falling leaves, sparkles) emitted on jump/flight.
+const MAX = 600; // enough for any one screen; the oldest make room
 const pick = (a) => a[(Math.random() * a.length) | 0];
 
 export class Particles {
@@ -22,14 +23,17 @@ export class Particles {
   }
 
   update(dt) {
-    for (let i = this.live.length - 1; i >= 0; i--) {
-      const p = this.live[i];
+    if (this.live.length > MAX) this.live.splice(0, this.live.length - MAX);
+    let n = 0;
+    for (const p of this.live) {
       p.age += dt;
-      if (p.age >= p.life) { this.live.splice(i, 1); continue; }
+      if (p.age >= p.life) continue;
+      this.live[n++] = p;
       p.vy += (p.grav ?? 26) * dt;
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.spin) p.rot += p.spin * dt;
     }
+    this.live.length = n;
   }
 
   draw(ctx, cam) {
@@ -37,6 +41,7 @@ export class Particles {
     for (const p of this.live) {
       const sx = (p.x - cam.x) * T + cam.w / 2;
       const sy = (p.y - cam.y) * T + cam.h / 2;
+      if (sx < -T || sy < -T || sx > cam.w + T || sy > cam.h + T) continue;
       const k = p.age / p.life;
       ctx.globalAlpha = Math.max(0, 1 - k);
       ctx.fillStyle = p.color;
