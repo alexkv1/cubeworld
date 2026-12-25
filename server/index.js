@@ -3,6 +3,8 @@
 // drops, planting / growing / splicing, a shop, crafting, cosmetics, chat with
 // moderation roles, and persistent worlds + player profiles.
 
+import { dropChance, harvest, SEED_CHANCE, GEM_CHANCE } from '../shared/rewards.js';
+import { oldSeedsOnGround } from './oldseeds.js';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import crypto from 'crypto';
@@ -92,7 +94,7 @@ function loadOrCreateWorld(name) {
   const file = worldFile(name);
   const saved = readJson(file); // a damaged file is set aside, not overwritten
   if (!saved) return { world: new World(name), drops: [] };
-  try { return { world: World.deserialize(saved), drops: Array.isArray(saved.drops) ? saved.drops : [] }; }
+  try { return { world: World.deserialize(saved), drops: Array.isArray(saved.drops) ? oldSeedsOnGround(saved.drops) : [] }; }
   catch (e) {
     const aside = `${file}.damaged-${Date.now()}`;
     fs.renameSync(file, aside);
@@ -478,10 +480,10 @@ function applyBreak(ws, x, y, layer) {
   } else if (special && !def.growable) {
     spawnDrop(room, 'item', cur, 1, cx, cy); // locks and machines always return to you
   } else {
-    if (R() < (isOre(cur) ? 1 : 0.45)) spawnDrop(room, 'item', cur, 1, cx, cy);                                      // the block
-    if (layer === 'fg' && def.growable && R() < 0.28) spawnDrop(room, 'item', seedIdFor(cur), 1, cx + 0.25, cy); // a seed
+    if (R() < dropChance(cur)) spawnDrop(room, 'item', cur, 1, cx, cy);                                      // the block
+    if (layer === 'fg' && def.growable && R() < SEED_CHANCE) spawnDrop(room, 'item', seedIdFor(cur), 1, cx + 0.25, cy); // a seed
     if (layer === 'fg' && def.gems > 0) spawnDrop(room, 'gem', null, def.gems + ((R() * def.gems) | 0), cx, cy); // gem rock
-    else if (layer === 'fg' && R() < 0.2) spawnDrop(room, 'gem', null, 1 + ((R() * 2) | 0), cx - 0.1, cy);        // 1–2 gems
+    else if (layer === 'fg' && R() < GEM_CHANCE) spawnDrop(room, 'gem', null, 1 + ((R() * 2) | 0), cx - 0.1, cy);        // 1–2 gems
   }
 }
 
@@ -639,11 +641,8 @@ function handleHarvest(ws, entityId) {
   w.trees.splice(i, 1);
   broadcast(room, { t: 'tree_remove', id: entityId }, null, tree.x);
 
-  const seed = getItem(seedIdFor(tree.blockId));
-  const rarity = seed ? seed.rarity : 1;
-  const blocks = 2 + ((Math.random() * 3) | 0);
-  const seeds = 1 + ((Math.random() * 2) | 0);
-  const gems = rarity * 3 + ((Math.random() * rarity * 3) | 0);
+  const pays = harvest(tree.blockId), some = ([least, most]) => least + ((Math.random() * (most - least + 1)) | 0);
+  const blocks = some(pays.blocks), seeds = some(pays.seeds), gems = some(pays.gems);
   const cx = tree.x + 0.5, cy = tree.y + 0.45;
   spawnDrop(room, 'item', tree.blockId, blocks, cx, cy);
   spawnDrop(room, 'item', seedIdFor(tree.blockId), seeds, cx + 0.3, cy);

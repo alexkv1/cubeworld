@@ -6,6 +6,7 @@
 // signs, doors and machines of all loaded columns sit together in the usual
 // places. A tile of a column that isn't loaded reads as bedrock, and only
 // `load` loads one, so no message can make the server read far-away places.
+import { withoutOreTrees, oldSeedsInTiles, oldSeedsOnGround } from './oldseeds.js';
 import fs from 'fs';
 import path from 'path';
 import { getBlockDef, isSolid, isUnbreakable, MAIN_DOOR, BIRCH_LOG, PINE_LEAVES, GOLDEN_LEAVES, BLOSSOM_LEAVES, POPPY, BLUEBELL, DAISY, TALL_GRASS, BERRY_BUSH, DEAD_BUSH,
@@ -242,11 +243,11 @@ export class OpenWorld {
       // Stored before the earth had regions, when it could be dug away too.
       if (!saved.v) for (let col = 0; col < COL; col++) { const x = cx * COL + col; for (let y = surfaceAt(x) + 1; y < H; y++) { const i = col + y * COL; if (OLD_EARTH.has(c.bg[i])) c.bg[i] = earthAt(x, y); } }
       const { trees = [], locks = [], signs = {}, doors = {}, tiles = {}, drops = [] } = saved.extras || {};
-      for (const t of trees) this.trees.push({ id: this.nextEntityId++, ...t });
+      for (const t of withoutOreTrees(trees)) this.trees.push({ id: this.nextEntityId++, ...t });
       for (const l of locks) this.locks.push({ id: this.nextEntityId++, ...l });
-      Object.assign(this.signs, signs); Object.assign(this.doors, doors); Object.assign(this.tiles, tiles);
+      Object.assign(this.signs, signs); Object.assign(this.doors, doors); Object.assign(this.tiles, oldSeedsInTiles(tiles));
       c.extras = saved.extras ? JSON.stringify(saved.extras) : EMPTY;
-      this.columns.set(cx, c); onDrops(drops); return c;
+      this.columns.set(cx, c); onDrops(oldSeedsOnGround(drops)); return c;
     }
     this.columns.set(cx, c); return c;
   }

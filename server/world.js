@@ -2,6 +2,7 @@
 // FOREGROUND layer (solid blocks you collide with & break) and a BACKGROUND
 // layer (wallpaper you walk through, revealed when you dig). One per room.
 
+import { withoutOreTrees, oldSeedsInTiles } from './oldseeds.js';
 import { isUnbreakable, MAIN_DOOR } from '../shared/blocks.js';
 import { hash2, noise1D } from '../shared/terrain.js';
 export { hash2, noise1D };
@@ -143,11 +144,11 @@ export class World {
     w.owner = obj.owner || null;
     w.access = obj.access || [];
     w.isPublic = obj.isPublic !== undefined ? obj.isPublic : true;
-    w.trees = obj.trees || [];
+    w.trees = withoutOreTrees(obj.trees || []);
     w.locks = obj.locks || [];
     w.signs = obj.signs || {};
     w.doors = obj.doors || {};
-    w.tiles = obj.tiles || {};
+    w.tiles = oldSeedsInTiles(obj.tiles || {});
     w.meta = obj.meta || {};
     w.nextEntityId = obj.nextEntityId || (w.trees.reduce((m, t) => Math.max(m, t.id), 0) + 1);
     w.updatedAt = obj.updatedAt || Date.now();

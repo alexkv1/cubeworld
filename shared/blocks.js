@@ -129,7 +129,7 @@ for (const [k, hex] of BRICKV) add(`${cap(k)} Bricks`, `brickv_${k}`, { type: 'b
 
 const ORES = [['coal', '#26262a'], ['iron', '#d0b090'], ['gold', '#f0d060'], ['diamond', '#6fe0d8'],
   ['ruby', '#e0405a'], ['emerald', '#40c060'], ['lapis', '#2a52c0'], ['amethyst', '#a060e0']];
-for (const [k, hex] of ORES) add(`${cap(k)} Ore`, `ore_${k}`, { type: 'ore', color: hex }, { hardness: 8 });
+for (const [k, hex] of ORES) add(`${cap(k)} Ore`, `ore_${k}`, { type: 'ore', color: hex }, { hardness: 8, growable: false }); // only from the ground
 
 const NATURAL = [
   ['Clay', 'clay', '#b0b4bc', 3], ['Terracotta', 'terracotta', '#b5694a', 4], ['Mud', 'mud', '#4a3a2e', 2],

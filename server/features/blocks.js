@@ -13,7 +13,7 @@ import { addItem, removeItem, hasItem, canHold } from '../profiles.js';
 const MAX_PRICE = 20000, MAX_STOCK = 5000;
 const key = (x, y) => `${x},${y}`;
 export const PROVIDES = {
-  [CHICKEN]: { every: 300, item: EGG, min: 1, max: 3 }, [COW]: { every: 300, item: MILK, min: 1, max: 2 }, [GEMMACHINE]: { every: 3600, gems: true, min: 20, max: 60 },
+  [CHICKEN]: { every: 300, item: EGG, min: 1, max: 3 }, [COW]: { every: 300, item: MILK, min: 1, max: 2 }, [GEMMACHINE]: { every: 14400, gems: true, min: 100, max: 200 },
 };
 export const INSTRUMENTS = ['Piano', 'Chiptune', 'Bass', 'Bell', 'Drum'];
 export const NOTES = ['C4', 'C#4', 'D4', 'D#4', 'E4', 'F4', 'F#4', 'G4', 'G#4', 'A4', 'A#4', 'B4', 'C5', 'C#5', 'D5', 'D#5', 'E5', 'F5', 'F#5', 'G5', 'G#5', 'A5', 'A#5', 'B5'];

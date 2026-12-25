@@ -239,7 +239,7 @@ export const PACKS = [
   { id: 702, name: 'Rare Clothes Pack', price: 600,  roll: { type: 'cosmetic', maxRarity: 6, minRarity: 3, count: 1 } },
   { id: 708, name: 'Legendary Pack',    price: 6000, roll: { type: 'cosmetic', maxRarity: 7, minRarity: 5, count: 1 } },
   { id: 703, name: 'Starter Seed Pack', price: 40,   roll: { type: 'seed', maxRarity: 2, count: 3 } },
-  { id: 704, name: 'Rare Seed Pack',    price: 1000, roll: { type: 'seed', maxRarity: 5, minRarity: 3, count: 5 } },
+  { id: 704, name: 'Rare Seed Pack',    price: 500, roll: { type: 'seed', maxRarity: 5, minRarity: 3, count: 5 } },
   { id: 705, name: 'Builder Block Pack',price: 120,  roll: { type: 'blocks', pool: [3, 6, 11, 9, 10], each: 30 } },
   { id: 706, name: 'Pixel Pack',        price: 300,  roll: { type: 'blocks', pool: [27, 28, 29, 30, 31, 32, 33, 34, 35], each: 25 } },
   { id: 709, name: 'Pet Egg',           price: 1200, roll: { type: 'pet', count: 1 } },
@@ -317,7 +317,7 @@ export const SHOP = [
   { id: 15, price: 15, cat: 'blocks' },
   // packs (the main way to get colours, rare clothes & rare wings)
   { id: 705, price: 120, cat: 'packs' }, { id: 706, price: 300, cat: 'packs' }, { id: 703, price: 40, cat: 'packs' },
-  { id: 704, price: 1000, cat: 'packs' }, { id: 701, price: 50, cat: 'packs' }, { id: 702, price: 600, cat: 'packs' },
+  { id: 704, price: 500, cat: 'packs' }, { id: 701, price: 50, cat: 'packs' }, { id: 702, price: 600, cat: 'packs' },
   { id: 708, price: 6000, cat: 'packs' }, { id: 707, price: 250, cat: 'packs' }, { id: 709, price: 1200, cat: 'packs' },
   // wearables — common/uncommon only; RARE wings & items come from packs/splicing/drops
   { id: 601, price: 500, cat: 'wear' }, { id: 603, price: 800, cat: 'wear' }, { id: 606, price: 700, cat: 'wear' },
