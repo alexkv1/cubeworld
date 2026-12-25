@@ -29,14 +29,14 @@ export class KeyedLimiter {
 const RATES = {
   hit: [6, 7],
   build: [12, 20],     // place, plant, harvest
-  use: [4, 8],         // doors, signs, wrench
+  use: [4, 8],         // doors, wrench
   trade: [8, 20],      // store, crafting, recycling, equipping, dropping
   chat: [0.8, 6],
   travel: [0.7, 6],    // entering worlds
 };
 const KIND = {
   hit: 'hit', place: 'build', plant: 'build', harvest: 'build',
-  break: 'use', interact: 'use', doordata: 'use', signdata: 'use',
+  break: 'use', interact: 'use',
   buy: 'trade', drop: 'trade', convert: 'trade', recycle: 'trade', craft: 'trade', equip: 'trade',
   dialog: 'trade', use: 'build', wrench: 'use', menu: 'use', worldlist: 'use', worldcheck: 'use', strike: 'use',
   chat: 'chat', enter: 'travel',

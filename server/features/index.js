@@ -16,6 +16,7 @@ import { makeEvents } from './events.js';
 import { makeMobs } from './mobs.js';
 import { makeJobs } from './jobs.js';
 import { makeBases } from './bases.js';
+import { makeSetup } from './setup.js';
 
 export function makeFeatures(core) {
   // core: send, broadcast, find, online, rooms, enterWorld, leaveRoom, teleport, travel, canReach, canBuildAt,
@@ -39,7 +40,7 @@ export function makeFeatures(core) {
   g.dialogs = makeDialogs(core.send);
   g.trade = makeTrade(g); g.social = makeSocial(g); g.worlds = makeWorlds(g); g.blocks = makeBlocks(g);
   g.items = makeItems(g); g.progress = makeProgress(g); g.guilds = makeGuilds(g, core.dataDir);
-  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.bases = makeBases(g);
+  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.setup = makeSetup(g); g.bases = makeBases(g);
   g.track = (ws, stat, n = 1) => { g.progress.track(ws, stat, n); g.guilds.track(ws, stat, n); };
 
   g.menu = (ws, what) => {
@@ -52,7 +53,7 @@ export function makeFeatures(core) {
     if (m.player !== undefined) { for (const c of room.nearby(ws.player.pos[0])) if (c.player.id === m.player) return g.social.card(ws, c); return; }
     const x = m.x | 0, y = m.y | 0; if (!g.near(ws, x, y)) return;
     const sp = blockSpecial(room.world.get(x, y, 'fg'));
-    if (sp === 'worldlock') g.worlds.worldLock(ws); else if (sp === 'lock') g.worlds.areaLock(ws, x, y); else if (!g.blocks.configure(ws, x, y)) g.say(ws, 'Nothing to set up here. Try a door, sign, lock, machine or player.');
+    if (sp === 'worldlock') g.worlds.worldLock(ws); else if (sp === 'lock') g.worlds.areaLock(ws, x, y); else if (!g.setup.open(ws, x, y) && !g.blocks.configure(ws, x, y)) g.say(ws, 'Nothing to set up here. Try a lock, door, sign, machine or player.');
   }
 
   return {

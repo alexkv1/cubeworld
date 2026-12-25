@@ -1,11 +1,11 @@
-// The small windows: drop, recycle, pack opened, sign, door, password, game
+// The small windows: drop, recycle, pack opened, password, game
 // menu and connection messages. Each function opens one.
 import { h, svg, art, gem, note, dialog, amountPicker, rarityTag } from '/js/kit.js';
 import { settings, changeSettings } from '/js/settings.js';
 import { play } from '/js/sound.js';
 import { getItem, itemName, WORLD_LOCK } from '/shared/items.js';
 import { recycleValue } from '/shared/economy.js';
-import { PORTAL, GATE, MAIN_DOOR, BLOCKS } from '/shared/blocks.js';
+import { MAIN_DOOR, BLOCKS } from '/shared/blocks.js';
 
 const button = (look, label, onclick, props) => h('button.cw-btn' + (look ? '.' + look : ''), { onclick, ...props }, label);
 const tile = (id) => h('div.tile', null, art(id, 60));
@@ -50,38 +50,6 @@ export function packDialog({ id, items, gems }, onEquip) {
     foot: wearable ? [button('', 'Keep in bag', () => d.close()), main] : [main],
   });
   d.el.classList.add('pack');
-}
-
-export function signDialog(text, onSave) {
-  const preview = h('div.sign', { 'aria-hidden': 'true' });
-  const input = h('textarea.cw-input', { maxlength: '140', rows: '3', placeholder: 'What should this sign say?' });
-  const show = () => { preview.textContent = input.value || 'Your message'; };
-  input.value = text; input.oninput = show; show();
-  const d = dialog({
-    title: 'Sign', icon: art(40, 34), focus: input,
-    body: [preview, h('label.cw-field', null, 'Message', input), h('p.small', null, 'Up to 140 characters. Everyone can read it.')],
-    foot: [button('', 'Cancel', () => d.close()), button('sel', 'Save', () => { d.close(); onSave(input.value); })],
-  });
-}
-
-const DOORS = { door: 39, portal: PORTAL, gate: GATE };
-export function doorDialog(kind, data, onSave) {
-  const id = DOORS[kind], title = itemName(id);
-  const target = h('input.cw-input', { maxlength: '40', placeholder: 'WORLD or :LABEL', autocapitalize: 'characters', spellcheck: 'false' });
-  const label = h('input.cw-input', { maxlength: '24', placeholder: 'A name of its own', spellcheck: 'false' });
-  const locked = h('input', { type: 'checkbox' });
-  target.value = data.target || ''; label.value = data.label || ''; locked.checked = !!data.locked;
-  const gate = kind === 'gate';
-  const d = dialog({
-    title, icon: art(id, 34), focus: gate ? undefined : target,
-    body: [
-      !gate && h('label.cw-field', null, 'Where it leads', target),
-      !gate && h('p.small', null, 'Type a world’s name, or : and the label of another door here. Leave it empty for the main door.'),
-      !gate && h('label.cw-field', null, `This ${title.toLowerCase()}’s label`, label),
-      h('label.cw-check', null, h('span', null, 'Require access', h('small', null, gate ? 'Off: anyone may pass' : 'Off: anyone may use it')), locked),
-    ].filter(Boolean),
-    foot: [button('', 'Cancel', () => d.close()), button('sel', 'Save', () => { d.close(); onSave({ target: target.value.trim(), label: label.value.trim(), locked: locked.checked }); })],
-  });
 }
 
 // Stays open until the server answers; returns { result } for that answer.

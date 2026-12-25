@@ -4,7 +4,7 @@
 import { h, svg, art, gem, craftArt, price, chips, stepper, closeButton, rarityTag, rarityColor } from '/js/kit.js';
 import { getItem, itemName, SHOP, PACK_BY_ID, COSMETIC_SLOTS, WORLD_LOCK, DIAMOND_LOCK, rarityInfo, seedGrowSeconds, formatDuration, hitsToBreak } from '/shared/items.js';
 import { CRAFTING, SPLICE_LIST } from '/shared/recipes.js';
-import { blockSpecial, DIALOG_SPECIALS } from '/shared/blocks.js';
+import { blockSpecial, DIALOG_SPECIALS, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } from '/shared/blocks.js';
 import { recycleValue } from '/shared/economy.js';
 
 export const WRENCH = 505;
@@ -31,8 +31,8 @@ const empty = (text, button) => h('div.nothing', null, h('p.cw-text', null, text
 // ---------- what an item does, in a sentence or two ----------
 const SPECIAL = {
   bounce: 'Launches anyone who steps on it high into the air.',
-  worldlock: 'Place it to claim a world. Only you, and players you allow, can build there.',
-  lock: 'Place it to protect the blocks around it.',
+  worldlock: 'Place it to claim a world. Only you, and players you allow, can build there. It doesn’t work in the Open World. Set it up with the Wrench.',
+  lock: 'Place it to protect the blocks around it. Set it up with the Wrench.',
   door: 'Leads to another door or another world. Use the Wrench to set where.',
   portal: 'Takes you somewhere else when you touch it. Use the Wrench to set where.',
   gate: 'Only lets in players with access. Use the Wrench to open it for everyone.',
@@ -53,14 +53,16 @@ function rarities(roll) {
   for (let r = roll.minRarity || 1; r <= roll.maxRarity; r++) names.push(rarityInfo(r).name);
   return names.length > 2 ? `${names[0]} to ${names[names.length - 1]}` : names.join(' or ');
 }
+const LOCK_SIZE = { [SMALL_LOCK]: 5, [BIG_LOCK]: 11, [HUGE_LOCK]: 21 };
 function describe(id) {
   const d = getItem(id), special = blockSpecial(d.blockId);
   if (d.info) return d.info;
   if (d.kind === 'fish') return 'Sell it with Recycle, trade it, or keep it to show off.';
+  if (LOCK_SIZE[id]) return `Place it to protect the ${LOCK_SIZE[id]} by ${LOCK_SIZE[id]} blocks around it, also in the Open World. Set it up with the Wrench.`;
   if (d.kind === 'bait') return 'Your Fishing Rod uses it by itself.';
   if (d.util === 'rod') return 'Click water to cast, and click again when something bites.';
   if (d.kind === 'seed') return `Plant it on soil. It grows in ${formatDuration(seedGrowSeconds(id))}.`;
-  if (id === WRENCH) return 'Sets up doors, portals, entrances and signs.';
+  if (id === WRENCH) return 'Sets up locks, doors, signs and machines. Use it on a player to see their card.';
   if (d.kind === 'tool') return `Breaks blocks with ${d.power} times the strength of a fist.`;
   if (d.kind === 'cosmetic') return d.fly ? 'Jump again in mid-air, and hold jump to glide.' : `Worn ${WORN[d.slot]}.`;
   if (d.kind === 'pack') {

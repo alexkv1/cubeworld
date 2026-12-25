@@ -99,8 +99,6 @@ export class ClientWorld {
   dropChunks() { for (const c of this.chunks.values()) this.pool.push(c.canvas); this.chunks.clear(); }
 
   doorAt(x, y) { return this.doors[`${x},${y}`] || null; }
-  // Can `name` build/pass gates here? (owner, on the access list, or world is unclaimed)
-  hasAccess(name) { return !this.owner || this.owner === name || this.access.includes(name); }
 
   setCrack(x, y, layer, hits, needed) {
     const frac = Math.max(0, Math.min(1, hits / needed));

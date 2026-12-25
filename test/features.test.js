@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
-import { VENDING, STORAGE, DISPLAY, PASSDOOR, MAILBOX, DICE, DONATION, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE } from '../shared/blocks.js';
+import { VENDING, STORAGE, DISPLAY, PASSDOOR, MAILBOX, DICE, DONATION, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE, SMALL_LOCK, HUGE_LOCK, DOOR, SIGN, PORTAL, GATE, WEATHER_RAIN, JAMMER, BULLETIN, CHICKEN } from '../shared/blocks.js';
 import { WORLD_LOCK, DIAMOND_LOCK, FIREWORK, ROD, WORM, BASE_SLOTS, ITEMS } from '../shared/items.js';
 import { SPLICES } from '../shared/recipes.js';
 
@@ -303,4 +303,49 @@ test('event gifts land where the player can get to them', async () => {
   // a gift never lands on a ledge four tiles up
   const w = new World('LEDGE'); w.fg.fill(0); for (let x = 0; x < 100; x++) w.fg[x + 3000] = 3; for (let x = 52; x < 56; x++) w.fg[x + 2500] = 3;
   for (let i = 0; i < 300; i++) assert.equal(land(w, 50.5, 30)[1], 29);
+});
+
+test('an area lock is set up with the wrench, by its owner only', async () => {
+  const o = await rich('Lockwood', 'PLOTS', { [SMALL_LOCK]: 1 }), t = await join('Nosy', 'PLOTS'), [x, y] = await place(o, SMALL_LOCK);
+  const tries = async (p, tx, ty) => { const from = p.log.length; p.send({ t: 'place', x: tx, y: ty, item: DIRT, layer: 'fg' }); await p.quiet(); return p.log.slice(from).some((m) => m.t === 'block' && m.x === tx && m.y === ty); };
+  const [ax, ay] = spot(o); assert.equal(await tries(t, ax, ay), false);
+  await t.opens({ t: 'wrench', x, y }); assert.ok(!t.dialog.ok); await t.pressed('ok', { public: true, air: true }); assert.equal(await tries(t, ax, ay), false);
+  await o.opens({ t: 'wrench', x, y }); assert.match(o.labels(), /5 by 5/); await o.pressed('ok', { public: false, air: true });
+  assert.equal(await tries(o, ax, ay), true); // empty space is open to all, but what the owner built stays protected
+  const from = t.log.length; for (let i = 0; i < 8; i++) { t.send({ t: 'hit', x: ax, y: ay, layer: 'fg' }); await sleep(190); } assert.ok(!t.log.slice(from).some((m) => m.t === 'block'));
+  const [bx, by] = spot(o); assert.equal(await tries(t, bx, by), true);
+  await o.opens({ t: 'wrench', x, y }); await o.pressed('add:Nosy', { public: false, air: false }); assert.deepEqual(t.log.findLast((m) => m.t === 'lock_update').lock.access, ['Nosy']);
+  const [cx, cy] = spot(o); assert.equal(await tries(t, cx, cy), true); await o.close(); await t.close();
+});
+
+test('doors inside an area lock keep strangers out until they get access', async () => {
+  const o = await rich('Porter', 'PORCH', { [HUGE_LOCK]: 1, [DOOR]: 1, [SIGN]: 1 }), t = await join('Visitor', 'PORCH'), [lx, ly] = await place(o, HUGE_LOCK), [x, y] = await place(o, DOOR), [sx, sy] = await place(o, SIGN);
+  let from = t.log.length; t.send({ t: 'wrench', x, y }); await t.quiet(); assert.ok(!t.dialog); assert.match(JSON.stringify(t.log.slice(from)), /with access/);
+  await o.opens({ t: 'wrench', x, y }); const id = o.dialog.id; await o.pressed('ok', { target: 'PARLOUR', label: 'A', locked: true });
+  t.press('ok', { target: 'EVIL' }, id); await t.quiet(); assert.equal(t.log.findLast((m) => m.t === 'doordata').door.target, 'PARLOUR');
+  from = t.log.length; t.send({ t: 'interact', x, y }); await t.quiet(); assert.ok(!t.log.slice(from).some((m) => m.t === 'init')); assert.ok(saw(t, /That door is locked/));
+  await o.opens({ t: 'wrench', x: sx, y: sy }); await o.pressed('ok', { text: 'Hello\nthere' }); await sleep(600);
+  assert.equal((await t.ask({ t: 'wrench', x: sx, y: sy }, 'signtext')).text, 'Hello\nthere'); assert.ok(!t.dialog);
+  await o.opens({ t: 'wrench', x: lx, y: ly }); await o.pressed('add:Visitor', {}); await sleep(600);
+  assert.equal((await t.ask({ t: 'interact', x, y }, 'init')).world.name, 'PARLOUR'); await o.close(); await t.close();
+});
+
+test('a door in another world leads only to doors that allow it', async () => {
+  const o = await rich('Hostess', 'MANOR', { [WORLD_LOCK]: 1, [PORTAL]: 1 }); await place(o, WORLD_LOCK); const [x, y] = await place(o, PORTAL);
+  const save = async (f) => { await o.opens({ t: 'wrench', x, y }); await o.pressed('ok', { target: '', label: 'HALL', ...f }); };
+  const t = await rich('Caller', 'STREET', { [DOOR]: 1 }), [dx, dy] = await place(t, DOOR); await t.opens({ t: 'wrench', x: dx, y: dy }); await t.pressed('ok', { target: 'manor:hall' });
+  const enter = async () => { if (t.world.name !== 'STREET') await t.ask({ t: 'enter', world: 'STREET' }, 'init'); await sleep(500); const from = t.log.length; t.send({ t: 'interact', x: dx, y: dy }); await t.wait('init', from); await t.quiet(); return t.log.slice(from).some((m) => m.t === 'teleport' && Math.floor(m.pos[0]) === x); };
+  await save({}); assert.equal(await enter(), false); await save({ outside: true, locked: true }); assert.equal(await enter(), false); await save({ outside: true }); assert.equal(await enter(), true); await o.close(); await t.close();
+});
+
+test('machines are switched and shared with the wrench', async () => {
+  const o = await rich('Mechanic', 'WORKSHOP', { [WORLD_LOCK]: 1, [WEATHER_RAIN]: 1, [JAMMER]: 1, [DICE]: 1, [BULLETIN]: 1, [CHICKEN]: 1 }), t = await join('Tinker', 'WORKSHOP'); await place(o, WORLD_LOCK);
+  const meta = () => o.log.findLast((m) => m.t === 'worldmeta').meta, set = async ([x, y], f, b = 'ok') => { await o.opens({ t: 'wrench', x, y }); await o.pressed(b, f); await sleep(300); };
+  const rain = await place(o, WEATHER_RAIN), jam = await place(o, JAMMER), dice = await place(o, DICE), board = await place(o, BULLETIN), coop = await place(o, CHICKEN);
+  t.send({ t: 'wrench', x: rain[0], y: rain[1] }); await t.quiet(); assert.ok(!t.dialog); assert.ok(saw(t, /Rain: off/));
+  await set(rain, { on: true }); assert.equal(meta().weather, 'rain'); await set(rain, { on: false }); assert.equal(meta().weather, null); await set(jam, { on: true }); assert.equal(meta().jammed, true);
+  await set(dice, { only: true }); let from = t.log.length; t.send({ t: 'hit', x: dice[0], y: dice[1], layer: 'fg' }); await t.quiet(); assert.ok(!t.log.slice(from).some((m) => m.t === 'dice'));
+  await set(board, {}, 'only'); await t.opens({ t: 'wrench', x: board[0], y: board[1] }); assert.ok(!t.dialog.ok); await t.pressed('ok', { text: 'spam' }); assert.ok(saw(t, /can post here/));
+  await t.chat('/respawn').catch(() => {}); t.send({ t: 'wrench', x: coop[0], y: coop[1] }); await t.quiet(); assert.ok(!t.dialog); await set(coop, { open: true }); await t.opens({ t: 'wrench', x: coop[0], y: coop[1] }); assert.doesNotMatch(t.labels(), /Let anyone/);
+  await o.close(); await t.close();
 });

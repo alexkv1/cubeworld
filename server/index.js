@@ -20,6 +20,7 @@ import {
   createSession, sessionValid, endSession, safeName, save as saveProfile, addItem, removeItem, hasItem,
   addGems, spendGems, roleRank, ROLES, canHold, slotsOf,
 } from './profiles.js';
+import { lockAt, allowedAt } from '../shared/access.js';
 import { START, safeArea, isSafe, tooCloseForLocks } from './start.js';
 import { WORLDS_DIR, DATA_DIR, readJson, writeFileSafe } from './storage.js';
 import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
@@ -228,18 +229,18 @@ function gainXp(ws, n) {
 
 // --- permissions ---------------------------------------------------------
 function isStaff(profile) { return roleRank(profile.role) >= ROLES.mod; }
-function findLockAt(w, x, y) {
-  for (const L of w.locks) if (x >= L.x0 && x <= L.x1 && y >= L.y0 && y <= L.y1) return L;
-  return null;
-}
 function rectsOverlap(a, b) { return a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0; }
 // Can this player build/break at a specific tile? Area locks override the world.
 function canBuildAt(ws, x, y) {
   const w = ws.roomRef.world, p = ws.profile;
   if (isStaff(p)) return true;
   if (isSafe(w, x, y)) return false;
-  const L = findLockAt(w, x, y);
-  if (L) return L.owner === p.name || !!L.isPublic || (L.access || []).includes(p.name);
+  const L = lockAt(w.locks, x, y);
+  if (L) {
+    if (L.owner === p.name || L.isPublic || (L.access || []).includes(p.name)) return true;
+    const empty = !w.get(x, y, 'fg') && !w.get(x, y, 'bg') && !w.trees.some((t) => t.x === x && t.y === y);
+    if (!(L.air && empty)) return false; // a lock can leave its empty space to the world's own rules
+  }
   if (!w.owner) return true;
   if (w.owner === p.name) return true;
   if (w.access.includes(p.name)) return true;
@@ -621,9 +622,8 @@ function handleHarvest(ws, entityId) {
 
 // --- doors / portals / signs (interactive, access-gated) -----------------
 function hasAccess(ws, x, y) {
-  const w = ws.roomRef.world, name = ws.profile.name;
-  if (w.open) { const L = findLockAt(w, x, y); return !L || canBuildAt(ws, x, y); } // each base has its own rules
-  return !w.owner || w.owner === name || (w.access || []).includes(name) || isStaff(ws.profile);
+  const w = ws.roomRef.world;
+  return isStaff(ws.profile) || allowedAt(w, w.locks, ws.profile.name, x, y);
 }
 // Press up on a door / portal / sign (or walk into a portal) -> act on it.
 function handleInteract(ws, x, y) {
@@ -647,51 +647,36 @@ function handleInteract(ws, x, y) {
   }
   features.interact(ws, x, y);
 }
-// Follow a door's destination: WORLD, :LABEL of a door here, or the Main Door.
+// Follow a door's destination: WORLD, WORLD:LABEL, :LABEL of a door here, or
+// nothing for the Main Door.
 function travel(ws, x, y, to) {
-    features.stopRace(ws);
-    const w = ws.roomRef.world;
-    const target = (to || '').trim();
-    if (!target) { // no destination set: same-world door just re-spawns you at the main door
-      teleport(ws, [w.spawn.x, w.spawn.y]); return;
-    }
-    if (target[0] === ':') { // :LABEL -> teleport to a door with that label in this world
-      const label = target.slice(1), far = (k) => Math.abs(parseInt(k, 10) - x);
-      let doors = Object.entries(w.doors); // the nearest one in the Open World, as strangers may use the same label
-      if (w.open) doors = doors.filter(([k]) => far(k) <= 60).sort((a, b) => far(a[0]) - far(b[0]));
-      for (const [k, dd] of doors) {
-        if (dd.label === label && k !== `${x},${y}`) {
-          const [dx, dy] = k.split(',').map(Number);
-          teleport(ws, [dx + 0.5, isSolid(w.get(dx, dy, 'fg')) ? dy : dy + 0.999]); // stand in it, or on it when solid
-          ws.player.arrivedAt = k;
-          return;
-        }
-      }
-      send(ws, { t: 'system', text: `No door labelled "${label}" here.` }); return;
-    }
-    enterWorld(ws, target.split(':')[0]); // WORLD or WORLD:ID -> go to that world
+  features.stopRace(ws);
+  const w = ws.roomRef.world, target = (to || '').trim(), [place, label] = target.split(':');
+  const name = place.trim() ? sanitizeWorldName(place) : w.name;
+  if (name === w.name) {
+    if (!label) { teleport(ws, [w.spawn.x, w.spawn.y]); return; }
+    if (!arriveAt(ws, label, (k) => k !== `${x},${y}`)) sys(ws, `No door labelled "${label}" here.`);
+    return;
+  }
+  enterWorld(ws, name);
+  if (!label || !ws.roomRef || ws.roomRef.world.name !== name) return;
+  // From outside, only a door that is set to allow it, and never past "Require access".
+  arriveAt(ws, label, (k, d) => d.outside && (!d.locked || hasAccess(ws, ...k.split(',').map(Number))));
 }
-function handleDoorData(ws, x, y, m) {
-  const room = ws.roomRef; if (!room || !inReach(ws, x, y)) return;
-  const w = room.world;
-  const special = blockSpecial(w.get(x, y, 'fg'));
-  if (special !== 'door' && special !== 'portal' && special !== 'gate') { send(ws, { t: 'system', text: 'Point the wrench at a door, portal or entrance.' }); return; }
-  if (!canBuildAt(ws, x, y)) { send(ws, { t: 'system', text: "You don't have access to configure this." }); return; }
-  const key = `${x},${y}`;
-  w.doors[key] = { target: String(m.target || '').slice(0, 40), label: String(m.label || '').slice(0, 24), locked: !!m.locked };
-  room.markDirty();
-  broadcast(room, { t: 'doordata', x, y, door: w.doors[key] });
-  send(ws, { t: 'system', text: `✔ ${getItem(w.get(x, y, 'fg')).name} set${w.doors[key].target ? ' → ' + w.doors[key].target : ''}${w.doors[key].locked ? ' 🔒' : ''}.` });
-}
-function handleSignData(ws, x, y, text) {
-  const room = ws.roomRef; if (!room || !inReach(ws, x, y)) return;
-  const w = room.world;
-  if (blockSpecial(w.get(x, y, 'fg')) !== 'sign') { send(ws, { t: 'system', text: 'Point the wrench at a sign.' }); return; }
-  if (!canBuildAt(ws, x, y)) { send(ws, { t: 'system', text: "You don't have access to edit this sign." }); return; }
-  w.signs[`${x},${y}`] = String(text || '').slice(0, 140);
-  room.markDirty();
-  broadcast(room, { t: 'signdata', x, y, text: w.signs[`${x},${y}`] });
-  sys(ws, '✔ Sign updated.');
+// Puts a player in the first door with this label that `ok` accepts.
+function arriveAt(ws, label, ok) {
+  const w = ws.roomRef.world;
+  const far = (k) => Math.abs(parseInt(k, 10) - ws.player.pos[0]);
+  let doors = Object.entries(w.doors); // the nearest one in the Open World, as strangers may use the same label
+  if (w.open) doors = doors.filter(([k]) => far(k) <= 60).sort((a, b) => far(a[0]) - far(b[0]));
+  for (const [k, d] of doors) {
+    if (!d.label || d.label.toLowerCase() !== label.trim().toLowerCase() || !ok(k, d)) continue;
+    const [dx, dy] = k.split(',').map(Number);
+    teleport(ws, [dx + 0.5, isSolid(w.get(dx, dy, 'fg')) ? dy : dy + 0.999]); // stand in it, or on it when solid
+    ws.player.arrivedAt = k;
+    return true;
+  }
+  return false;
 }
 
 // Recycle items into gems (Growtopia-style); see shared/economy.js for values.
@@ -1210,10 +1195,10 @@ function handleMove(ws, m) {
   const room = ws.roomRef, pl = ws.player;
   if (!room || m.n !== pl.motion.n || !Array.isArray(m.pos) || m.pos.length !== 2) return;
   const to = [Number(m.pos[0]), Number(m.pos[1])];
-  const w = room.world, name = ws.profile.name;
+  const w = room.world;
   const res = checkMove(pl.motion, {
     world: w, from: pl.pos, to, ts: m.ts, now: clock(), ghost: pl.ghost, equipped: ws.profile.equipped,
-    passGates: w.open ? (x, y) => hasAccess(ws, x, y) : !w.owner || w.owner === name || w.access.includes(name) || isStaff(ws.profile),
+    canPass: (x, y) => hasAccess(ws, x, y),
   });
   if (!res.ok) { rejectMove(ws, res.why); return; }
 
@@ -1262,7 +1247,7 @@ function sendMoves() {
 // --- features (server/features/) -------------------------------------------
 const features = makeFeatures({
   send, broadcast, find: findByName, findProfile, online: () => [...online.values()], rooms, enterWorld, leaveRoom, teleport, travel, knock: (ws) => knock(ws.player.motion, ws.player.pos),
-  canReach, canBuildAt, bulkSet, despawnDrop: removeDrop, findLockAt, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
+  canReach, canBuildAt, bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
 });
 
 const OpenRoom = makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot: playerSnapshot, treeView, tilesIn: features.publicTiles, mobsIn: features.mobsIn });
@@ -1278,8 +1263,6 @@ const HANDLERS = {
   hit: (ws, m) => handleHit(ws, m.x | 0, m.y | 0, m.layer),
   break: (ws, m) => handleBreak(ws, m.x | 0, m.y | 0),
   interact: (ws, m) => handleInteract(ws, m.x | 0, m.y | 0),
-  doordata: (ws, m) => handleDoorData(ws, m.x | 0, m.y | 0, m),
-  signdata: (ws, m) => handleSignData(ws, m.x | 0, m.y | 0, m.text),
   place: (ws, m) => handlePlace(ws, m.x | 0, m.y | 0, m.item | 0, m.layer),
   plant: (ws, m) => handlePlant(ws, m.x | 0, m.y | 0, m.seed | 0),
   harvest: (ws, m) => handleHarvest(ws, m.id | 0),

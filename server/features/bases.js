@@ -3,6 +3,7 @@
 // [{ x, y, type }], so they can be counted and found again from far away.
 import { SMALL_LOCK, BIG_LOCK, HUGE_LOCK } from '../../shared/blocks.js';
 import { getItem } from '../../shared/items.js';
+import { lockAt, allowedAt } from '../../shared/access.js';
 
 export const MAX_LOCKS = 5;
 const ITEM = { small: SMALL_LOCK, big: BIG_LOCK, huge: HUGE_LOCK };
@@ -13,18 +14,19 @@ const NEED_LOCK = new Set(['vending', 'display', 'storage', 'donation', 'mailbox
 
 export function makeBases(g) {
   const where = (x) => { const n = Math.round(Math.abs(x - 0.5)); return n < 1 ? 'at the Main Door' : `${n.toLocaleString('en')} block${n === 1 ? '' : 's'} ${x < 0.5 ? 'left' : 'right'} of the Main Door`; };
-  const lockAt = (w, b) => w.locks.find((l) => l.x === b.x && l.y === b.y);
+  const lockOf = (w, b) => w.locks.find((l) => l.x === b.x && l.y === b.y);
 
   // The player's locks, after checking that they still stand.
   function mine(ws) {
     const room = ws.roomRef, p = ws.profile, was = p.bases || [];
     for (const b of was) room.load(b.x, 0);
-    return (p.bases = was.filter((b) => { const L = lockAt(room.world, b); return L && L.owner === p.name; }));
+    return (p.bases = was.filter((b) => { const L = lockOf(room.world, b); return L && L.owner === p.name; }));
   }
   // Why a block can't be placed here, or null. `keepOff`: too close to the door for a lock.
   function refuse(ws, x, y, special, keepOff) {
     if (WHOLE_WORLD.has(special)) return 'That only works in a world of your own.';
-    if (NEED_LOCK.has(special) && !g.findLockAt(ws.roomRef.world, x, y)) return 'Lock this spot first. Here, machines need to stand inside a lock.';
+    const w = ws.roomRef.world;
+    if (NEED_LOCK.has(special) && !(lockAt(w.locks, x, y) && allowedAt(w, w.locks, ws.profile.name, x, y))) return 'Lock this spot first. Here, machines need to stand inside your lock.';
     if (special !== 'lock') return null;
     if (keepOff) return `Everyone arrives here. Walk at least ${keepOff} blocks from the Main Door to lock a base.`;
     if (mine(ws).length >= MAX_LOCKS) return `You already have ${MAX_LOCKS} locks in the Open World. Remove one first.`;
@@ -45,7 +47,7 @@ export function makeBases(g) {
   function spotNear(w, b) {
     const spots = []; for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) spots.push([dx, dy]);
     spots.sort((p, q) => Math.hypot(...p) - Math.hypot(...q) || p[1] - q[1]);
-    for (const [dx, dy] of spots) { const pos = [b.x + dx + 0.5, b.y + dy + 0.999]; if (w.inBounds(b.x, b.y + dy) && !g.bodyCollides(w, ...pos, true)) return pos; }
+    for (const [dx, dy] of spots) { const pos = [b.x + dx + 0.5, b.y + dy + 0.999]; if (w.inBounds(b.x, b.y + dy) && !g.bodyCollides(w, ...pos, () => true)) return pos; }
     return null;
   }
   function go(ws, b) {
