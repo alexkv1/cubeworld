@@ -66,6 +66,7 @@ export function makeFeatures(core) {
       use: (ws, m) => { if (!ws.trade) g.items.use(ws, m.item | 0, m.x | 0, m.y | 0); },
       menu: (ws, m) => { if (!ws.trade) g.menu(ws, String(m.what)); },
       strike: (ws, m) => (m.mob === undefined ? g.games.strike(ws, m.id) : g.mobs.strike(ws, m.mob)),
+      respawn: (ws) => { if (ws.roomRef && !ws.trade) g.worlds.command(ws, 'respawn', []); },
       worldlist: (ws) => g.worlds.sendList(ws),
     },
     command: (ws, cmd, parts, rest) => (cmd === 'event' && (g.events.open(ws), true)) || g.mobs.command(ws, cmd, parts) || g.social.command(ws, cmd, parts, rest) || g.worlds.command(ws, cmd, parts) || g.guilds.command(ws, cmd, parts, rest) || g.bases.command(ws, cmd),

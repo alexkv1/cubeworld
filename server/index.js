@@ -287,7 +287,7 @@ function refuseEntry(ws, reason, details = {}) {
   else send(ws, { t: 'exited', reason, ...details }); // puts the World Menu back up
 }
 
-function enterWorld(ws, rawWorld) {
+function enterWorld(ws, rawWorld, { atSpawn = false } = {}) {
   const name = sanitizeWorldName(rawWorld);
   if (ws.roomRef && ws.roomRef.world.name === name) return;
   if (rooms.has(name) && rooms.get(name).members.size >= (name === OPEN ? MAX_PLAYERS : MAX_PER_WORLD) && !isStaff(ws.profile)) { refuseEntry(ws, `${name} is full right now. Try again in a moment.`, { full: true, world: name }); return; }
@@ -297,7 +297,7 @@ function enterWorld(ws, rawWorld) {
   leaveRoom(ws);
   ws.roomRef = room;
   const spawn = room.world.spawn;
-  if (room.world.open) { enterOpenWorld(ws, room); return; }
+  if (room.world.open) { if (atSpawn) delete ws.profile.openAt; enterOpenWorld(ws, room); return; }
   ws.player.pos = [spawn.x, spawn.y];
   ws.player.facing = 1; ws.player.moved = false; ws.player.arrivedAt = null;
   resetMotion(ws.player.motion, ws.player.pos);
@@ -1260,7 +1260,7 @@ const OpenRoom = makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot: play
 
 // --- connection ----------------------------------------------------------
 const HANDLERS = {
-  enter: (ws, m) => enterWorld(ws, m.world),
+  enter: (ws, m) => enterWorld(ws, m.world, { atSpawn: m.spawn === true }),
   worldcheck: (ws, m) => { const name = sanitizeWorldName(m.name); send(ws, { t: 'worldcheck', name, fresh: isUnused(name) }); },
   exit: (ws) => { leaveRoom(ws); send(ws, { t: 'exited' }); },
   logout: (ws) => { endSession(ws.profile, ws.sessionToken); signOut(ws); },

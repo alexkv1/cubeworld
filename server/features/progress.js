@@ -62,11 +62,12 @@ export function makeProgress(g) {
 
   // First world visit of the day: a bonus that grows over a seven-day streak.
   function daily(ws) {
-    const p = ws.profile, day = today(), d = (p.daily ||= { day: 0, streak: 0 });
+    const p = ws.profile, first = !p.daily, day = today(), d = (p.daily ||= { day: 0, streak: 0 });
     if (d.day >= day) return;
     d.streak = d.day === day - 1 ? d.streak + 1 : 1; d.day = day;
     const step = (d.streak - 1) % 7 + 1, gems = 50 + step * 25, token = step === 7 ? 3 : 0;
     addGems(p, gems); p.tokens = (p.tokens || 0) + token; track(ws, 'days', 1); g.refresh(ws);
+    if (first) return g.say(ws, `🎁 Daily bonus: ${gems} gems! Come back tomorrow for more.`); // a new player has the first tips to read
     g.dialogs.open(ws, { title: 'Daily bonus', icon: 'gift', rows: [
       { t: 'text', text: `Day ${step} of 7: you got ${gems} gems${token ? ` and ${token} tokens` : ''}!` }, { t: 'bar', label: 'Your streak', value: step, max: 7 },
       { t: 'note', text: step === 7 ? 'A full week. The streak starts over tomorrow.' : 'Come back tomorrow for more. Day 7 also pays 3 tokens.' },

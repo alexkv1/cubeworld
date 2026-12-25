@@ -82,7 +82,7 @@ export function menuDialog(actions, extra) {
   const go = (fn) => () => { d.close(); fn(); };
   const icon = (i) => (typeof i === 'number' ? art(i, 24) : i ? h('img', { src: i, alt: '', width: 24, height: 24 }) : null);
   const top = [
-    actions.spawn && button('', [svg('home', 20), 'Back to spawn'], go(actions.spawn)),
+    actions.spawn && button('', [svg('home', 20), 'Respawn'], go(actions.spawn)),
     ...extra.map((b) => button('', [icon(b.icon), b.label], go(b.onClick))),
     button('', [svg('help', 20), 'How to play'], go(actions.controls)),
     button('', [svg('key', 20), 'Change password'], go(actions.password)),
