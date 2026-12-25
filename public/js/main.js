@@ -7,7 +7,7 @@ import { EntityManager } from '/js/entities.js';
 import { Particles } from '/js/particles.js';
 import { drawSky } from '/js/art/sky.js';
 import { setTileScale } from '/js/textures.js';
-import { Net } from '/js/net.js';
+import { Net, savedSession } from '/js/net.js';
 import { HUD } from '/js/ui.js';
 import { hitsToBreak, getItem, isSeedId, FIST } from '/shared/items.js';
 import { isUnbreakable, blockSpecial, BLOCK_COLOR } from '/shared/blocks.js';
@@ -32,6 +32,8 @@ class Game {
     this.net = new Net();
     this.hud = new HUD({
       onLogin: (mode, n, p) => this.login(mode, n, p),
+      onLogout: () => this.logout(),
+      onPassword: (old, password) => this.net.send({ t: 'password', old, password }),
       onChat: (t) => this.net.send({ t: 'chat', text: t }),
       onBuy: (id, qty) => this.net.send({ t: 'buy', item: id, qty }),
       onCraft: (i) => this.net.send({ t: 'craft', index: i }),
@@ -47,6 +49,9 @@ class Game {
     this.mouse = { x: 0, y: 0 };
     this.leftDown = false;
     this.inGame = false;
+    this.authed = false; this.offline = false; this.kicked = null;
+    this.credentials = null; this.session = null;
+    this.moveN = 0; // number of the last teleport, echoed in every move
     this.myId = 0; this.myName = ''; this.population = 1;
     this.cam = { x: 0, y: 0, w: 0, h: 0, TILE };
     this.locks = [];
@@ -57,6 +62,7 @@ class Game {
     this.last = performance.now();
     this.bindEvents();
     requestAnimationFrame((t) => this.loop(t));
+    this.resume();
   }
 
   resize() {
@@ -74,18 +80,66 @@ class Game {
     setTileScale(dpr);                                     // tile sprites baked at device resolution
   }
 
-  login(mode, name, pass) {
-    this.myName = name;
-    this.authed = false;
+  // ---------- account + connection ----------
+  login(mode, name, password) {
     this.hud.loginError('Connecting…');
-    clearTimeout(this._connTimer);
-    this._connTimer = setTimeout(() => { if (!this.authed) this.hud.loginError('Still waiting for the server… check the `npm start` terminal. On Firefox, try http://[::1]:3000'); }, 7000);
-    const doSend = () => this.net.send({ t: 'login', mode, name, password: pass });
+    this.credentials = { mode, name, password };
+    this.connect();
+  }
+  // Sign in with the session remembered from last time, if there is one.
+  resume() {
+    this.session = savedSession.get();
+    if (!this.session) return;
+    this.credentials = null;
+    this.hud.loginError('Signing you in…');
+    this.connect();
+  }
+  connect() {
+    this.net.onOpen = () => this.signIn();
     this.net.onMessage = (m) => this.onMessage(m);
-    this.net.onOpen = doSend;
-    this.net.onError = () => { if (!this.authed) this.hud.loginError('Cannot reach the server. Is it running? npm start  (Firefox: try http://[::1]:3000)'); };
-    this.net.onClose = () => { if (this.inGame) this.hud.addSystem('Disconnected from server.'); else if (!this.authed) this.hud.loginError('Connection closed. Start the server (npm start), then reload.'); };
-    if (this.net.connected) doSend(); else this.net.connect();
+    this.net.onClose = (code) => this.onDisconnect(code);
+    if (this.net.connected) this.signIn(); else this.net.connect();
+  }
+  signIn() {
+    if (this.credentials) this.net.send({ t: 'login', ...this.credentials });
+    else if (this.session) this.net.send({ t: 'login', mode: 'resume', ...this.session });
+  }
+  onAuth(m) {
+    const back = this.offline;
+    this.setOffline(false);
+    if (!m.ok) {
+      if (m.expired) { this.session = null; savedSession.clear(); }
+      this.signedOut(m.error || 'Login failed.');
+      return;
+    }
+    this.authed = true; this.credentials = null; this._idSet = false;
+    this.net.settled();
+    this.myName = m.name;
+    this.session = { name: m.name, token: m.token };
+    savedSession.set(this.session);
+    if (back && this.inGame) this.net.send({ t: 'enter', world: this.hud.world.name }); // pick up where we left off
+    else this.hud.showWorldMenu();
+  }
+  onDisconnect() {
+    if (this.kicked) { const why = this.kicked; this.kicked = null; this.signedOut(why); return; }
+    if (this.authed) { this.setOffline(true); this.net.retry(); return; }
+    if (this.session && !this.credentials) { this.hud.loginError('Can’t reach the server. Trying again…'); this.net.retry(); return; }
+    if (this.credentials) this.hud.loginError('Can’t reach the server. Check your connection and try again.');
+  }
+  // The world stays on screen but frozen until the connection is back.
+  setOffline(on) { this.offline = on; this.hud.setOffline(on); if (on) { this.stopPrimary(); this.keys.clear(); } }
+  signedOut(message = '') {
+    this.authed = false; this.inGame = false; this.credentials = null; this.session = null;
+    this.setOffline(false);
+    this.hud.closePanel(); this.hud.closeModal(); this.hud.closeDrawer();
+    this.hud.showLogin();
+    this.hud.loginError(message);
+  }
+  logout() {
+    this.net.send({ t: 'logout' });
+    this.net.close();
+    this.session = null; savedSession.clear();
+    this.signedOut();
   }
 
   // ---------- events ----------
@@ -260,10 +314,14 @@ class Game {
     switch (m.t) {
       case 'welcome': this.myId = m.id; break;
       case 'auth':
-        if (!m.ok) this.hud.loginError(m.error || 'Login failed.');
-        else { this.authed = true; clearTimeout(this._connTimer); this.hud.showWorldMenu(); }
+        this.onAuth(m);
         break;
-      case 'exited': this.inGame = false; this.hud.showWorldMenu(); break;
+      case 'kicked': this.kicked = m.reason; break;
+      case 'password':
+        if (m.ok) { this.session.token = m.token; savedSession.set(this.session); }
+        this.hud.passwordResult(m);
+        break;
+      case 'exited': this.inGame = false; this.hud.showWorldMenu(m.reason); break;
       case 'me': {
         this.hud.setProfile(m.profile);
         if (!this._idSet) { this.player.setIdentity(m.profile.name, m.profile.role, m.profile.equipped); this._idSet = true; }
@@ -272,12 +330,11 @@ class Game {
         break;
       }
       case 'init': {
-        clearTimeout(this._connTimer);
         this.myId = m.id;
         this.world.load(m.world);
         this.locks = m.locks || [];
         this.remotes.clear(); this.entities.clear();
-        this.player.spawn(m.spawn);
+        this.player.spawn(m.spawn); this.moveN = m.n;
         for (const p of m.players) this.remotes.add(p);
         for (const d of m.drops) this.entities.addDrop(d);
         for (const tr of m.trees) this.entities.addTree(tr);
@@ -294,7 +351,9 @@ class Game {
       }
       case 'join': if (m.id !== this.myId) { this.remotes.add(m); this.population++; this.hud.setPopulation(this.population); } break;
       case 'leave': this.remotes.remove(m.id); this.population = Math.max(1, this.population - 1); this.hud.setPopulation(this.population); break;
-      case 'move': if (m.id !== this.myId) this.remotes.move(m.id, m.pos, m.facing, m.anim); break;
+      case 'moves':
+        for (const [id, x, y, facing, punch, pa, pd] of m.p) if (id !== this.myId) this.remotes.move(id, [x, y], facing, punch ? { punch, pa, pd } : null);
+        break;
       case 'appearance': if (m.id !== this.myId) this.remotes.appearance(m.id, m); break;
       case 'block': {
         const layer = m.layer || 'fg';
@@ -311,6 +370,7 @@ class Game {
       }
       case 'crack_reset': this.world.clearCrack(m.x, m.y, m.layer || 'fg'); break;
       case 'signtext': this.hud.showSign(m.text); break;
+      case 'signdata': this.world.signs[`${m.x},${m.y}`] = m.text; break;
       case 'doordata': this.world.doors[`${m.x},${m.y}`] = m.door; break;
       case 'blockbulk': {
         const layer = m.layer || 'fg';
@@ -342,7 +402,7 @@ class Game {
       case 'ghost': this.player.setGhost(m.on); break;
       case 'lock_add': this.locks.push(m.lock); break;
       case 'lock_remove': this.locks = this.locks.filter((l) => l.id !== m.id); break;
-      case 'teleport': this.player.teleport(m.pos); break;
+      case 'teleport': this.moveN = m.n; this.player.teleport(m.pos); break;
     }
   }
 
@@ -351,7 +411,7 @@ class Game {
     requestAnimationFrame((t) => this.loop(t));
     const dt = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
-    if (this.inGame) {
+    if (this.inGame && !this.offline) {
       const busy = this.busy();
       const input = busy ? { jumpHeld: false } : {
         left: this.keys.has('KeyA') || this.keys.has('ArrowLeft'),
@@ -402,7 +462,7 @@ class Game {
     if (this.moveAccum < 1 / MOVE_HZ) return;
     this.moveAccum = 0;
     const p = this.player;
-    this.net.send({ t: 'move', pos: [p.x, p.y], facing: p.facing, anim: { moving: p.moving, punch: p.consumePunch(), pa: p.punchAngle, pd: p.punchDist }, held: this.hud.getHeld() || 0 });
+    this.net.send({ t: 'move', pos: [p.x, p.y], facing: p.facing, anim: { moving: p.moving, punch: p.consumePunch(), pa: p.punchAngle, pd: p.punchDist }, held: this.hud.getHeld() || 0, ts: p.simT, n: this.moveN });
   }
 
   render() {

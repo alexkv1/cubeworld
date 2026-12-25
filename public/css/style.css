@@ -68,7 +68,7 @@ canvas { image-rendering: auto; }
 .wm-id { flex: 1; }
 .wm-name { font-weight: 900; font-size: 18px; }
 .wm-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
-#wm-logout { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); font-size: 16px; }
+#wm-logout, #wm-password { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); font-size: 16px; }
 .wm-door { text-align: center; font-size: 54px; margin: 10px 0 2px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.4)); }
 .wm-prompt { text-align: center; font-weight: 800; font-size: 17px; margin-bottom: 12px; }
 .wm-go { display: flex; gap: 8px; }
@@ -238,6 +238,13 @@ canvas { image-rendering: auto; }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 .mbtn { padding: 10px 20px; border-radius: 10px; border: 0; font-weight: 800; background: var(--sel); color: #052235; }
 .mbtn-ghost { padding: 10px 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--blue-d); color: var(--ink); }
+
+/* ---- connection lost ---- */
+#net-status { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px;
+  padding: 10px 18px; border-radius: 14px; background: rgba(16,34,64,.95); border: 2px solid var(--gold); color: var(--ink); font-size: 14px; box-shadow: var(--shadow); }
+#net-status .spin { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--gold); animation: net-spin .8s linear infinite; }
+@keyframes net-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #net-status .spin { animation-duration: 4s; } }
 
 /* ---- Sign / display popup ---- */
 #sign-pop { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 45;
