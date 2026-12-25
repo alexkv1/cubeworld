@@ -16,6 +16,8 @@ const TRY_EVERY = 2200, NEAR = 8, FAR = 19;         // how often, and how far fr
 const DOOR = 10;                                    // none appear this close to the Main Door
 const SIGHT = 11, FORGET = 26, SAFE_MS = 900, REST_MS = 6000, BOSS_MS = 300000;
 const cap = (players) => Math.min(14, 4 + players * 2);
+// Near the Main Door, new players meet few monsters, and none right after a knock-out.
+const NEW_LEVEL = 5, QUIET_MS = 60000;
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 export function makeMobs(g) {
@@ -70,7 +72,8 @@ export function makeMobs(g) {
     for (const c of everyone) {
       const [px, py] = c.player.pos, people = w.open ? targets(room.nearby(px)) : everyone;
       let near = 0; if (room.mobs) for (const m of room.mobs.values()) if (!w.open || Math.abs(m.x - px) < 48) near++;
-      if (near >= cap(people.length)) continue;
+      const fresh = w.open && !tierAt(px) && g.levelFor(c.profile.xp || 0) < NEW_LEVEL;
+      if (near >= (fresh ? 1 + people.length : cap(people.length)) || (fresh && Date.now() < (c.quietUntil || 0))) continue;
       for (let i = 0; i < 12; i++) {
         const x = Math.floor(px + rnd(-FAR, FAR)), y = Math.floor(py + rnd(-9, 9)), depth = y - w.surfaceAt(x), out = depth < OUTDOORS;
         if (x < w.minX + 1 || x >= w.maxX - 1 || y < 2 || y >= w.h - 2 || (out && !night && !(w.open && tierAt(x))) || calm(w, x, y) || Math.hypot(x - w.spawn.x, y - w.spawn.y) < DOOR) continue;
@@ -148,7 +151,7 @@ export function makeMobs(g) {
   }
   // Back to the last checkpoint, whatever the reason.
   function knockOut(ws, how) {
-    ws.hp = PLAYER_HP; ws.safeUntil = Date.now() + 3000; g.send(ws, { t: 'vital', hp: PLAYER_HP, died: true });
+    ws.hp = PLAYER_HP; ws.safeUntil = Date.now() + 3000; ws.quietUntil = Date.now() + QUIET_MS; g.send(ws, { t: 'vital', hp: PLAYER_HP, died: true });
     g.games.stopRace(ws); g.items.stop(ws); g.tellRoom(ws.roomRef, `💫 ${ws.profile.name} ${how}.`, ws);
     const s = ws.roomRef.world.spawn, back = ws.player.motion.checkpoints.filter(([x, y]) => !g.barredAt(ws, Math.floor(x), y - 1)).at(-1);
     g.teleport(ws, [...(back || [s.x, s.y])]);
