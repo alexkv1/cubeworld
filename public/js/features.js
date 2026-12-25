@@ -31,7 +31,7 @@ export class Features {
     this.flakes = Array.from({ length: 130 }, ((r) => () => ({ x: r(), y: r(), v: 0.6 + r() * 0.6, p: r() * TAU }))(rand(11)));
     this.reset();
   }
-  reset() {
+  reset() { this.star = null;
     this.tiles = new Map(); // "x,y" -> { x, y, ...public tile data }
     this.meta = {}; this.bubbles = new Map(); this.emotes = new Map(); this.lines = new Map(); this.sparks = []; this.step = null; this.columns = null;
     this.mobs.clear(); this.pets = new Map(); this.race = null; this.battle = { on: false, hearts: new Map() };
@@ -55,6 +55,7 @@ export class Features {
       case 'fish': if (m.x === null) this.lines.delete(m.id); else { this.lines.set(m.id, { x: m.x, y: m.y, bit: 0 }); play('splash'); } return true;
       case 'bite': { const l = this.lines.get(m.id); if (l) l.bit = performance.now(); if (m.id === this.game.myId) { play('bite'); hud.toast('🎣 A bite! Click now!'); } return true; }
       case 'fx': this.effect(m); return true;
+      case 'star': this.star = m.at; return true;
       case 'race':
         if (m.on) this.race = { from: m.go ? performance.now() : null }; else { this.race = m.ms ? { took: m.ms, until: performance.now() + 4000 } : null; if (m.ms) play('level'); }
         if (m.go) play('bite'); return true;
@@ -216,7 +217,7 @@ export class Features {
       const s = p.size * T; ctx.globalAlpha = Math.min(1, 2 * (1 - p.age / p.life)); ctx.fillStyle = p.color; const w = p.spin ? s * Math.abs(Math.cos(p.age * p.spin)) : s; ctx.fillRect(x - w / 2, y - s / 2, w, s);
     }
     ctx.globalAlpha = 1;
-    this.drawWeather(ctx, cam, time, depth); this.drawGames(ctx, cam, X, Y, now); this.mobs.drawFront(ctx, cam);
+    this.drawStarSign(ctx, cam, time); this.drawWeather(ctx, cam, time, depth); this.drawGames(ctx, cam, X, Y, now); this.mobs.drawFront(ctx, cam);
     for (const [id, e] of this.emotes) {
       const age = now - e.at, p = age < EMOTE_MS && this.spot(id); if (!p) { this.emotes.delete(id); continue; }
       const k = Math.min(1, age / 160), s = Math.round(T * 0.62); ctx.save(); ctx.globalAlpha = Math.min(1, (EMOTE_MS - age) / 400); ctx.translate(X(p.x), Y(p.y - 1.75) - Math.sin(age / 200) * 3); ctx.scale(k, k);
@@ -229,6 +230,17 @@ export class Features {
       const x = Math.max(4, Math.min(cam.w - w - 4, X(p.x) - w / 2)), y = Math.max(4, Y(p.y - lift) - ht); ctx.globalAlpha = Math.min(1, age / 120, (BUBBLE_MS - age) / 500); ctx.drawImage(b.canvas, x, y, w, ht);
     }
     ctx.globalAlpha = 1;
+  }
+  // Points the way to a star that has fallen in the wilderness.
+  drawStarSign(ctx, cam, time) {
+    if (this.star === null || this.star === undefined) return;
+    const dx = this.star - this.game.player.x; if (Math.abs(dx) < cam.w / cam.TILE / 2 - 1) return;
+    const side = Math.sign(dx), text = `${Math.round(Math.abs(dx)).toLocaleString('en')} blocks`; ctx.font = '800 14px Nunito, system-ui, sans-serif';
+    const w = ctx.measureText(text).width + 58, x = side > 0 ? cam.w - w - 12 : 12, y = Math.round(cam.h * 0.36), push = Math.sin(time * 4) * 2 * side;
+    ctx.fillStyle = 'rgba(12,36,48,0.86)'; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, y, w, 34, 17); ctx.fill(); ctx.stroke();
+    const ax = side > 0 ? x + w - 16 : x + 16; ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(ax + 6 * side + push, y + 17); ctx.lineTo(ax - 4 * side + push, y + 10); ctx.lineTo(ax - 4 * side + push, y + 24); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.fillText(text, side > 0 ? x + 32 : x + 30, y + 22);
+    const sx = side > 0 ? x + 18 : x + w - 16; ctx.fillStyle = '#ffd23f'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 4 : 8.5; ctx.lineTo(sx + Math.cos(a) * r, y + 17 + Math.sin(a) * r); } ctx.fill();
   }
   drawWeather(ctx, cam, time, depth) {
     const k = this.meta.weather, a = 1 - Math.min(1, depth * 3); if (!k || a <= 0) return;

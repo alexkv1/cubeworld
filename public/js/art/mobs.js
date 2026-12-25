@@ -35,6 +35,31 @@ const PAINT = {
     ctx.save(); ctx.translate(0.6, -23.4 + Math.abs(k) * 0.8); cel(ctx, 'M-7.6 -0.6C-8 -6 -4 -8 0 -8S8 -6 7.6 -0.6C7.4 2 5.4 2.8 4.8 3.4V6.4H-3.4V3.4C-5 2.8 -7.4 2 -7.6 -0.6Z', P, S);
     for (const x of [-1.8, 4.2]) { el(ctx, x, -1, 2.3, 2.6); fill(ctx, INK); el(ctx, x + 0.3, -1, 0.9); fill(ctx, '#6fe8ff'); } for (const x of [-1, 1, 3]) line(ctx, [x, 3.6, x, 6], INK, 1); ctx.restore();
   },
+  frost(ctx, t, m) {
+    const q = m.air ? -1.6 : Math.sin(t * 5) * 1.1, w = 12.8 + q, h = 17.6 - q * 1.6, I = pal('#d6f4ff');
+    for (const [x, y, r, a] of [[-7, -h * 0.82, 7, -0.5], [0, -h * 0.94, 9, 0], [7, -h * 0.82, 6.4, 0.5]]) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); cel(ctx, `M-2.8 3L0 ${-r}L2.8 3Z`, I, { ...S, w: 1.5 }); ctx.restore(); }
+    jelly(ctx, w, h, '#6cc8f4'); eye(ctx, 1.6, -h * 0.5, 2.7); eye(ctx, 8, -h * 0.5, 2.7); brow(ctx, 1.4, -h * 0.5 - 4.2, 2.4, 0.9); brow(ctx, 8.4, -h * 0.5 - 4.2, 2.4, -0.9); curve(ctx, `M2 ${-h * 0.2}Q4.8 ${-h * 0.3} 7.6 ${-h * 0.2}`, INK, 1.6);
+  },
+  magma(ctx, t, m) {
+    const q = m.air ? -1.8 : Math.sin(t * 5) * 1.2, w = 14.6 + q, h = 21 - q * 1.6; glow(ctx, 0, -h / 2, 24, '#ff7a1f', 0.45); jelly(ctx, w, h, '#ff7a2a');
+    for (const d of [`M${-w * 0.8} ${-h * 0.3}L${-w * 0.45} ${-h * 0.46}L${-w * 0.5} ${-h * 0.7}L${-w * 0.1} ${-h * 0.86}`, `M${w * 0.2} ${-h * 0.94}L${w * 0.5} ${-h * 0.8}`]) { curve(ctx, d, '#5a2030', 4); curve(ctx, d, '#ffe36b', 1.4); }
+    eye(ctx, 2, -h * 0.48, 2.9); eye(ctx, 9, -h * 0.48, 2.9); brow(ctx, 1.6, -h * 0.48 - 4.4, 2.8, 1.4); brow(ctx, 9.6, -h * 0.48 - 4.4, 2.8, -1.4);
+    cel(ctx, `M2 ${-h * 0.24}Q6 ${-h * 0.14} 11 ${-h * 0.25}Q8 ${-h * 0.05} 2 ${-h * 0.24}Z`, pal('#5a1a2a'), { w: 1.4 });
+  },
+  scorp(ctx, t, m) {
+    const k = m.moving ? Math.sin(t * 16) : 0, P = pal('#d08a3a'), D = pal('#a8622a');
+    for (const x of [-7, -2, 3]) for (const s of [-1, 1]) line(ctx, [x, -5, x + s * 3 + k * s * 1.6, -0.6], INK, 2.2);
+    const sway = Math.sin(t * 4) * 1.4; for (const [x, y, r] of [[-11, -8, 4], [-15, -13, 3.7], [-14.4 + sway * 0.4, -18.4, 3.4], [-9.6 + sway, -21.4, 3]]) cel(ctx, E(x, y, r, r), D, { ...S, w: 1.5 });
+    cel(ctx, `M${-8 + sway} -24.4L${-0.6 + sway} -20.4L${-7.4 + sway} -18.6Z`, pal('#f0506a'), { ...S, w: 1.4 });
+    cel(ctx, 'M-12 -4C-12 -11 -4 -13 2 -12.4S12 -9 12 -5C9 -1.4 -9 -1.4 -12 -4Z', P, { ...S, in: (c) => { for (const x of [-6, -1, 4]) curve(c, `M${x} -13Q${x + 2.4} -7 ${x} -1`, D.dk, 1.3); } });
+    for (const y of [-3.4, -10]) { line(ctx, [10, -6, 14.4, y], INK, 2.6); cel(ctx, `M13 ${y + 2.4}C12 ${y - 3} 18 ${y - 4.4} 19.6 ${y - 1.6}L16 ${y - 0.6}L19.4 ${y + 1.6}C17.6 ${y + 4} 14 ${y + 4} 13 ${y + 2.4}Z`, P, { ...S, w: 1.4 }); }
+    eye(ctx, 6, -9.6, 1.9); eye(ctx, 10, -9, 1.7);
+  },
+  star(ctx, t) {
+    const a = t * 0.9, r = 17, pts = []; for (let i = 0; i < 10; i++) { const q = -Math.PI / 2 + i * Math.PI / 5 + Math.sin(a) * 0.08, d = i % 2 ? r * 0.52 : r; pts.push(`${i ? 'L' : 'M'}${(Math.cos(q) * d).toFixed(2)} ${(Math.sin(q) * d - 18).toFixed(2)}`); }
+    glow(ctx, 0, -18, 30, '#ffe98a', 0.55 + Math.sin(t * 3) * 0.12); cel(ctx, E(0, -1.4, 17, 3.4), pal('#7a5638'), { ...S, w: 1.6 });
+    cel(ctx, pts.join('') + 'Z', pal('#ffd23f'), { ...S, w: 2, sh: [-3, -3.4], li: [2.4, 3] }); el(ctx, -4, -18.4, 1.7, 2.6); fill(ctx, INK); el(ctx, 4, -18.4, 1.7, 2.6); fill(ctx, INK); curve(ctx, 'M-2.6 -13.4Q0 -11.6 2.6 -13.4', INK, 1.5);
+  },
   king(ctx, t, m) {
     const q = m.air ? -4 : Math.sin(t * 3.4) * 2.2, w = 42 + q, h = 58 - q * 1.5; glow(ctx, 0, -h / 2, 62, '#8fffb0', 0.22); jelly(ctx, w, h, '#36b88a');
     eye(ctx, 4, -h * 0.55, 6.6); eye(ctx, 23, -h * 0.55, 6.6); ctx.save(); line(ctx, [-5, -h * 0.55 - 12, 11, -h * 0.55 - 7], INK, 4); line(ctx, [16, -h * 0.55 - 7, 32, -h * 0.55 - 12], INK, 4); ctx.restore();
@@ -46,7 +71,7 @@ const PAINT = {
 // Drawn into small canvases, 14 poses a second, and reused by every one alike.
 const cache = new Map(), FPS = 14, LOOP = 26;
 export function drawMob(ctx, kind, x, y, T, face, time, m, hurt, res) {
-  const f = Math.floor(time * FPS) % LOOP, k = `${kind}|${f}|${m.air ? 1 : 0}${m.moving ? 1 : 0}${hurt ? 1 : 0}|${T}|${res}`, big = MOBS[kind].boss, W = (big ? 4.4 : 1.7) * T, H = (big ? 3.6 : 1.5) * T; let c = cache.get(k);
+  const f = Math.floor(time * FPS) % LOOP, k = `${kind}|${f}|${m.air ? 1 : 0}${m.moving ? 1 : 0}${hurt ? 1 : 0}|${T}|${res}`, big = MOBS[kind].boss, W = (big ? 4.4 : 2) * T, H = (big ? 3.6 : 1.6) * T; let c = cache.get(k);
   if (!c) {
     if (cache.size > 500) cache.clear();
     c = document.createElement('canvas'); c.width = Math.ceil(W * res); c.height = Math.ceil(H * res); const q = c.getContext('2d'); q.setTransform(T * res / 32, 0, 0, T * res / 32, W * res / 2, (H - 0.1 * T) * res); PAINT[kind](q, f / FPS * TAU / 6, m);

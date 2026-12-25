@@ -27,7 +27,7 @@ import { WORLDS_DIR, DATA_DIR, readJson, writeFileSafe } from './storage.js';
 import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
-import { getBlockDef, isUnbreakable, blockSpecial, isSolid } from '../shared/blocks.js';
+import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre } from '../shared/blocks.js';
 import { recycleValue } from '../shared/economy.js';
 import { makeFeatures } from './features/index.js';
 const CRACK_TTL = 2000; // a crack resets if nobody hits the block for 2s (Growtopia)
@@ -446,7 +446,7 @@ function applyBreak(ws, x, y, layer) {
   broadcast(room, { t: 'block', x, y, type: 0, layer, by: ws.player.id });
   if (layer === 'fg') features.broken(ws, x, y, cur);
   room.markDirty();
-  gainXp(ws, 1); features.track(ws, 'break');
+  gainXp(ws, 1); features.track(ws, 'break'); if (isOre(cur)) features.track(ws, 'ore');
 
   // Drops (Growtopia-style): independent rolls, so a break may yield the block,
   // a seed, gems, nothing, or any combination.
@@ -460,7 +460,7 @@ function applyBreak(ws, x, y, layer) {
   } else if (special && !def.growable) {
     spawnDrop(room, 'item', cur, 1, cx, cy); // locks and machines always return to you
   } else {
-    if (R() < 0.45) spawnDrop(room, 'item', cur, 1, cx, cy);                                      // the block
+    if (R() < (isOre(cur) ? 1 : 0.45)) spawnDrop(room, 'item', cur, 1, cx, cy);                                      // the block
     if (layer === 'fg' && def.growable && R() < 0.28) spawnDrop(room, 'item', seedIdFor(cur), 1, cx + 0.25, cy); // a seed
     if (layer === 'fg' && def.gems > 0) spawnDrop(room, 'gem', null, def.gems + ((R() * def.gems) | 0), cx, cy); // gem rock
     else if (layer === 'fg' && R() < 0.2) spawnDrop(room, 'gem', null, 1 + ((R() * 2) | 0), cx - 0.1, cy);        // 1–2 gems

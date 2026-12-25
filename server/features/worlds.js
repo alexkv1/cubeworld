@@ -137,16 +137,20 @@ export function makeWorlds(g) {
     if (L.owner !== me && !g.isStaff(ws.profile)) return lockInfo(ws, 'Area lock', L.owner, !!L.isPublic, (L.access || []).includes(me));
     L.access ||= [];
     g.dialogs.open(ws, { key: 'arealock', title: 'Edit area lock', icon: 'lock', rows: [
+      { t: 'input', name: 'title', label: 'Name of this place', value: L.title || '', max: 24, ph: 'Shown above the lock' },
       { t: 'note', text: `Protects ${L.x1 - L.x0 + 1} by ${L.y1 - L.y0 + 1} blocks, with the lock in the middle.` },
       { t: 'check', name: 'public', label: 'Let anyone build and break in this area', value: !!L.isPublic },
       { t: 'check', name: 'air', label: 'Protect blocks only, not empty space', value: !!L.air },
+      { t: 'check', name: 'calm', label: 'Keep monsters out', value: !!L.calm },
       ...accessRows(L.access), ...addRow(ws, L.access, L.owner),
+      ...(room.world.open && L.owner === me && (ws.profile.bases || []).length > 1 ? [{ t: 'buttons', items: [['share', 'Same people at all my locks']] }] : []),
       { t: 'heading', text: 'Blacklist' },
       ...((L.banned || []).length ? L.banned.map((n) => ({ t: 'player', name: n, sub: 'Can’t enter this area', btns: [[`allow:${n}`, 'Allow again']] })) : [{ t: 'note', text: 'Nobody. Use the Wrench on a player in this area to blacklist them.' }]),
     ], ok: 'Save', cancel: 'Close' }, (b, f) => {
       if (ws.roomRef !== room || !room.world.locks.includes(L) || (L.owner !== me && !g.isStaff(ws.profile))) return;
-      L.isPublic = f.bool('public'); L.air = f.bool('air'); edit(L.access, b, ws);
+      L.isPublic = f.bool('public'); L.air = f.bool('air'); L.calm = f.bool('calm'); L.title = g.cleanChat(f.str('title', 24)) || undefined; edit(L.access, b, ws);
       const [cmd, name] = b.split(':'); if (cmd === 'allow' || cmd === 'add') L.banned = (L.banned || []).filter((n) => n !== name);
+      if (b === 'share' && room.world.open && L.owner === me) g.say(ws, `✔ ${g.bases.share(ws, L)} other locks now have the same people and blacklist.`);
       room.markDirty(); g.broadcast(room, { t: 'lock_update', lock: L }); // who may pass its doors
       if (b === 'ok') g.say(ws, '✔ Lock saved.'); else areaLock(ws, x, y);
     });

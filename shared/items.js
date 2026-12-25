@@ -2,7 +2,7 @@
 // tools and cosmetics. Shared by server and browser.
 import { BLOCKS, getBlockDef, blockHardness, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, DIAMOND_LOCK, SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, PORTAL, GATE,
   VENDING, DISPLAY, STORAGE, DONATION, MAILBOX, BULLETIN, DICE, MUSIC, JAMMER, PASSDOOR, CHICKEN, COW, GEMMACHINE,
-  WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE } from './blocks.js';
+  WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE, FURNACE } from './blocks.js';
 export { DIAMOND_LOCK };
 export const WORLD_LOCK = 38;
 
@@ -85,6 +85,13 @@ export const GEL = 850, BAT_WING = 851, GLOW_CAP = 852, OLD_BONE = 853, POTION =
 for (const [id, name, tile, rarity, info] of [
   [GEL, 'Slime Gel', 'mat_gel', 1, 'Dropped by slimes. Used in crafting.'], [BAT_WING, 'Bat Wing', 'mat_wing', 2, 'Dropped by cave bats. Used in crafting.'],
   [GLOW_CAP, 'Glow Cap', 'mat_cap', 2, 'Dropped by shroomlings. Used in crafting.'], [OLD_BONE, 'Old Bone', 'mat_bone', 3, 'Dropped by rattlebones, deep down. Used in crafting.'],
+]) reg({ id, name, kind: 'material', stack: 200, tile, rarity, info });
+// From the wilderness: smelted ore (server/features/furnace.js) and what its own monsters drop
+export const IRON_BAR = 857, GOLD_BAR = 858, STAR_SHARD = 859, MAGMA_CORE = 860, FROST_SHARD = 861, STINGER = 862;
+for (const [id, name, tile, rarity, info] of [
+  [IRON_BAR, 'Iron Bar', 'mat_iron', 2, 'Smelted from iron ore in a Furnace. Used for gear.'], [GOLD_BAR, 'Gold Bar', 'mat_gold', 3, 'Smelted from gold ore in a Furnace. Used for gear.'],
+  [STAR_SHARD, 'Star Shard', 'mat_star', 4, 'From a star that fell in the wilderness. Used for rare gear.'], [MAGMA_CORE, 'Magma Core', 'mat_magma', 4, 'Dropped by magma slimes, very deep in the wilderness. Used for gear.'],
+  [FROST_SHARD, 'Frost Shard', 'mat_frost', 3, 'Dropped by frost slimes in snowy lands. Used at a Furnace.'], [STINGER, 'Stinger', 'mat_stinger', 3, 'Dropped by scorplings in the desert. Used at a Furnace.'],
 ]) reg({ id, name, kind: 'material', stack: 200, tile, rarity, info });
 reg({ id: MEDKIT, name: 'Medical Kit', kind: 'material', stack: 200, tile: 'mat_kit', rarity: 1, info: 'Used at a Clinic Bed, one per patient.' });
 use(POTION, 'Healing Potion', 'use_potion', 'heal', { hp: 50, rarity: 2, info: 'Drink it to get 50 health back.' });
@@ -194,9 +201,18 @@ cos(666, 'Cyber Suit',     'body', 'spacesuit',{ color: '#19b9ff', rarity: 5 });
 
 cos(BONE_SWORD, 'Bone Sword',        'hand', 'sword', { color: '#efe6d0', rarity: 3 });
 cos(ROYAL_SWORD, 'Royal Slime Sword', 'hand', 'sword', { color: '#6fe07a', rarity: 6 });
-for (const id of [BONE_SWORD, ROYAL_SWORD]) ITEMS[id].event = true; // made or won, never in packs
-for (const [id, damage] of [[640, 11], [BONE_SWORD, 16], [646, 21], [ROYAL_SWORD, 26], [647, 32]]) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. Hits monsters for about ${damage}.` });
-for (const [id, armor] of [[661, 0.25], [666, 0.3], [665, 0.4]]) Object.assign(ITEMS[id], { armor, info: `Worn on your body. Monsters hurt you ${armor * 100}% less.` });
+// Forged at a Furnace
+export const IRON_SWORD = 870, RUBY_SWORD = 871, DIAMOND_SWORD = 872, STAR_SWORD = 873, IRON_ARMOR = 874, EMERALD_ARMOR = 875, DIAMOND_ARMOR = 876;
+cos(IRON_SWORD, 'Iron Sword',       'hand', 'sword', { color: '#c6ccd8', rarity: 2 });
+cos(RUBY_SWORD, 'Ruby Sword',       'hand', 'sword', { color: '#f0506a', rarity: 4 });
+cos(DIAMOND_SWORD, 'Diamond Sword', 'hand', 'sword', { color: '#6fe6de', rarity: 6 });
+cos(STAR_SWORD, 'Starfall Blade',   'hand', 'sword', { color: '#ffe06a', rarity: 7 });
+cos(IRON_ARMOR, 'Iron Armor',       'body', 'armor', { color: '#a4acbc', rarity: 2 });
+cos(EMERALD_ARMOR, 'Emerald Armor', 'body', 'armor', { color: '#3fc46e', rarity: 5 });
+cos(DIAMOND_ARMOR, 'Diamond Armor', 'body', 'armor', { color: '#6fdcea', rarity: 6 });
+for (const id of [BONE_SWORD, ROYAL_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR]) ITEMS[id].event = true; // made or won, never in packs
+for (const [id, damage] of [[640, 11], [IRON_SWORD, 14], [BONE_SWORD, 16], [646, 21], [RUBY_SWORD, 23], [ROYAL_SWORD, 26], [DIAMOND_SWORD, 29], [647, 32], [STAR_SWORD, 36]]) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. Hits monsters for about ${damage}.` });
+for (const [id, armor] of [[IRON_ARMOR, 0.15], [661, 0.25], [666, 0.3], [EMERALD_ARMOR, 0.32], [DIAMOND_ARMOR, 0.38], [665, 0.4]]) Object.assign(ITEMS[id], { armor, info: `Worn on your body. Monsters hurt you ${armor * 100}% less.` });
 
 export const COSMETIC_SLOTS = ['hat', 'face', 'back', 'hand', 'feet', 'body', 'pet'];
 export const ALL_COSMETICS = Object.values(ITEMS).filter((i) => i.kind === 'cosmetic' && i.slot !== 'pet' && !i.event); // what packs hold
@@ -295,7 +311,7 @@ export const SHOP = [
   { id: WEATHER_SNOW, price: 1000, cat: 'machines' }, { id: WEATHER_SUNSET, price: 1000, cat: 'machines' }, { id: WEATHER_SPACE, price: 2500, cat: 'machines' },
   { id: RACE_START, price: 200, cat: 'machines' }, { id: RACE_FINISH, price: 200, cat: 'machines' }, { id: BATTLE, price: 800, cat: 'machines', also: 'blocks' },
   { id: MANNEQUIN, price: 300, cat: 'machines' }, { id: COLLECTOR, price: 4000, cat: 'machines' },
-  { id: CLINIC, price: 1200, cat: 'machines' }, { id: STOVE, price: 900, cat: 'machines' }, { id: MEDKIT, price: 30, cat: 'tools' }, { id: POTION, price: 60, cat: 'tools' },
+  { id: CLINIC, price: 1200, cat: 'machines' }, { id: STOVE, price: 900, cat: 'machines' }, { id: FURNACE, price: 150, cat: 'machines', also: 'blocks' }, { id: MEDKIT, price: 30, cat: 'tools' }, { id: POTION, price: 60, cat: 'tools' },
   { id: BLAST_DESERT, price: 2500, cat: 'tools' }, { id: BLAST_ICE, price: 2500, cat: 'tools' }, { id: BLAST_CANDY, price: 2500, cat: 'tools' },
   { id: 15, price: 15, cat: 'blocks' },
   // packs (the main way to get colours, rare clothes & rare wings)

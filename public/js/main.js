@@ -661,7 +661,7 @@ class Game {
       const own = l.owner === this.myName, may = own || l.isPublic || (l.access || []).includes(this.myName);
       if (this.drawArea(ctx, cam, l, may ? '88,206,120' : '255,120,90', grid)) {
         ctx.fillStyle = may ? '#7CFC6B' : '#ff9f43';
-        ctx.fillText(barredFrom(l, this.myName) ? `⛔ ${l.owner} keeps you out` : '🔒 ' + l.owner, Math.round((l.x0 - cam.x) * TILE + cam.w / 2) + 5, Math.round((l.y0 - cam.y) * TILE + cam.h / 2) - 5);
+        ctx.fillText(barredFrom(l, this.myName) ? `⛔ ${l.owner} keeps you out` : `🔒 ${l.title ? `${l.title} (${l.owner})` : l.owner}`, Math.round((l.x0 - cam.x) * TILE + cam.w / 2) + 5, Math.round((l.y0 - cam.y) * TILE + cam.h / 2) - 5);
       }
     }
     if (!lock || !this.aim || !this.aim.inReach) return;

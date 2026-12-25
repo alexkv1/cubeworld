@@ -28,6 +28,7 @@ export function makeBases(g) {
     const w = ws.roomRef.world;
     if (NEED_LOCK.has(special) && !(lockAt(w.locks, x, y) && allowedAt(w, w.locks, ws.profile.name, x, y))) return 'Lock this spot first. Here, machines need to stand inside your lock.';
     if (special !== 'lock') return null;
+    if (g.stars.near(x, y)) return 'A fallen star lies here. It is for everyone, so lock this spot later.';
     if (keepOff) return `Everyone arrives here. Walk at least ${keepOff} blocks from the Main Door to lock a base.`;
     if (mine(ws).length >= MAX_LOCKS) return `You already have ${MAX_LOCKS} locks in the wilderness. Remove one first.`;
     return null;
@@ -41,6 +42,13 @@ export function makeBases(g) {
   function full(w, L) {
     for (const k in w.tiles) { const [x, y] = k.split(',').map(Number); if (x >= L.x0 && x <= L.x1 && y >= L.y0 && y <= L.y1 && g.blocks.holds(w, x, y)) return 'Empty the machines inside this lock first.'; }
     return null;
+  }
+
+  // Copy who may build, and who may not enter, to the player's other locks.
+  function share(ws, L) {
+    const room = ws.roomRef, others = mine(ws).map((b) => lockOf(room.world, b)).filter((o) => o !== L);
+    for (const o of others) { o.access = [...(L.access || [])]; o.banned = [...(L.banned || [])]; g.broadcast(room, { t: 'lock_update', lock: o }); }
+    return others.length;
   }
 
   // Room for a player in or next to the lock, or null.
@@ -63,7 +71,7 @@ export function makeBases(g) {
       { t: 'text', text: 'One endless world for everyone. Anyone can build and break here, except inside somebody’s lock.' },
       { t: 'note', text: `You are ${where(ws.player.pos[0])}.` },
       { t: 'bar', label: 'Your locks', value: list.length, max: MAX_LOCKS },
-      ...list.map((b, i) => ({ t: 'item', id: ITEM[b.type], text: getItem(ITEM[b.type]).name, sub: where(b.x + 0.5), btn: [`go:${i}`, 'Go there'] })),
+      ...list.map((b, i) => ({ t: 'item', id: ITEM[b.type], text: (lockOf(room.world, b) || {}).title || getItem(ITEM[b.type]).name, sub: where(b.x + 0.5), btn: [`go:${i}`, 'Go there'] })),
       ...(list.length ? [] : [{ t: 'note', text: 'Find a nice spot and place a Small, Big or Huge Lock to keep it. The Store sells them.' }]),
       { t: 'buttons', items: [['door', 'Go to the Main Door']] },
     ], cancel: 'Close' }, (b) => {
@@ -77,5 +85,5 @@ export function makeBases(g) {
     if (!ws.roomRef || !ws.roomRef.world.open) g.say(ws, 'Your bases are in the wilderness. Go there first.'); else go(ws, mine(ws).at(-1));
     return true;
   }
-  return { refuse, add, remove, full, where, open, command };
+  return { share, refuse, add, remove, full, where, open, command };
 }

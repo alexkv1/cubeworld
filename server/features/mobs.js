@@ -5,8 +5,10 @@
 // with a wall is safe. World owners can switch monsters off and on.
 import { isSolid } from '../../shared/blocks.js';
 import { getItem, GEL } from '../../shared/items.js';
-import { MOBS, PLAYER_HP, SWING_MS, SWING_REACH, NATURAL_WALLS, attackPower } from '../../shared/mobs.js';
-import { columnOf } from '../openworld.js';
+import { MOBS, PLAYER_HP, SWING_MS, SWING_REACH, NATURAL_WALLS, MAX_LEVEL, stronger, attackPower } from '../../shared/mobs.js';
+import { lockAt } from '../../shared/access.js';
+import { tierAt } from '../../shared/wild.js';
+import { columnOf, biomeAt } from '../openworld.js';
 import { addItem, addGems, removeItem, canHold } from '../profiles.js';
 
 const GRAVITY = 30, FALL = 13, OUTDOORS = 5;       // rows below the surface that still count as outdoors
@@ -33,10 +35,12 @@ export function makeMobs(g) {
   }
   // monsters leave you alone while you read a dialog, but not forever
   const targets = (all) => [...all].filter((c) => !c.player.ghost && !c.trade && !(c.dialog && Date.now() - c.dialog.at < 60000));
-  const view = (m) => ({ id: m.id, k: m.kind, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp });
+  const view = (m) => ({ id: m.id, k: m.kind, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp, ...(m.lv ? { lv: m.lv, max: m.max } : {}) });
 
-  function add(room, kind, x, y) {
-    const k = MOBS[kind], m = { id: nextId++, kind, k, x, y, vx: 0, vy: 0, face: 1, hp: k.hp, wait: rnd(0.3, 1.2), hitBy: new Map(), born: Date.now(), seen: Date.now(), stuck: 0 };
+  // In the wilderness: one level for every 22 rows down, and one for every tier out.
+  const levelAt = (w, x, depth) => (w.open ? Math.min(MAX_LEVEL, Math.floor(Math.max(0, depth) / 22) + tierAt(x)) : 0);
+  function add(room, kind, x, y, lv = 0) {
+    const k = MOBS[kind], s = stronger(k, lv), m = { lv, max: s.hp, dmg: s.dmg, pay: s.pay, id: nextId++, kind, k, x, y, vx: 0, vy: 0, face: 1, hp: s.hp, wait: rnd(0.3, 1.2), hitBy: new Map(), born: Date.now(), seen: Date.now(), stuck: 0 };
     (room.mobs ||= new Map()).set(m.id, m); m.column = columnOf(x); g.broadcast(room, { t: 'mob', ...view(m) }); return m;
   }
   function remove(room, m, dead = false) { room.mobs.delete(m.id); g.broadcast(room, { t: 'mobgone', id: m.id, dead }, null, m.column * 32); }
@@ -49,7 +53,17 @@ export function makeMobs(g) {
     for (const c of was) if (!now.has(c)) g.send(c, { t: 'mobgone', id: m.id });
   }
 
+  const calm = (w, x, y) => { const L = lockAt(w.locks, x, y); return !!L && !!L.calm; }; // its owner keeps monsters out
+
   // --- appearing ----------------------------------------------------------------
+  // The wilderness has its own kinds: by the land above, and near the lava.
+  function wildKind(x, depth, out) {
+    const r = Math.random(), land = biomeAt(x);
+    if (depth > 74 && r < 0.4) return 'magma';
+    if (depth < 34 && land === 'snow' && r < 0.6) return 'frost';
+    if (depth < 34 && land === 'desert' && r < 0.6) return 'scorp';
+    return out ? 'slime' : kindFor(depth);
+  }
   function kindFor(depth) { const r = Math.random(); return depth < 12 ? (r < 0.6 ? 'slime' : 'bat') : depth < 22 ? (r < 0.3 ? 'slime' : r < 0.6 ? 'bat' : 'shroom') : r < 0.2 ? 'bat' : r < 0.5 ? 'shroom' : 'bones'; }
   function appear(room) {
     const w = room.world, night = w.meta.weather === 'night', everyone = targets(room.members);
@@ -59,12 +73,12 @@ export function makeMobs(g) {
       if (near >= cap(people.length)) continue;
       for (let i = 0; i < 12; i++) {
         const x = Math.floor(px + rnd(-FAR, FAR)), y = Math.floor(py + rnd(-9, 9)), depth = y - w.surfaceAt(x), out = depth < OUTDOORS;
-        if (x < w.minX + 1 || x >= w.maxX - 1 || y < 2 || y >= w.h - 2 || (out && !night) || Math.hypot(x - w.spawn.x, y - w.spawn.y) < DOOR) continue;
+        if (x < w.minX + 1 || x >= w.maxX - 1 || y < 2 || y >= w.h - 2 || (out && !night && !(w.open && tierAt(x))) || calm(w, x, y) || Math.hypot(x - w.spawn.x, y - w.spawn.y) < DOOR) continue;
         if (!NATURAL_WALLS.has(w.get(x, y, 'bg')) || w.get(x, y, 'fg')) continue;
-        const kind = out ? 'slime' : kindFor(depth), k = MOBS[kind];
+        const kind = w.open ? wildKind(x, depth, out) : out ? 'slime' : kindFor(depth), k = MOBS[kind];
         if (k.move !== 'fly' && !solid(w, x, y + 1)) continue;
         if (hits(w, x + 0.5, y + 1, k) || people.some((o) => Math.hypot(o.player.pos[0] - x, o.player.pos[1] - y) < NEAR)) continue;
-        add(room, kind, x + 0.5, y + 1); break;
+        add(room, kind, x + 0.5, y + 1, levelAt(w, x, depth)); break;
       }
     }
   }
@@ -77,7 +91,7 @@ export function makeMobs(g) {
     if (room.mobs && [...room.mobs.values()].some((m) => m.k.boss && (!w.open || Math.abs(m.x - px) < 100))) return g.say(ws, 'One king at a time!');
     const at = place(w, px, py); if (!at) return g.say(ws, 'The Slime King needs more open space than this.');
     if (!removeItem(ws.profile, item, 1)) return;
-    g.refresh(ws); add(room, 'king', at[0], at[1]); g.tellRoom(room, `👑 ${ws.profile.name} woke the Slime King!`, ws);
+    g.refresh(ws); add(room, 'king', at[0], at[1], w.open ? tierAt(at[0]) : 0); g.tellRoom(room, `👑 ${ws.profile.name} woke the Slime King!`, ws);
   }
   function place(w, px, py) { // room for the king, a few steps from a player
     for (const dx of [5, -5, 7, -7, 4, -4, 9, -9]) for (const dy of [0, -1, -2, 1, -3, 2, -5]) { const x = px + dx, y = Math.floor(py + dy); if (x > w.minX + 2 && x < w.maxX - 2 && y > 3 && !hits(w, x, y, MOBS.king)) return [x, y]; }
@@ -88,7 +102,9 @@ export function makeMobs(g) {
   function step(room, m, dt, now, people) {
     const w = room.world, k = m.k, cy = m.y - k.h / 2; let goal = null, best = k.boss ? 40 : SIGHT, close = Infinity;
     for (const c of people) { const d = Math.hypot(c.player.pos[0] - m.x, c.player.pos[1] - 0.47 - cy); close = Math.min(close, d); if (d < best) { best = d; goal = c; } }
+    if (k.move === 'none') { if (now > m.until) remove(room, m); return; } // a fallen star just lies there
     if (close < FORGET) m.seen = now;
+    if (!k.boss && calm(w, Math.floor(m.x), Math.floor(m.y - 0.1))) return remove(room, m);
     if (now - m.seen > 8000 || (k.boss && now - m.born > BOSS_MS) || m.y > w.h) { if (k.boss) g.tellRoom(room, 'The Slime King got bored and left.', m.x); return remove(room, m); }
     const dx = goal ? goal.player.pos[0] - m.x : 0, way = goal ? Math.sign(dx) || 1 : m.face, ground = hits(w, m.x, m.y + 0.06, k);
     m.wait -= dt;
@@ -102,7 +118,7 @@ export function makeMobs(g) {
           m.vx *= Math.max(0, 1 - dt * 12);
           if (m.wait <= 0) {
             if (k.boss && goal && best > 4) { m.stuck = Math.abs(m.x - (m.from ?? -99)) < 0.5 ? m.stuck + 1 : 0; m.from = m.x; if (m.stuck > 2 || best > 16) { const at = place(w, ...goal.player.pos); m.stuck = 0; if (at) { [m.x, m.y] = at; m.vx = m.vy = 0; } } }
-            m.vy = -rnd(9, k.boss ? 14 : 11.5); m.vx = m.push = (goal ? way : Math.random() < 0.5 ? -1 : 1) * rnd(2.4, k.boss ? 5 : 3.8); m.wait = goal ? rnd(0.9, 1.5) : rnd(1.6, 3.2); if (k.boss) m.wait *= 0.6 + 0.5 * m.hp / k.hp;
+            m.vy = -rnd(9, k.boss ? 14 : 11.5); m.vx = m.push = (goal ? way : Math.random() < 0.5 ? -1 : 1) * rnd(2.4, k.boss ? 5 : 3.8); m.wait = goal ? rnd(0.9, 1.5) : rnd(1.6, 3.2); if (k.boss) m.wait *= 0.6 + 0.5 * m.hp / m.max;
           }
         } else m.vx = m.push || 0; // keep pushing, so a hop clears the step it started at
       } else if (m.wait <= 0 || ground) {
@@ -124,7 +140,7 @@ export function makeMobs(g) {
 
   // --- hits ------------------------------------------------------------------------
   function hurt(ws, m, now) {
-    const armor = getItem(ws.profile.equipped.body), n = Math.max(1, Math.round(m.k.dmg * rnd(0.85, 1.15) * (1 - ((armor && armor.armor) || 0))));
+    const armor = getItem(ws.profile.equipped.body), n = Math.max(1, Math.round(m.dmg * rnd(0.85, 1.15) * (1 - ((armor && armor.armor) || 0))));
     ws.hp = (ws.hp ?? PLAYER_HP) - n; ws.safeUntil = now + SAFE_MS; ws.hurtAt = now;
     g.broadcast(ws.roomRef, { t: 'struck', id: ws.player.id });
     if (ws.hp > 0) { g.knock(ws); return g.send(ws, { t: 'vital', hp: ws.hp, from: m.x }); }
@@ -148,23 +164,24 @@ export function makeMobs(g) {
     m.hp = Math.max(0, m.hp - n); m.seen = now; m.hitBy.set(ws.profile.name, (m.hitBy.get(ws.profile.name) || 0) + n);
     g.broadcast(room, { t: 'mobhit', id, hp: m.hp, n, crit }, null, m.column * 32);
     if (m.hp <= 0) return defeat(room, m, ws);
+    if (m.k.move === 'none') return;
     if (!m.k.boss) { m.vx = m.push = (m.x < px ? -1 : 1) * 5; m.vy = -4.5; if (m.k.move === 'fly') m.wait = 0.5; }
     else if (Math.floor(before / 120) !== Math.floor(m.hp / 120)) for (const s of [-1, 1]) if (!hits(room.world, m.x + s, m.y - 0.5, MOBS.slime)) { const c = add(room, 'slime', m.x + s, m.y - 0.5); c.vx = c.push = s * 4; c.vy = -7; }
   }
   function defeat(room, m, ws) {
-    remove(room, m, true); const k = m.k, gems = Math.round(rnd(...k.gems));
-    if (!k.boss) {
+    remove(room, m, true); const k = m.k, gems = Math.round(rnd(...k.gems) * m.pay);
+    if (!k.shared) {
       g.spawnDrop(room, 'gem', null, gems, m.x, m.y - 0.4);
-      for (const [item, chance, most] of k.loot) if (Math.random() < chance) g.spawnDrop(room, 'item', item, 1 + ((Math.random() * most) | 0), m.x, m.y - 0.4);
-      room.markDirty(); g.gainXp(ws, k.xp); g.track(ws, 'slay', 1); return g.refresh(ws);
+      for (const [item, chance, most] of k.loot) if (Math.random() < chance * (1 + m.lv * 0.1)) g.spawnDrop(room, 'item', item, 1 + ((Math.random() * most) | 0), m.x, m.y - 0.4);
+      room.markDirty(); g.gainXp(ws, Math.round(k.xp * m.pay)); g.track(ws, 'slay', 1); return g.refresh(ws);
     }
     // everyone who did a fair share is paid straight into their backpack
-    g.tellRoom(room, `👑 The Slime King is defeated! ${ws.profile.name} landed the last hit.`, ws);
+    g.tellRoom(room, k.boss ? `👑 The Slime King is defeated! ${ws.profile.name} landed the last hit.` : `🌠 The star broke open! ${ws.profile.name} landed the last hit.`, m.x);
     for (const c of room.members) {
-      if ((m.hitBy.get(c.profile.name) || 0) < k.hp * 0.05) continue;
+      if ((m.hitBy.get(c.profile.name) || 0) < m.max * 0.05) continue;
       const got = [`${gems} gems`]; addGems(c.profile, gems);
       for (const [item, chance, most] of k.loot) if (Math.random() < chance) { const n = item === GEL ? most : 1 + ((Math.random() * most) | 0); if (canHold(c.profile, item)) addItem(c.profile, item, n); else g.spawnDrop(room, 'item', item, n, c.player.pos[0], c.player.pos[1] - 0.5); got.push(`${n}× ${getItem(item).name}`); }
-      g.say(c, `🎁 You got ${got.join(', ')}!`); g.gainXp(c, k.xp); g.track(c, 'boss', 1); g.refresh(c);
+      g.say(c, `🎁 You got ${got.join(', ')}!`); g.gainXp(c, Math.round(k.xp * m.pay)); g.track(c, k.boss ? 'boss' : 'star', 1); g.refresh(c);
     }
   }
 
@@ -192,7 +209,7 @@ export function makeMobs(g) {
   function command(ws, cmd, parts) { // admins can place one to try it out
     if (cmd !== 'mob') return false;
     if (ws.profile.role !== 'admin' || !ws.roomRef) g.say(ws, 'No permission.');
-    else if (!Object.hasOwn(MOBS, parts[1] || '')) g.say(ws, `Usage: /mob <${Object.keys(MOBS).join('|')}>`);
+    else if (!Object.hasOwn(MOBS, parts[1] || '') || parts[1] === 'star') g.say(ws, `Usage: /mob <${Object.keys(MOBS).join('|')}>`);
     else if (!allowed(ws.roomRef.world)) g.say(ws, 'Monsters are off in this world.');
     else {
       const [x, y] = ws.player.pos, at = [2, -2, 1, -1, 0].find((d) => clearLine(ws.roomRef.world, x, y - 0.5, x + d * 1.4, y - 0.5) && !hits(ws.roomRef.world, x + d, y - 0.1, MOBS[parts[1]])) || 0;
@@ -200,5 +217,5 @@ export function makeMobs(g) {
     }
     return true;
   }
-  return { inColumn, tick, strike, summon, heal, knockOut, entered, allowed, command };
+  return { inColumn, add, remove, levelAt, targets, tick, strike, summon, heal, knockOut, entered, allowed, command };
 }
