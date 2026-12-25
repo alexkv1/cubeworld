@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import { STARTER_INVENTORY, STARTER_GEMS } from '../shared/items.js';
+import { STARTER_INVENTORY, STARTER_GEMS, BASE_SLOTS, SLOT_STEP } from '../shared/items.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -75,6 +75,8 @@ function migrate(p) {
   if (!p.equipped) p.equipped = {};
   for (const s of ['tool', 'hat', 'face', 'back', 'hand', 'feet', 'body']) if (!(s in p.equipped)) p.equipped[s] = null;
   if (!p.role) p.role = 'player';
+  // accounts from before backpack limits keep room for everything they own
+  if (!p.slots) p.slots = Math.max(BASE_SLOTS, Math.ceil((Object.keys(p.inventory).length + SLOT_STEP) / SLOT_STEP) * SLOT_STEP);
 }
 
 export function save(profile) {
@@ -82,14 +84,25 @@ export function save(profile) {
 }
 
 // --- inventory helpers ---------------------------------------------------
+const EQUIP_SLOTS = ['tool', 'hat', 'face', 'back', 'hand', 'feet', 'body'];
+// Backpack slots: one per kind of item. `ids` = everything about to arrive.
+export function slotsOf(profile) { return profile.slots || BASE_SLOTS; }
+export function canHold(profile, ...ids) {
+  const fresh = new Set(ids.filter((id) => !profile.inventory[id]));
+  return !fresh.size || Object.keys(profile.inventory).length + fresh.size <= slotsOf(profile);
+}
 export function addItem(profile, id, count = 1) {
   if (count <= 0) return;
   profile.inventory[id] = (profile.inventory[id] || 0) + count;
 }
 export function removeItem(profile, id, count = 1) {
   const have = profile.inventory[id] || 0;
-  if (have < count) return false;
-  if (have === count) delete profile.inventory[id];
+  if (!(count > 0) || have < count) return false;
+  if (have === count) {
+    delete profile.inventory[id];
+    // you can't keep wearing or using something you no longer own
+    for (const s of EQUIP_SLOTS) if (profile.equipped && profile.equipped[s] === id) profile.equipped[s] = null;
+  }
   else profile.inventory[id] = have - count;
   return true;
 }
