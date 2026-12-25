@@ -5,7 +5,7 @@ import { h, svg, art, craftArt, gem, note, dialogOpen, dismissDialog, closeDialo
 import { drawPortrait } from '/js/portrait.js';
 import { calm, settings, changeSettings } from '/js/settings.js';
 import { play } from '/js/sound.js';
-import { Tips, showWaiting, hideWaiting, showGoing, hideGoing, showFresh, hideFresh } from '/js/welcome.js';
+import { Tips, showGoal, showWaiting, hideWaiting, showGoing, hideGoing, showFresh, hideFresh } from '/js/welcome.js';
 import { renderInventory, renderPanel, WRENCH } from '/js/panels.js';
 import { dropDialog, recycleDialog, packDialog, passwordDialog, menuDialog, controlsDialog, connectionDialog } from '/js/dialogs.js';
 import { getItem, itemName, isSeedId, seedGrowSeconds, formatDuration, FIST, SHOP, WORLD_LOCK, DIAMOND_LOCK } from '/shared/items.js';
@@ -39,7 +39,7 @@ export class HUD {
     this.menuButtons = [];
     this.lists = { mine: [], top: FEATURED.map((name) => ({ name })) };
     this.recents = this.loadRecents();
-    this.tips = new Tips(() => this.bar, () => remember('cw_tips'));
+    this.tips = new Tips(() => this.bar, () => { remember('cw_tips'); this.showGoal(); });
     this.checked = {}; // world name -> true if nobody has used it
     this.wire();
   }
@@ -124,7 +124,7 @@ export class HUD {
   }
   // The screens outside a world: only one shows at a time.
   only(id) { for (const other of ['title', 'waiting', 'login-overlay', 'world-menu', 'hud']) show(other, other === id); if (id !== 'hud') { hideGoing(); this.hideSign(); } }
-  leaveScreens() { closeDialogs(); this.closePanel(); this.closeDrawer(); }
+  leaveScreens() { $('toasts').replaceChildren(); closeDialogs(); this.closePanel(); this.closeDrawer(); }
   showTitle() { this.leaveScreens(); this.only('title'); }
   showLogin(mode = remembered('cw_known') ? 'login' : 'register') {
     this.leaveScreens(); this.setAuthMode(mode);
@@ -141,7 +141,7 @@ export class HUD {
   // ---------- world menu ----------
   showWorldMenu(notice = '') {
     remember('cw_known');
-    this.closePanel(); this.closeDrawer(); this.only('world-menu');
+    this.leaveScreens(); this.only('world-menu');
     $('wm-input').value = '';
     this.showProfile(); this.renderWorlds(); this.worldHint();
     show('wm-told', !!notice); $('wm-told').textContent = notice;
@@ -153,6 +153,7 @@ export class HUD {
   enterGame(fresh) {
     closeDialogs(); this.hideSign(); this.only('hud'); hideGoing(); hideFresh();
     if (!remembered('cw_tips') && !this.tips.on) this.tips.start();
+    this.showGoal();
     if (fresh && !this.tips.on) showFresh(this.world.name, this.profile.inventory[WORLD_LOCK] > 0, () => this.getLock());
     if (document.activeElement) document.activeElement.blur();
   }
@@ -210,7 +211,7 @@ export class HUD {
     const list = (title, worlds) => worlds.length ? [h('h3', null, title), h('div.world-list', null, worlds.map(pill(false)))] : [];
     $('wm-mine').replaceChildren(...mine.map(pill(true)), h('button.world.new', { onclick: () => this.newWorld() }, svg('plus', 16), 'New world'));
     const recent = this.recents.filter((name) => name !== OPEN).map((name) => ({ name, players: players.get(name) }));
-    $('wm-lists').replaceChildren(...list(top.some((w) => w.players) ? 'Busy now' : 'Or try one of these', top), ...list('Recently visited', recent));
+    $('wm-lists').replaceChildren(...list(top.some((w) => w.players) ? 'Busy now' : 'Or try one of these', top.filter((w) => !mine.some((m) => m.name === w.name))), ...list('Recently visited', recent));
   }
 
   newWorld() {
@@ -240,13 +241,27 @@ export class HUD {
     if (this.panel) this.renderPanel(true);
     if (this.drawerOpen) this.renderDrawer();
   }
+  // The current goal of a new player, { at, have }, or null. It waits for the
+  // tips, and only shows in the wilderness, where all of it can be done.
+  setGoal(goal) { this.goal = goal; this.showGoal(); }
+  showGoal() { showGoal(this.goal && !this.tips.on && this.world.open ? this.goal : null, (panel) => { if (panel === 'shop') this.shopCat = 'world'; this.openPanel(panel); }); }
+  // While hurt, the level bar in the player card shows health instead.
+  showHealth(hp) {
+    if (hp === this._hp) return;
+    const was = this._hp ?? 100; this._hp = hp;
+    const bar = $('hp-xp'); bar.classList.toggle('hurt', hp < 100); bar.classList.toggle('low', hp <= 30);
+    if (hp < 100) { $('hp-xpfill').style.width = Math.max(0, hp) + '%'; $('hp-level').textContent = `♥ ${Math.max(0, hp)}`; bar.setAttribute('aria-label', `${hp} health of 100`); } else if (was < 100) this.showLevel();
+  }
+  showLevel() {
+    if (this._hp < 100) return;
+    const me = this.profile, lv = me.level || 1, from = 40 * (lv - 1) ** 2, to = 40 * lv ** 2, part = Math.max(0, Math.min(100, Math.round(((me.xp - from) / (to - from)) * 100)));
+    $('hp-level').textContent = `Lv ${lv}`; $('hp-xpfill').style.width = part + '%'; $('hp-xp').setAttribute('aria-label', `Level ${lv}, ${part} percent to level ${lv + 1}`);
+  }
   showProfile() {
     const me = this.profile, lv = me.level || 1, gems = me.gems.toLocaleString('en');
     $('stat-gems').textContent = gems; $('btn-store').setAttribute('aria-label', `${gems} gems, open the Store`);
     $('hp-name').textContent = $('wm-name').textContent = me.name;
-    $('hp-level').textContent = $('wm-level').textContent = `Lv ${lv}`;
-    const from = 40 * (lv - 1) ** 2, to = 40 * lv ** 2, part = Math.max(0, Math.min(100, Math.round(((me.xp - from) / (to - from)) * 100)));
-    $('hp-xpfill').style.width = part + '%'; $('hp-xp').setAttribute('aria-label', `Level ${lv}, ${part} percent to level ${lv + 1}`);
+    $('wm-level').textContent = `Lv ${lv}`; this.showLevel();
     $('wm-gems').replaceChildren(gem(26), gems);
   }
   setWorld(info) {
@@ -328,7 +343,7 @@ export class HUD {
     this.selectItem(id);
   }
   renderBar() {
-    const bar = $('invbar'), ids = this.bar.join();
+    const bar = $('invbar'), ids = this.bar.join() + '/' + this.tool;
     if (ids !== this._barIds) { this._barIds = ids; bar.replaceChildren(...Array.from({ length: SLOTS }, (_, i) => this.barSlot(this.bar[i], i))); }
     this.showHeld();
     this.bar.forEach((id, i) => { // same items as before: only counts and the selection can differ
@@ -338,19 +353,22 @@ export class HUD {
       if (i >= FIXED && s.lastChild.textContent !== text) { s.lastChild.textContent = text; s.setAttribute('aria-label', `${itemName(id)}, ${n}`); }
     });
   }
+  get tool() { return this.profile.equipped.tool || FIST; } // what the first place breaks blocks with
   barSlot(id, i) {
     const key = h('span.key', { 'aria-hidden': 'true' }, String(i + 1));
     if (!id) return h('button.slot.free', { title: 'Free place: pick an item from your inventory', 'aria-label': `Place ${i + 1}, free`, onclick: () => this.openDrawer() }, key);
     const lock = id === WORLD_LOCK || id === DIAMOND_LOCK;
-    return h('button.slot', { title: itemName(id), 'aria-label': itemName(id), onclick: () => this.selectItem(id), ondblclick: lock ? () => this.cb.onConvert(id) : null }, art(id, 40), key, i >= FIXED && h('span.n'));
+    return h('button.slot', { title: itemName(id === FIST ? this.tool : id), 'aria-label': itemName(id === FIST ? this.tool : id), onclick: () => this.selectItem(id), ondblclick: lock ? () => this.cb.onConvert(id) : null }, art(id === FIST ? this.tool : id, 40), key, i >= FIXED && h('span.n'));
   }
   selectItem(id) { this.selectedId = id; this.renderBar(); }
   selectSlot(i) { if (this.bar[i]) this.selectItem(this.bar[i]); }
   cycleSlot(dir) { const full = this.bar.filter(Boolean), n = full.length; this.selectItem(full[(full.indexOf(this.selectedId) + dir + n) % n]); }
   getHeld() { return this.selectedId === WRENCH || this.profile.inventory[this.selectedId] > 0 ? this.selectedId : FIST; }
+  // Pointing at a machine: say how to open it.
+  aimAt(id) { if (id !== this._aimed) { this._aimed = id; this.showHeld(); } }
   // The line above the hotbar names what is in hand.
   showHeld() {
-    const id = this.getHeld(), n = this.profile.inventory[id], what = id === FIST ? 'Fist · hold to punch and break' : id === WRENCH ? 'Wrench · sets up what you click' : `${itemName(id)} ×${n.toLocaleString('en')}`;
+    const id = this.getHeld(), n = this.profile.inventory[id], what = id === FIST ? (this._aimed ? `${itemName(this._aimed)} · use the Wrench to open it` : `${itemName(this.tool)} · hold to break`) : id === WRENCH ? this._aimed ? `Wrench · click to open the ${itemName(this._aimed)}` : 'Wrench · sets up what you click' : `${itemName(id)} ×${n.toLocaleString('en')}`;
     if (what === this._held) return;
     this._held = what; $('held-name').replaceChildren(what, ...(isSeedId(id) ? [' · ', svg('clock', 16), ` grows in ${formatDuration(seedGrowSeconds(id))}`] : []));
   }

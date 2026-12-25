@@ -254,7 +254,7 @@ export class Features {
     if (this.star === null || this.star === undefined) return;
     const dx = this.star - this.game.player.x; if (Math.abs(dx) < cam.w / cam.TILE / 2 - 1) return;
     const side = Math.sign(dx), text = `${Math.round(Math.abs(dx)).toLocaleString('en')} blocks`; ctx.font = '800 14px Nunito, system-ui, sans-serif';
-    const w = ctx.measureText(text).width + 58, x = side > 0 ? cam.w - w - 12 : 12, y = Math.round(cam.h * 0.36), push = Math.sin(time * 4) * 2 * side;
+    const w = ctx.measureText(text).width + 58, x = side > 0 ? cam.w - w - 12 : 12, y = Math.round(cam.h * 0.42), push = Math.sin(time * 4) * 2 * side;
     ctx.fillStyle = 'rgba(12,36,48,0.86)'; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, y, w, 34, 17); ctx.fill(); ctx.stroke();
     const ax = side > 0 ? x + w - 16 : x + 16; ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(ax + 6 * side + push, y + 17); ctx.lineTo(ax - 4 * side + push, y + 10); ctx.lineTo(ax - 4 * side + push, y + 24); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.fillText(text, side > 0 ? x + 32 : x + 30, y + 22);

@@ -15,7 +15,7 @@ import { fileURLToPath } from 'url';
 import { World } from './world.js';
 import { OPEN } from './openworld.js';
 import { makeOpenRoom } from './openroom.js';
-import {
+import { wearNew,
   register, loadProfile, passwordMatches, passwordProblem, setPassword, BusyError,
   createSession, sessionValid, endSession, safeName, save as saveProfile, addItem, removeItem, hasItem,
   addGems, spendGems, roleRank, ROLES, canHold, slotsOf,
@@ -211,8 +211,8 @@ function playerSnapshot(ws) {
   return { id: p.id, name: ws.profile.name, role: ws.profile.role, pos: p.pos, facing: p.facing, equipped: ws.profile.equipped, held: p.held, ghost: !!p.ghost };
 }
 function sendMe(ws) {
-  const p = ws.profile;
-  send(ws, { t: 'me', profile: { name: p.name, role: p.role, gems: p.gems, xp: p.xp || 0, level: levelFor(p.xp || 0), inventory: p.inventory, equipped: p.equipped, slots: slotsOf(p), tokens: p.tokens || 0 } });
+  const p = ws.profile, goal = features.goal(ws); // first: a finished goal pays gems
+  send(ws, { t: 'me', goal, profile: { name: p.name, role: p.role, gems: p.gems, xp: p.xp || 0, level: levelFor(p.xp || 0), inventory: p.inventory, equipped: p.equipped, slots: slotsOf(p), tokens: p.tokens || 0 } });
   // anything taken off or lost shows on everyone else's screen too
   const look = JSON.stringify(p.equipped);
   if (look !== ws.shownLook) {
@@ -351,6 +351,7 @@ function enterOpenWorld(ws, room) {
 }
 
 // --- block actions (2D: x, y + fg/bg layer) ------------------------------
+const WATER = 15;
 const MAX_STACK = 200; // Growtopia: a dropped stack holds up to 200
 const MAX_DROPS = 2000; // per world; the oldest make way
 function removeDrop(room, id) { const d = room.drops.get(id); if (d && room.drops.delete(id)) broadcast(room, { t: 'drop_despawn', id }, null, d.x); }
@@ -366,23 +367,38 @@ function dropStackAt(room, item, tx, ty) {
   for (const d of room.drops.on(tx, ty)) if (d.kind === 'item' && d.item === item && d.count < MAX_STACK) return d;
   return null;
 }
+// In the wilderness, what drops falls until something holds it. Elsewhere it stays
+// where it is put, because players decorate their worlds with it.
+function landing(w, tx, ty) {
+  if (!w.open || isSolid(w.get(tx, ty, 'fg'))) return ty;
+  const holds = (id) => isSolid(id) || (id && (getBlockDef(id).oneway || id === WATER));
+  while (ty + 1 < w.h && !holds(w.get(tx, ty + 1, 'fg'))) ty++;
+  return ty;
+}
+// The block at x, y is gone: let go of what lay on it.
+function dropsFall(room, x, y) {
+  if (!room.world.open) return;
+  for (const row of [y, y - 1]) if (landing(room.world, x, row) > row) for (const d of [...room.drops.on(x, row)]) { removeDrop(room, d.id); spawnDrop(room, d.kind, d.item, d.count, d.x, d.y); }
+}
 function spawnDrop(room, kind, item, count, x, y) {
-  const tx = Math.floor(x), ty = Math.floor(y);
+  const tx = Math.floor(x), from = Math.floor(y), ty = landing(room.world, tx, from);
+  if (ty !== from) y += ty - from;
+  const show = (d) => broadcast(room, { t: 'drop_spawn', e: ty === from ? d : { ...d, from: d.y - (ty - from) } });
   if (kind === 'gem') {
     // gems all merge into one pile per tile (Growtopia: pile colour/size by amount)
     for (const d of room.drops.on(tx, ty)) {
       if (d.kind === 'gem') { d.count += count; broadcast(room, { t: 'drop_update', id: d.id, count: d.count }, null, x); return; }
     }
-    broadcast(room, { t: 'drop_spawn', e: createDrop(room, 'gem', null, count, tx + 0.5, ty + 0.5) }); return;
+    show(createDrop(room, 'gem', null, count, tx + 0.5, ty + 0.5)); return;
   }
-  if (kind !== 'item') { broadcast(room, { t: 'drop_spawn', e: createDrop(room, kind, item, count, x, y) }); return; }
+  if (kind !== 'item') { show(createDrop(room, kind, item, count, x, y)); return; }
   // items stack per tile (max 200 each); overflow makes another stack
   const existing = dropStackAt(room, item, tx, ty);
   if (existing) {
     const add = Math.min(MAX_STACK - existing.count, count); existing.count += add; count -= add;
     broadcast(room, { t: 'drop_update', id: existing.id, count: existing.count }, null, x);
   }
-  while (count > 0) { const n = Math.min(MAX_STACK, count); count -= n; broadcast(room, { t: 'drop_spawn', e: createDrop(room, 'item', item, n, tx + 0.5, ty + 0.5) }); }
+  while (count > 0) { const n = Math.min(MAX_STACK, count); count -= n; show(createDrop(room, 'item', item, n, tx + 0.5, ty + 0.5)); }
 }
 
 // never overwrite/destroy these via mass edits
@@ -444,7 +460,7 @@ function applyBreak(ws, x, y, layer) {
   w.set(x, y, 0, layer, ghost);
   room.cracks.delete(`${x},${y},${layer}`);
   broadcast(room, { t: 'block', x, y, type: 0, layer, by: ws.player.id });
-  if (layer === 'fg') features.broken(ws, x, y, cur);
+  if (layer === 'fg') { features.broken(ws, x, y, cur); dropsFall(room, x, y); }
   room.markDirty();
   gainXp(ws, 1); features.track(ws, 'break'); if (isOre(cur)) features.track(ws, 'ore');
 
@@ -537,7 +553,8 @@ function handlePlace(ws, x, y, item, layer) {
     if (!canBuildAt(ws, x, y)) { send(ws, { t: 'system', text: 'You can’t build here.' }); return; }
     w.owner = ws.profile.name; w.isPublic = false;
     broadcast(room, { t: 'ownership', owner: w.owner, access: w.access, isPublic: w.isPublic });
-    broadcast(room, { t: 'system', text: `${ws.profile.name} locked the world! It's now theirs.` });
+    broadcast(room, { t: 'system', text: `${ws.profile.name} locked this world. It’s theirs now.` }, ws);
+    sys(ws, 'You locked this world. It’s yours now. Use the Wrench on the lock to set it up.');
   } else if (special === 'lock') {
     if (!canBuildAt(ws, x, y)) { send(ws, { t: 'system', text: 'You can’t place a lock here.' }); return; }
     const bounds = lockArea(x, y, getBlockDef(item).lockR || 2), near = lockInWay(w, w.locks, ws.profile.name, bounds);
@@ -545,7 +562,8 @@ function handlePlace(ws, x, y, item, layer) {
     const lock = { id: w.nextEntityId++, type: getBlockDef(item).lockType, owner: ws.profile.name, x, y, ...bounds, access: [] };
     w.locks.push(lock); if (w.open) features.bases.add(ws, lock);
     broadcast(room, { t: 'lock_add', lock });
-    broadcast(room, { t: 'system', text: `${ws.profile.name} placed a ${def.name} — area protected.` }, null, x);
+    broadcast(room, { t: 'system', text: `${ws.profile.name} placed a ${def.name}.` }, ws, x);
+    sys(ws, `You placed a ${def.name}. Only you can build inside it now.`);
   } else if (!canBuildAt(ws, x, y)) {
     notice(ws, lockedText(ws, x, y)); return;
   }
@@ -711,7 +729,7 @@ function handleBuy(ws, item, qty) {
   const cost = price * qty;
   if (!spendGems(ws.profile, cost)) { send(ws, { t: 'system', text: `Not enough gems (need ${cost}).` }); return; }
   addItem(ws.profile, item, qty);
-  send(ws, { t: 'system', text: `Bought ${qty}× ${def.name} for ${cost} gems.` });
+  send(ws, { t: 'system', text: `Bought ${qty > 1 ? `${qty}× ` : ''}${def.name} for ${cost} gems.${wearNew(ws.profile, item)}` });
   sendMe(ws); saveProfile(ws.profile);
 }
 
@@ -785,7 +803,7 @@ function handleCraft(ws, index) {
   for (const [id, n] of recipe.inputs) removeItem(ws.profile, id, n);
   const [outId, outN] = recipe.output;
   addItem(ws.profile, outId, outN);
-  send(ws, { t: 'system', text: `Crafted ${outN}× ${getItem(outId).name}.` });
+  send(ws, { t: 'system', text: `Crafted ${outN > 1 ? `${outN}× ` : ''}${getItem(outId).name}.${wearNew(ws.profile, outId)}` });
   sendMe(ws); saveProfile(ws.profile); gainXp(ws, 3); features.track(ws, 'craft');
 }
 

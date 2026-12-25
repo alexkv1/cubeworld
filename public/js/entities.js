@@ -16,7 +16,7 @@ export class EntityManager {
     if (this.drops.has(e.id)) return;
     const gem = e.kind === 'gem';
     const border = gem ? '#ffd24a' : rarityInfo(rarityOf(e.item)).color;
-    this.drops.set(e.id, { x: e.x, y: e.y, kind: e.kind, item: e.item, phase: Math.random() * 6.28, removing: 0, count: e.count, border });
+    this.drops.set(e.id, { x: e.x, y: e.from ?? e.y, rest: e.y, fall: 0, kind: e.kind, item: e.item, phase: Math.random() * 6.28, removing: 0, count: e.count, border });
   }
   updateDrop(id, count) { const d = this.drops.get(id); if (d) d.count = count; }
   removeDrop(id, to) { const d = this.drops.get(id); if (d) { d.removing = 0.001; d.to = to; } } // flies to `to`, or to you
@@ -46,6 +46,7 @@ export class EntityManager {
   update(dt, player) {
     this.t += dt;
     for (const [id, d] of this.drops) {
+      if (!d.removing && d.y < d.rest) { d.fall = Math.min(16, d.fall + 30 * dt); d.y = Math.min(d.rest, d.y + d.fall * dt); }
       if (d.removing) {
         d.removing += dt;
         const p = d.to || player, k = Math.min(1, dt * 10);

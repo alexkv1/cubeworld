@@ -53,6 +53,8 @@ world name.
   Anyone can build and break there. World Locks don't work in it; up to five Small, Big or
   Huge Locks per player protect a base (`/base` takes you to the last one). You come back to
   where you left, until you use `/respawn` or die, which takes you to the Main Door.
+- **First goals** — after the tips, a new player is led from the first log to a pickaxe, a
+  Furnace, iron gear and a locked base, with gems for each step (`shared/goals.js`).
 - **Worlds of your own** — 100×52 side-view worlds you enter **by name**, with separate
   **foreground** (solid) and **background** (walk-through wallpaper) layers. Terrain is
   procedurally generated (rolling hills, dirt/stone strata, caves, buried ores & gem
@@ -67,7 +69,8 @@ world name.
   harvestable trees that yield blocks, seeds and gems.
 - **Splicing** (Growtopia-style) — 121 recipes, so every growable block can be bred; plant a *different* seed onto a growing tree to
   discover the result (e.g. Red + Blue Wool → Purple; Stone + Lava → Obsidian).
-- **Crafting** — 16 recipes (logs→planks, pickaxe tiers, World Lock, etc.).
+- **Crafting** — logs into planks, pickaxes, a Furnace and more. The Furnace smelts ore into
+  bars and bars into gear. A better tool or piece of gear goes into use by itself.
 - **Economy** — a **Gems** currency earned from breaking/harvesting, a **Store** with
   blocks, seeds, tools, wearables, and **randomized packs** (Clothes Pack, Rare Seed
   Pack, Pixel Pack, Gem Pack…), plus `/pay` player-to-player transfers.

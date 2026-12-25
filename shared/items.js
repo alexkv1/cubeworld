@@ -297,8 +297,8 @@ export const SHOP = [
   { id: SPRAY, price: 30, cat: 'tools' }, { id: SUPER_SPRAY, price: 250, cat: 'tools' }, { id: DOOR_MOVER, price: 1500, cat: 'tools' },
   { id: MEGAPHONE, price: 200, cat: 'tools' }, { id: FIREWORK, price: 25, cat: 'tools' }, { id: CONFETTI, price: 15, cat: 'tools' },
   // world / locks
-  { id: 36, price: 100, cat: 'world' }, { id: 38, price: 2000, cat: 'world' }, { id: 39, price: 60, cat: 'world' },
-  { id: 40, price: 20, cat: 'world' }, { id: SMALL_LOCK, price: 50, cat: 'world' }, { id: BIG_LOCK, price: 500, cat: 'world' }, { id: HUGE_LOCK, price: 2000, cat: 'world' },
+  { id: SMALL_LOCK, price: 50, cat: 'world' }, { id: BIG_LOCK, price: 500, cat: 'world' }, { id: HUGE_LOCK, price: 2000, cat: 'world' }, { id: 38, price: 2000, cat: 'world' },
+  { id: 39, price: 60, cat: 'world' }, { id: 40, price: 20, cat: 'world' }, { id: 36, price: 100, cat: 'world' },
   // mechanisms — interactive / hazard blocks (Growtopia-style)
   { id: SPIKES, price: 25, cat: 'mech' }, { id: DEATH_SPIKES, price: 150, cat: 'mech' }, { id: CHECKPOINT, price: 40, cat: 'mech' },
   { id: PLATFORM, price: 8, cat: 'mech' }, { id: PORTAL, price: 120, cat: 'mech' }, { id: GATE, price: 80, cat: 'mech' },

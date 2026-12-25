@@ -60,7 +60,7 @@ class Game {
 
     this.features = new Features(this);
     this.keys = new Set();
-    this.mouse = { x: 0, y: 0 };
+    this.mouse = { x: -1, y: -1 }; // nowhere yet
     this.leftDown = false;
     this.inGame = false;
     this.authed = false; this.offline = false; this.kicked = null;
@@ -361,6 +361,8 @@ class Game {
     const inReach = this.world.inBounds(tx, ty) && (this.player.ghost || (dx * dx + dy * dy) <= REACH * REACH);
     const tree = this.entities.getTreeAt(tx, ty);
     this.aim = { tx, ty, layer: this.layerMod(), inReach, tree };
+    const at = inReach && this.mouse.x >= 0 ? this.world.get(tx, ty) : 0;
+    this.hud.aimAt(DIALOG_SPECIALS.has(blockSpecial(at)) ? at : 0);
   }
 
   updateBreaking(dt) {
@@ -411,7 +413,7 @@ class Game {
       case 'me': {
         if (this._level && m.profile.level > this._level) play('level');
         this._level = m.profile.level;
-        this.hud.setProfile(m.profile);
+        this.hud.setProfile(m.profile); this.hud.setGoal(m.goal);
         if (!this._idSet) { this.player.setIdentity(m.profile.name, m.profile.role, m.profile.equipped); this._idSet = true; }
         else this.player.setCosmetics(m.profile.equipped);
         this.player.role = m.profile.role;
@@ -631,7 +633,7 @@ class Game {
     this.drawVitals(ctx);
   }
 
-  // damage flash + health bar (appears when hurt / below full)
+  // a red flash when hurt; the health bar is in the HUD
   drawVitals(ctx) {
     const p = this.player;
     const flash = Math.max(p.hurt * 0.45, p.deathFade * 0.6);
@@ -641,16 +643,7 @@ class Game {
       g.addColorStop(0, 'rgba(200,20,20,0)'); g.addColorStop(1, `rgba(190,10,10,${Math.min(0.6, flash)})`);
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
-    if (p.hp < 100 || p.hurt > 0) {
-      const bw = 190, bh = 15, bx = (this.vw - bw) / 2, by = document.getElementById('hud-world').getBoundingClientRect().bottom + 9;
-      ctx.fillStyle = 'rgba(8,14,24,0.72)'; roundRectPath(ctx, bx - 3, by - 3, bw + 6, bh + 6, 7); ctx.fill();
-      ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRectPath(ctx, bx, by, bw, bh, 5); ctx.fill();
-      const f = Math.max(0, p.hp / 100);
-      const col = f > 0.5 ? '#4fd36a' : f > 0.25 ? '#e8c838' : '#e8483a';
-      roundRectPath(ctx, bx, by, Math.max(4, bw * f), bh, 5); ctx.fillStyle = col; ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.font = '800 11px Nunito, system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('❤ ' + Math.max(0, p.hp), bx + bw / 2, by + bh - 4); ctx.textAlign = 'left';
-    }
+    this.hud.showHealth(p.hp);
   }
 
   // Every lock shows its border and owner. The squares inside, and those a held
@@ -689,7 +682,7 @@ class Game {
   }
 
   drawAim(ctx, cam) {
-    if (!this.aim || (document.body.classList.contains('touch') && this.pointer === undefined)) return; // a lifted finger aims at nothing
+    if (!this.aim || this.mouse.x < 0 || (document.body.classList.contains('touch') && this.pointer === undefined)) return; // a lifted finger aims at nothing
     const sx = (this.aim.tx - cam.x) * TILE + cam.w / 2;
     const sy = (this.aim.ty - cam.y) * TILE + cam.h / 2;
     let ok = this.aim.inReach && !(this.isSafe(this.aim.tx, this.aim.ty) && blockSpecial(this.world.get(this.aim.tx, this.aim.ty)) !== 'maindoor' && this.heldMode() !== 'use');

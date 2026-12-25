@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { promisify } from 'util';
-import { STARTER_INVENTORY, STARTER_GEMS, BASE_SLOTS, SLOT_STEP } from '../shared/items.js';
+import { getItem, STARTER_INVENTORY, STARTER_GEMS, BASE_SLOTS, SLOT_STEP } from '../shared/items.js';
 import { DATA_DIR, PLAYERS_DIR, readJson, writeFileSafe, writeFileSoon } from './storage.js';
 
 const scrypt = promisify(crypto.scrypt);
@@ -106,7 +106,7 @@ export async function register(name, password, { firstIsAdmin = false } = {}) {
     gems: STARTER_GEMS,
     inventory: { ...STARTER_INVENTORY },
     equipped: { tool: null, hat: null, face: null, back: null, hand: null, feet: null, body: null },
-    created: Date.now(),
+    created: Date.now(), goal: 0,
   };
   await setPassword(profile, password);
   // someone else may have taken the name while we were hashing
@@ -166,3 +166,14 @@ export function hasItem(profile, id, count = 1) {
 }
 export function addGems(profile, n) { profile.gems = Math.max(0, (profile.gems || 0) + n); }
 export function spendGems(profile, n) { if ((profile.gems || 0) < n) return false; profile.gems -= n; return true; }
+
+// A better tool or piece of gear goes straight into use, unless something
+// without strength of its own, picked for its looks, is in its place.
+// Returns what to tell the player.
+export function wearNew(p, id) {
+  const d = getItem(id), eq = p.equipped;
+  if (d.kind === 'tool' && !d.util && d.power > (getItem(eq.tool)?.power || 1)) { eq.tool = id; return ' It’s in use now.'; }
+  const strength = (i) => { const o = getItem(i); return (o && (o.damage || o.armor)) || 0; };
+  if (d.kind === 'cosmetic' && strength(id) > strength(eq[d.slot]) && (!eq[d.slot] || strength(eq[d.slot]))) { eq[d.slot] = id; return ' You’re wearing it now.'; }
+  return '';
+}

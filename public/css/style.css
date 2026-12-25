@@ -27,6 +27,7 @@ button { font: inherit; color: inherit; }
 .portrait { flex: none; width: 52px; height: 64px; border-radius: 10px; }
 .gem-pill { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px 0 10px; border-radius: 10px; background: var(--cw-deep); color: var(--cw-gold); font-size: 17px; font-weight: 900; }
 .gem-price { display: flex; align-items: center; gap: 5px; color: var(--cw-gold); font-size: 20px; font-weight: 900; }
+.stat { font-size: 13px; font-weight: 800; color: var(--cw-gold); }
 .tag { padding: 2px 9px; border-radius: 20px; background: var(--cw-deep); font-size: 12px; font-weight: 900; letter-spacing: .5px; text-transform: uppercase; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { flex: none; min-height: 40px; padding: 0 15px; border: 1px solid var(--cw-line); border-radius: 20px; background: var(--cw-well); font-size: 14px; font-weight: 800; cursor: pointer; }
@@ -122,7 +123,12 @@ button.plate { cursor: pointer; }
 #tips { width: min(470px, calc(100vw - 20px)); display: flex; flex-direction: column; gap: 10px; } #tips .tile { position: relative; width: 64px; height: 64px; } #tips .did svg { position: absolute; right: -8px; bottom: -8px; padding: 4px; border-radius: 50%; background: var(--cw-go); color: var(--cw-deep); } #tips p { margin-top: 4px; min-height: 38px; }
 #tips footer { display: flex; align-items: center; gap: 8px; } #tips footer div { flex: 1; display: flex; align-items: center; gap: 6px; } #tips footer kbd { min-width: 40px; padding: 7px 10px; border-width: 2px; border-bottom-width: 5px; background: var(--cw-well); font-size: 15px; text-align: center; } #tips-skip { padding: 0 12px; }
 #fresh { width: min(560px, calc(100vw - 20px)); display: flex; align-items: center; gap: 14px; padding: 12px 14px; } #fresh > div { flex: 1; }
+#tips { pointer-events: none; } /* only its buttons are in the way */
 body:has(#tips:not(.hidden), #fresh:not(.hidden)):has(#hud:not(.hidden)) #toasts { top: 250px; }
+#goal { position: absolute; left: 10px; top: 96px; width: 270px; border: 1px solid var(--cw-gold); border-radius: 14px; background: var(--plate); font-size: 14px; }
+#goal .top { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 8px; border: 0; background: none; text-align: left; cursor: pointer; } #goal .what { flex: 1; font-weight: 900; } #goal .at { color: var(--cw-gold); font-size: 13px; font-weight: 800; white-space: nowrap; } #goal .top svg { transform: rotate(180deg); } #goal.folded .top svg { transform: none; }
+#goal .more { padding: 0 12px 12px; } #goal.folded .more { display: none; } #goal .cw-btn { width: 100%; margin-top: 10px; }
+#hp-xp.hurt i { background: #36c88f; } #hp-xp.low i { background: #ff5a6a; }
 kbd { display: inline-block; margin: 0; padding: 3px 10px; border: 2px solid var(--cw-line); border-bottom-width: 4px; border-radius: 8px; background: var(--cw-deep); font: inherit; font-size: 13px; font-weight: 900; }
 .controls { margin: 0; display: flex; flex-direction: column; gap: 6px; } .controls div { min-height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 10px; background: var(--cw-well); font-size: 14px; } .controls dt { flex: 1; font-weight: 800; } .controls dd { margin: 0; display: flex; align-items: center; gap: 5px; color: var(--cw-muted); } .controls kbd { color: var(--cw-ink); }
 .slot { position: relative; flex: 1 1 54px; min-width: 0; max-width: 54px; aspect-ratio: 1; padding: 0; display: flex; align-items: center; justify-content: center; border: 2px solid var(--cw-line); border-radius: 11px; background: rgba(16,23,42,.9); cursor: pointer; }
@@ -135,8 +141,9 @@ kbd { display: inline-block; margin: 0; padding: 3px 10px; border: 2px solid var
 .toast { display: flex; align-items: center; gap: 10px; padding: 9px 18px; border: 1px solid var(--cw-gold); border-radius: 12px; background: rgba(10,20,40,.95); font-weight: 800; overflow-wrap: anywhere; animation: pop .2s ease; }
 @keyframes pop { from { transform: scale(.9); opacity: 0; } }
 .sign { max-width: min(420px, 86vw); padding: 16px 24px; border: 3px solid #6f4e1e; border-radius: 12px; background: linear-gradient(180deg, #caa04a, #9a7030); color: #2a1c08; font-size: 17px; font-weight: 800; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (min-height: 700px) and (min-width: 701px) { body:has(#panel:not(.hidden)) #toasts { top: 8px; } }
-@media (max-width: 700px), (max-height: 480px) { body:has(#panel:not(.hidden), #inv-drawer.open) #toasts { top: 8px; } body:has(#panel:not(.hidden), #inv-drawer.open) .toast:not(:last-child) { display: none; } }
+/* with a window open, only the newest message shows, clear of its title and rows */
+body:has(#panel:not(.hidden), .cw-scrim) #toasts { top: auto; bottom: 10px; } body:has(#inv-drawer.open) #toasts { top: 8px; } body:has(#panel:not(.hidden), .cw-scrim, #inv-drawer.open) .toast:not(:last-child) { display: none; }
+[tabindex='-1']:focus-visible { outline: none !important; } /* focused by us, to hold the keyboard */
 #sign-pop { position: fixed; left: 50%; top: 34%; z-index: 12; transform: translate(-50%, -50%); width: 420px; max-width: calc(100vw - 20px); padding: 18px 56px 18px 24px; border: 3px solid #6f4e1e; border-radius: 14px; background: #caa04a; color: #2a1c08; font-size: 18px; font-weight: 800; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 10px 40px rgba(0,0,0,.5); cursor: pointer; }
 #sign-close { position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; background: none; cursor: pointer; }
 
@@ -154,6 +161,7 @@ kbd { display: inline-block; margin: 0; padding: 3px 10px; border: 2px solid var
 #chat-close { display: none; }
 .touch #chat.open { left: 10px; right: 10px; top: 66px; width: auto; max-width: 520px; z-index: 5; display: grid; grid-template-columns: 1fr 44px; gap: 6px; padding: 8px; border: 1px solid var(--cw-line); border-radius: 14px; background: rgba(10,20,40,.95); } .touch #chat.open #chatlog { grid-column: 1 / -1; } .touch #chat.open #chatinput { margin: 0; } .touch #chat.open #chat-close { display: flex; }
 .touch:has(#chat.open) #toasts { display: none; } /* the chat shows them too */
+.touch #chat:not(.open) .sys { display: none; } /* and the other way round */
 .touch #hud:has(#tips:not(.hidden), #fresh:not(.hidden)) #chat:not(.open) { visibility: hidden; }
 
 /* ---------- inventory ---------- */
@@ -244,6 +252,7 @@ kbd { display: inline-block; margin: 0; padding: 3px 10px; border: 2px solid var
   #toasts { top: 62px; }
   #bottombar .square { width: 48px; height: 48px; border-radius: 14px; } #bottombar .square img { width: 32px; height: 32px; } #bottombar { gap: 6px; }
   #btn-exit, #bottombar [data-panel] { display: none; }
+  #goal { left: auto; right: 10px; top: 62px; width: 250px; } body:has(#hud:not(.hidden) #goal:not(.hidden)) #toasts { max-width: calc(100vw - 540px); } .toast { padding: 6px 12px; font-size: 14px; }
   #tips, #fresh { top: 62px; padding: 10px 12px; } #tips { gap: 6px; } #tips p { min-height: 0; } body:has(#tips:not(.hidden), #fresh:not(.hidden)):has(#hud:not(.hidden)) #toasts { top: 208px; } .touch #chat.open { top: 8px; } .touch #chat.open #chatlog { max-height: 72px; } #held-name { padding: 4px 12px; font-size: 13px; }
   #title { flex-flow: row wrap; justify-content: center; align-content: center; padding: 14px; gap: 14px 40px; } .title-top { gap: 14px; max-width: 400px; } .title-top p { font-size: 15px; } .title-go { width: 260px; margin: 0 !important; } #title-play { min-height: 60px; } .title-foot { display: none; }
   .wait.status { min-height: 0; } #going { gap: 8px; } #going img { width: 84px; height: 84px; } #going h1 { margin-top: -4px; font-size: 38px; } #wm-wild { min-height: 150px; } #wm-wild .under { padding: 8px 12px; } #wm-go, #wm-spawn { min-height: 46px; }
@@ -275,6 +284,7 @@ kbd { display: inline-block; margin: 0; padding: 3px 10px; border: 2px solid var
   /* the hotbar gets a row of its own above the walk and jump buttons */
   .touch #touch { left: 10px; right: 10px; bottom: 14px; } #touch > div { gap: 10px; } #touch .right { flex-direction: row; gap: 8px; } .extra { gap: 8px; } #touch button.small { width: 54px; height: 54px; }
   .touch #bottom { bottom: 92px; gap: 14px; } #invbar { padding: 4px; gap: 3px; flex-basis: 367px; } .touch #btn-chat, .touch #btn-inv { position: fixed; bottom: 152px; left: 10px; width: 48px; height: 48px; } .touch #btn-inv { left: auto; right: 10px; } #held-name { max-width: calc(100% - 116px); padding: 5px 12px; font-size: 13px; } .touch .slot { max-width: 42px; }
+  #goal { top: 128px; right: 10px; width: auto; } #hud:has(#goal:not(.hidden)) #chat { top: 182px; } body:not(:has(#panel:not(.hidden), .cw-scrim, #inv-drawer.open)):has(#hud:not(.hidden) #goal:not(.hidden)) #toasts { top: 182px; } body:not(:has(#panel:not(.hidden), .cw-scrim, #inv-drawer.open)):has(#hud:not(.hidden) #goal:not(.hidden, .folded)) #toasts { top: 292px; }
   #tips, #fresh { top: 132px; } #fresh { flex-wrap: wrap; } #fresh > div { flex: 1 0 60%; } #fresh .go { flex: 1; } body:has(#tips:not(.hidden), #fresh:not(.hidden)):has(#hud:not(.hidden)) #toasts { top: 310px; } .touch #chat.open { top: 132px; }
   #title { padding: 78px 20px 14px; } .title-top p { font-size: 17px; } .title-go { width: min(330px, 100%); }
   #wm-wild { min-height: 250px; } #wm-wild .under { flex-wrap: wrap; } #wm-wild .under > div { flex: 1 0 100%; } #wm-wild .under .cw-btn { flex: 1; min-width: 0; padding: 0 10px; }
