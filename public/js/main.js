@@ -10,8 +10,9 @@ import { setTileScale, blockCanvas } from '/js/textures.js';
 import { play } from '/js/sound.js';
 import { Net, savedSession } from '/js/net.js';
 import { HUD } from '/js/ui.js';
+import { Features } from '/js/features.js';
 import { hitsToBreak, getItem, isSeedId, FIST } from '/shared/items.js';
-import { isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR } from '/shared/blocks.js';
+import { isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
 
 let TILE = 50; // tile size in CSS pixels; smaller on phones, see resize()
 const REACH = 5;
@@ -39,6 +40,7 @@ class Game {
       onChat: (t) => this.net.send({ t: 'chat', text: t }),
       onBuy: (id, qty) => this.net.send({ t: 'buy', item: id, qty }),
       onCraft: (i) => this.net.send({ t: 'craft', index: i }),
+      onUse: (id) => this.net.send({ t: 'use', item: id }),
       onEquip: (id) => this.net.send({ t: 'equip', item: id }),
       onDrop: (id, count) => this.net.send({ t: 'drop', item: id, count }),
       onConvert: (id) => this.net.send({ t: 'convert', item: id }),
@@ -47,6 +49,7 @@ class Game {
       onExit: () => { this.inGame = false; this.net.send({ t: 'exit' }); this.hud.showWorldMenu(); },
     });
 
+    this.features = new Features(this);
     this.calm = matchMedia('(prefers-reduced-motion: reduce)'); // stops idle animation of tiles and sky
     this.keys = new Set();
     this.mouse = { x: 0, y: 0 };
@@ -191,9 +194,10 @@ class Game {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
   }
 
-  busy() { return this.hud.chatOpen || this.hud.panelOpen || this.hud.drawerIsOpen; }
+  busy() { return this.hud.chatOpen || this.hud.panelOpen || this.hud.drawerIsOpen || this.features.dialogs.isOpen; }
 
   onKeyDown(e) {
+    if (this.features.dialogs.isOpen) { this.features.dialogs.onKey(e); return; }
     if (this.hud.chatOpen) return;
     const ae = document.activeElement;
     if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) { if (e.code === 'Escape') { this.hud.closeModal(); ae.blur(); } return; }
@@ -231,6 +235,7 @@ class Game {
     if (!d || held === FIST || d.kind === 'fist' || d.kind === 'tool') return 'fist';
     if (d.kind === 'seed') return 'seed';
     if (d.kind === 'block') return 'block';
+    if (d.kind === 'consumable' || d.util === 'rod') return 'use';
     return 'fist';
   }
   placeHeld(tx, ty) {
@@ -258,7 +263,7 @@ class Game {
     const rows = [Math.floor(p.y - 0.9), Math.floor(p.y - 0.45), Math.floor(p.y - 0.05)];
     for (const y of rows) for (const x of cols) {
       const sp = blockSpecial(this.world.get(x, y));
-      if (sp === 'door' || sp === 'portal' || sp === 'sign' || sp === 'maindoor') return { x, y, sp };
+      if (sp === 'door' || sp === 'portal' || sp === 'sign' || sp === 'maindoor' || DIALOG_SPECIALS.has(sp)) return { x, y, sp };
     }
     return null;
   }
@@ -271,16 +276,19 @@ class Game {
       this.hud.openDoorConfig(sp, d, (data) => this.net.send({ t: 'doordata', x: tx, y: ty, ...data }));
     } else if (sp === 'sign') {
       this.hud.openSignConfig(this.world.signs[`${tx},${ty}`] || '', (text) => this.net.send({ t: 'signdata', x: tx, y: ty, text }));
-    } else {
-      this.hud.addSystem('🔧 Point the wrench at a door, portal, entrance or sign.');
-    }
+    } else this.net.send({ t: 'wrench', x: tx, y: ty }); // locks, machines and the rest: the server opens the dialog
   }
 
   onPrimary() {
     if (!this.aim) return;
     // Wrench: configure the special block you're pointing at
     const heldDef = getItem(this.hud.getHeld());
-    if (heldDef && heldDef.util === 'wrench') { if (this.aim.inReach) this.openWrench(this.aim.tx, this.aim.ty); return; }
+    if (heldDef && heldDef.util === 'wrench') {
+      const cam = this.cam, id = this.features.playerAt(cam.x + (this.mouse.x - cam.w / 2) / TILE, cam.y + (this.mouse.y - cam.h / 2) / TILE);
+      if (id !== null) { this.net.send({ t: 'wrench', player: id }); return; }
+      if (this.aim.inReach) this.openWrench(this.aim.tx, this.aim.ty);
+      return;
+    }
     // punch the Main Door -> exit to the World Menu
     const mode = this.heldMode();
     if (mode === 'fist' && this.aim.inReach && !this.player.ghost && blockSpecial(this.world.get(this.aim.tx, this.aim.ty, 'fg')) === 'maindoor') {
@@ -289,6 +297,8 @@ class Game {
     if (mode === 'fist') {
       if (this.aim.tree && this.entities.treeReady(this.aim.tree)) { this.net.send({ t: 'harvest', id: this.aim.tree }); return; }
       if (this.aim.inReach) this.leftDown = true; // hold to break
+    } else if (mode === 'use') {
+      this.net.send({ t: 'use', item: heldDef.id, x: this.aim.tx, y: this.aim.ty }); this.player.punch(this.aimAngle(this.aim.tx, this.aim.ty), 0.9);
     } else if (mode === 'seed') {
       if (this.aim.inReach) this.placeHeld(this.aim.tx, this.aim.ty); // plant (single)
     } else { // block — place now, and drag to keep placing
@@ -387,6 +397,7 @@ class Game {
         this.player.onInteract = (x, y) => this.net.send({ t: 'interact', x, y });
         this.player.onCheckpoint = () => this.hud.addSystem('✓ Checkpoint set.');
         this.remotes.setOwner(m.world.owner);
+        this.features.enter(m.world);
         this.hud.enterGame();
         this.inGame = true;
         break;
@@ -444,12 +455,13 @@ class Game {
         this.player.canAccess = this.world.hasAccess(this.myName);
         this.remotes.setOwner(m.owner);
         break;
-      case 'chat': this.hud.addChat(m); break;
+      case 'chat': this.hud.addChat(m); this.features.say(m.id, m.text); break;
       case 'system': this.hud.addSystem(m.text); break;
       case 'ghost': this.player.setGhost(m.on); break;
       case 'lock_add': this.locks.push(m.lock); break;
       case 'lock_remove': this.locks = this.locks.filter((l) => l.id !== m.id); break;
       case 'teleport': this.moveN = m.n; this.player.teleport(m.pos); break;
+      default: this.features.onMessage(m);
     }
   }
 
@@ -478,6 +490,7 @@ class Game {
       this.entities.update(dt, this.player);
       this.emitWingTrails(dt);
       this.particles.update(dt);
+      this.features.update(dt);
       this.sendMove(dt);
     }
     this.render();
@@ -531,7 +544,7 @@ class Game {
     const depth = this.inGame ? Math.max(0, Math.min(1, (cam.y / this.world.h - 0.44) * 2)) : 0;
     const horizon = this.inGame ? (this.world.h * 0.32 - cam.y) * TILE + cam.h / 2 : this.vh * 0.8;
     const time = this.calm.matches ? 0 : performance.now() / 1000;
-    const sky = () => drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, time, depth);
+    const sky = () => { drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, time, depth); if (this.inGame && depth < 0.5) this.features.drawSky(ctx, this.vw, this.vh, time); };
     if (!this.inGame) {
       // the menus cover the sky, so a few frames a second are plenty behind them
       if (performance.now() - (this._skyAt || 0) > 100) { this._skyAt = performance.now(); sky(); }
@@ -543,12 +556,14 @@ class Game {
     if (rows > 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, this.vw, rows); ctx.clip(); sky(); ctx.restore(); }
     if (rows < this.vh) { ctx.fillStyle = '#10122c'; ctx.fillRect(0, rows, this.vw, this.vh - rows); }
     this.world.draw(ctx, cam, this.dpr, time);
+    this.features.drawTiles(ctx, cam, this.dpr);
     this.drawLocks(ctx, cam);
     this.entities.drawTrees(ctx, cam);
     this.entities.drawDrops(ctx, cam);
     this.remotes.draw(ctx, cam);
     this.player.draw(ctx, cam);
     this.particles.draw(ctx, cam);
+    this.features.drawFront(ctx, cam, time, depth, this.dpr);
     this.drawAim(ctx, cam);
     this.drawVitals(ctx);
   }

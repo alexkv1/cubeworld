@@ -26,7 +26,7 @@ export function drawCharacter(ctx, sx, sy, T, o) {
   const bob = o.moving ? -Math.abs(Math.cos(walk)) * 3.4 : 0, br = o.moving ? 0 : Math.sin(t * 2.4 + ph) * 0.9;
   const m = { moving: !!o.moving, air: !!o.air, shirt: fromHsl(hue, 0.74, 0.56), pants: fromHsl(hue + 185, 0.44, 0.46) };
   const bodyIt = item(cos.body), fit = (bodyIt && OUTFIT[bodyIt.style] ? OUTFIT[bodyIt.style] : OUTFIT.plain)(bodyIt, m);
-  const skin = SKIN, shirt = pal(fit.shirt), pants = pal(fit.pants), glove = fit.glove ? pal(fit.glove) : skin;
+  const skin = cos.skin ? pal(cos.skin) : SKIN, shirt = pal(fit.shirt), pants = pal(fit.pants), glove = fit.glove ? pal(fit.glove) : skin;
   const hairP = pal(fromHsl(hue + 25, 0.52, 0.34)), hair = HAIR[(h >> 4) % 4], hat = hatInfo(cos.hat);
   const prevA = ctx.globalAlpha; if (o.ghost) ctx.globalAlpha = 0.6;
 
@@ -92,7 +92,7 @@ export function drawCharacterCached(ctx, sx, sy, T, o, cache) {
   const t = o.time ?? performance.now() / 1000, s = Math.max(1, ctx.getTransform().a);
   cache.phase ??= (nextPhase = (nextPhase + 0.618) % 1); // golden-ratio steps spread any number of players evenly
   const step = Math.floor(t * (o.moving || o.air ? FPS : IDLE_FPS) + cache.phase), c = o.cosmetics || {};
-  const key = `${step}|${o.facing < 0 ? -1 : 1}|${o.moving ? 1 : 0}|${o.air ? 1 : 0}|${o.ghost ? 1 : 0}|${c.hat}|${c.face}|${c.back}|${c.hand}|${c.feet}|${c.body}|${T * s}`;
+  const key = `${step}|${o.facing < 0 ? -1 : 1}|${o.moving ? 1 : 0}|${o.air ? 1 : 0}|${o.ghost ? 1 : 0}|${c.hat}|${c.face}|${c.back}|${c.hand}|${c.feet}|${c.body}|${c.skin}|${T * s}`;
   const w = Math.ceil(T * s * BOX * 2), hh = Math.ceil(T * s * (TOP + FOOT));
   if (!cache.sprite || cache.sprite.width !== w || cache.sprite.height !== hh) { cache.sprite = document.createElement('canvas'); cache.sprite.width = w; cache.sprite.height = hh; cache.key = ''; }
   if (cache.key !== key) { const x = cache.sprite.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, hh); x.scale(s, s); drawCharacter(x, T * BOX, T * TOP, T, { ...o, time: t, noName: true }); cache.key = key; }

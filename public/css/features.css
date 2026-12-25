@@ -1,0 +1,12 @@
+/* Additions for the server-driven dialogs (js/dialog.js), on top of dialog.css. */
+.cw-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cw-acts .cw-btn { flex: 1 1 auto; }
+.cw-sub { color: var(--cw-muted); font-size: 13px; }
+.cw-side .cw-row { flex-wrap: wrap; }
+select.cw-input { cursor: pointer; }
+.cw-dialog:focus { outline: none; }
+.cw [inert], .cw-scrim[inert] { opacity: .9; }
+@media (max-width: 560px) {
+  .cw-row { flex-wrap: wrap; }
+  .cw-row .acts { flex-wrap: wrap; }
+}
