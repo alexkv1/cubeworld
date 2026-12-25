@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
-import { isSolid, SMALL_LOCK, HUGE_LOCK, STORAGE, MAIN_DOOR, WEATHER_RAIN, DISPLAY } from '../shared/blocks.js';
+import { isSolid, TREASURE, SMALL_LOCK, HUGE_LOCK, STORAGE, MAIN_DOOR, WEATHER_RAIN, DISPLAY } from '../shared/blocks.js';
 import { WORLD_LOCK } from '../shared/items.js';
 
 const ADMIN = 'open-world-admin';
@@ -28,7 +28,7 @@ after(() => fs.rmSync(process.env.WORLDS_DIR, { recursive: true, force: true }))
 const land = new OpenWorld();
 function flatNear(from) {
   const dry = (x, y) => { land.loadAround(x, 1, () => {}); return groundAt(x) === y && isSolid(land.get(x, y)) && [1, 2, 3, 4, 5, 6].every((up) => !land.get(x, y - up) && !land.get(x, y - up, 'bg')) && !land.trees.some((t) => t.x === x); };
-  for (let x = from; ; x++) if (Array.from({ length: 9 }, (_, i) => dry(x - 4 + i, groundAt(x))).every(Boolean)) return x;
+  for (let x = from; ; x++) if ([-4, 0, 4].every((d) => groundAt(x + d) === groundAt(x)) && Array.from({ length: 9 }, (_, i) => dry(x - 4 + i, groundAt(x))).every(Boolean)) return x;
 }
 const system = (p, from, re) => p.wait((m) => m.t === 'system' && re.test(m.text), from);
 async function place(p, x, y, item) { const from = p.log.length; p.send({ t: 'place', x, y, item, layer: 'fg' }); await p.quiet(90); return p.log.slice(from); }
@@ -83,7 +83,7 @@ test('world locks are refused, small locks protect a base, and only a few per pl
   await thief.close(); await owner.close(); await sleep(60);
 
   const p = JSON.parse(fs.readFileSync(profileFile('Owner'))); assert.equal(p.bases.length, 1);
-  const hoarder = await settler('Hoarder', flatNear(700), { [SMALL_LOCK]: 9 });
+  const hoarder = await settler('Hoarder', flatNear(-3000), { [SMALL_LOCK]: 9 });
   const hx = Math.floor(hoarder.pos[0]), hy = Math.floor(hoarder.pos[1]); let n = 0;
   for (const [dx, dy] of [[-3, 0], [3, 0], [-2, -5], [3, -5], [0, 5], [5, 5], [-5, 5]]) { const at = hoarder.log.length; if (placed(await place(hoarder, hx + dx, hy + dy, SMALL_LOCK), SMALL_LOCK)) n++; else if (n >= 5) await system(hoarder, at, /already have 5/); }
   assert.ok(n >= 2 && n <= 5, `${n} locks`); await hoarder.close();
@@ -137,6 +137,23 @@ test('what players build survives a restart, and untouched land takes no space',
   b.send({ t: 'chat', text: '/base' }); await b.quiet(120); assert.ok(Math.abs(b.pos[0] - x - 2.5) < 5, `at ${b.pos}`);
   await b.close();
 });
+test('chests hold treasure, better ones far away, and can be opened once', async () => {
+  const { makeTreasure, TOP } = await import('../server/features/treasure.js'), { getItem } = await import('../shared/items.js');
+  const t = makeTreasure({}), worth = (level) => { let sum = 0; for (let i = 0; i < 300; i++) { const r = t.roll(level); sum += r.gems; for (const [id, n] of r.items) assert.ok(getItem(id) && n > 0, String(id)); } return sum; };
+  for (let l = 1; l <= TOP; l++) assert.ok(worth(l) > worth(l - 1));
+  const w = { open: true, surfaceAt: () => 50 };
+  assert.deepEqual([[0, 50], [0, 100], [-500, 50], [9000, 120], [9000, 10]].map(([x, y]) => t.levelAt(w, x, y)), [0, 2, 1, 6, 5]);
+
+  let at = null; for (let x = 300; !at; x++) { land.loadAround(x, 1, () => {}); for (let y = 20; y < groundAt(x) + 1; y++) if (land.get(x, y) === TREASURE && !isSolid(land.get(x + 1, y)) && isSolid(land.get(x + 1, y + 1))) at = [x, y]; }
+  const p = await settler('Hunter', 0); await p.close(); await sleep(60);
+  const f = profileFile('Hunter'), saved = JSON.parse(fs.readFileSync(f)); saved.openAt = [at[0] + 1.5, at[1] + 0.999]; fs.writeFileSync(f, JSON.stringify(saved));
+  const h = await Player.join(server, 'Hunter', 'OPENWORLD'); assert.equal(h.at(...at), TREASURE);
+  for (let i = 0; i < 12 && h.at(...at); i++) { h.send({ t: 'hit', x: at[0], y: at[1], layer: 'fg' }); await sleep(180); }
+  await h.quiet(100); assert.equal(h.at(...at), 0);
+  const drops = h.log.filter((m) => m.t === 'drop_spawn' || m.t === 'drop'); assert.ok(drops.length >= 2, JSON.stringify(drops).slice(0, 300)); assert.ok(!JSON.stringify(drops).includes(`"item":${TREASURE}`));
+  await h.close();
+});
+
 test('your own world can still be locked fully', async () => {
   const a = await settler('Lord', 0, { [WORLD_LOCK]: 1 }); await a.ask({ t: 'enter', world: 'LORDLAND' }, (m) => m.t === 'init' && m.world.name === 'LORDLAND');
   const from = a.log.length; await place(a, 52, Math.floor(a.pos[1]) - 3, WORLD_LOCK); assert.equal((await a.wait('ownership', from)).owner, 'Lord'); await a.close();
