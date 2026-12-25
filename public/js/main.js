@@ -227,13 +227,16 @@ class Game {
     let blockId = this.world.get(tx, ty, layer);
     let useLayer = layer;
     if (blockId === 0 && layer === 'fg') { blockId = this.world.get(tx, ty, 'bg'); useLayer = 'bg'; } // dig background if fg empty
-    if (blockId === 0 || (useLayer === 'fg' && isUnbreakable(blockId) && !this.player.ghost)) { this.breakKey = null; return; }
+    if (blockId === 0) { this.breakKey = null; return; }
+    // bedrock & co: you can still punch it, it just takes no damage (no hit sent)
+    const indestructible = useLayer === 'fg' && isUnbreakable(blockId) && !this.player.ghost;
     const key = `${tx},${ty},${useLayer}`;
     if (key !== this.breakKey) { this.breakKey = key; this.breakTimer = HIT_INTERVAL; }
     this.breakTimer += dt;
     if (this.breakTimer >= HIT_INTERVAL) {
       this.breakTimer = 0;
-      this.player.punch(this.aimAngle(tx, ty), this.aimDist(tx, ty));
+      this.player.punch(this.aimAngle(tx, ty), this.aimDist(tx, ty)); // swing the fist regardless
+      if (indestructible) { this.particles.burst(tx + 0.5, ty + 0.5, '#aab0ba', 2); return; } // thud, no damage
       // server owns the shared crack; it broadcasts progress + the final break
       this.net.send({ t: 'hit', x: tx, y: ty, layer: useLayer });
       this.particles.burst(tx + 0.5, ty + 0.5, BLOCK_COLOR[blockId] || '#999', 4);
