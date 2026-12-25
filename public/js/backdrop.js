@@ -55,7 +55,7 @@ function paint() {
   drawSky(ctx, cam.w, cam.h, 3, 9 * T, T, 0);
   world.prepare(cam, 1); world.draw(ctx, cam, 1, 0);
   drawTree(ctx, 7.5 * T, 9 * T, T, 27, 3, 1, 0);
-  for (const p of PEOPLE) drawCharacter(ctx, p.x * T, p.y * T, T, { ...p, role: 'player', time: 1, noName: true });
+  for (const p of PEOPLE) drawCharacter(ctx, p.x * T, p.y * T, T, { ...p, role: 'player', time: 1 });
   return canvas;
 }
 

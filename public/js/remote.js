@@ -60,7 +60,7 @@ export class RemotePlayers {
     }
   }
 
-  draw(ctx, cam, noName) {
+  draw(ctx, cam) {
     const hw = cam.w / 2 / cam.TILE + 2, hh = cam.h / 2 / cam.TILE + 2;
     for (const e of this.players.values()) {
       if (e.punchT <= 0 && (Math.abs(e.x - cam.x) > hw || Math.abs(e.y - cam.y) > hh)) continue; // off screen
@@ -68,8 +68,8 @@ export class RemotePlayers {
       const sy = (e.y - cam.y) * cam.TILE + cam.h / 2;
       drawCharacterCached(ctx, sx, sy, cam.TILE, {
         facing: e.facing, walkPhase: e.walkPhase, moving: e.moving, punchT: e.punchT,
-        cosmetics: e.cosmetics, name: e.name, role: e.role, owner: e.owner, ghost: e.ghost,
-        punchAngle: e.punchAngle, punchDist: e.punchDist, air: e.airborne, noName,
+        cosmetics: e.cosmetics, ghost: e.ghost,
+        punchAngle: e.punchAngle, punchDist: e.punchDist, air: e.airborne,
       }, e);
     }
   }

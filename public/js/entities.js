@@ -2,7 +2,7 @@
 import { gemDropCanvas, drawDrop, drawLabel, drawTree } from '/js/textures.js';
 import { getItem, rarityOf, rarityInfo } from '/shared/items.js';
 
-const COUNT_FONT = 'bold 12px "Century Gothic", system-ui, sans-serif';
+const COUNT_FONT = 'bold 12px Nunito, "Century Gothic", system-ui, sans-serif';
 
 export class EntityManager {
   constructor() {

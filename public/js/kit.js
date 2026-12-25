@@ -98,14 +98,14 @@ export function amountPicker(have, label, onChange) {
 }
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), textarea, select, a[href], [tabindex="0"]';
-// Keeps Tab inside `root` while it is open.
+// Keeps Tab inside `root` while it is open. It moves the focus itself, because
+// Safari skips buttons unless the player changed a setting.
 export function trapTab(root, e) {
   if (e.key !== 'Tab') return;
   const all = [...root.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
-  if (!all.length) { e.preventDefault(); return; }
-  const first = all[0], last = all[all.length - 1], at = document.activeElement;
-  if (e.shiftKey && (at === first || !all.includes(at))) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && (at === last || !all.includes(at))) { e.preventDefault(); first.focus(); }
+  e.preventDefault(); if (!all.length) return;
+  const at = all.indexOf(document.activeElement), next = e.shiftKey ? (at < 0 ? all.length : at) - 1 : at + 1;
+  all[(next + all.length) % all.length].focus();
 }
 
 const open = [];

@@ -31,6 +31,6 @@ export function drawPortrait(canvas, profile, { facing = 1, time } = {}) {
   ctx.setTransform(k, 0, 0, k, 0, 0);
   drawCharacter(ctx, w / 2, feet, size, {
     time, facing, walkPhase: 0, moving: false, punchT: 0, cosmetics: profile.equipped,
-    name: profile.name || 'x', role: profile.role, owner: false, noName: true,
+    name: profile.name || 'x', role: profile.role, owner: false,
   });
 }

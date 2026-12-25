@@ -88,7 +88,7 @@ export class HUD {
     $('inv-drawer').append(h('div.grip', { 'aria-hidden': 'true', onpointerdown: (e) => this.dragDrawer(e) }, h('span')), this.bag);
     // panels
     $('panel').onpointerdown = (e) => { if (e.target === $('panel')) this.closePanel(); };
-    $('panel').addEventListener('keydown', (e) => trapTab($('panel'), e));
+    for (const id of ['panel', 'inv-drawer']) $(id).addEventListener('keydown', (e) => trapTab($(id), e));
     for (const size of ['(max-height: 480px)', '(max-width: 700px)']) matchMedia(size).addEventListener('change', () => { if (this.panel) this.renderPanel(true); });
     $('sign-close').append(svg('close')); $('sign-pop').onclick = () => this.hideSign();
     this.renderBar();
@@ -124,7 +124,8 @@ export class HUD {
   }
   // The screens outside a world: only one shows at a time.
   only(id) { for (const other of ['title', 'waiting', 'login-overlay', 'world-menu', 'hud']) show(other, other === id); if (id !== 'hud') { hideGoing(); this.hideSign(); } }
-  leaveScreens() { $('toasts').replaceChildren(); closeDialogs(); this.closePanel(); this.closeDrawer(); }
+  clearToasts() { $('toasts').replaceChildren(); } // old news must not cover the window that opens; the chat keeps it
+  leaveScreens() { this.clearToasts(); closeDialogs(); this.closePanel(); this.closeDrawer(); }
   showTitle() { this.leaveScreens(); this.only('title'); }
   showLogin(mode = remembered('cw_known') ? 'login' : 'register') {
     this.leaveScreens(); this.setAuthMode(mode);
@@ -210,7 +211,7 @@ export class HUD {
       own && svg('home', 16), name, n !== undefined && h('span.players', { 'aria-label': `${n} playing` }, svg('people', 14), String(n)));
     const list = (title, worlds) => worlds.length ? [h('h3', null, title), h('div.world-list', null, worlds.map(pill(false)))] : [];
     $('wm-mine').replaceChildren(...mine.map(pill(true)), h('button.world.new', { onclick: () => this.newWorld() }, svg('plus', 16), 'New world'));
-    const recent = this.recents.filter((name) => name !== OPEN).map((name) => ({ name, players: players.get(name) }));
+    const recent = this.recents.filter((name) => name !== OPEN && !mine.some((w) => w.name === name)).map((name) => ({ name, players: players.get(name) }));
     $('wm-lists').replaceChildren(...list(top.some((w) => w.players) ? 'Busy now' : 'Or try one of these', top.filter((w) => !mine.some((m) => m.name === w.name))), ...list('Recently visited', recent));
   }
 
@@ -375,7 +376,7 @@ export class HUD {
 
   // ---------- inventory drawer ----------
   get drawerIsOpen() { return this.drawerOpen; }
-  openDrawer() {
+  openDrawer() { this.clearToasts();
     this.tips.did('slots');
     this.drawerOpen = true; this.renderDrawer();
     const d = $('inv-drawer'); d.inert = false; d.style.transform = ''; d.classList.add('open'); this.bag.focus({ preventScroll: true });
@@ -399,7 +400,7 @@ export class HUD {
 
   // ---------- Store / Craft / Wardrobe ----------
   get panelOpen() { return !!this.panel || dialogOpen(); }
-  openPanel(type) { this.closeDrawer(); this.panel = type; show('panel', true); this.renderPanel(); $('panel').focus({ preventScroll: true }); }
+  openPanel(type) { this.clearToasts(); this.closeDrawer(); this.panel = type; show('panel', true); this.renderPanel(); $('panel').focus({ preventScroll: true }); }
   closePanel() { if (!this.panel) return; this.panel = null; show('panel', false); $('panel').replaceChildren(); }
   togglePanel(type) { if (this.panel === type) this.closePanel(); else this.openPanel(type); }
   // keepScroll: the same screen again with new numbers
@@ -428,7 +429,7 @@ export class HUD {
   // Other features put their own buttons at the top of the game menu.
   // icon: an item id or an image address.
   addMenuButton(b) { this.menuButtons = [...this.menuButtons.filter((x) => x.id !== b.id), b]; }
-  openMenu() {
+  openMenu() { this.clearToasts();
     const inWorld = visible('hud');
     menuDialog({ spawn: inWorld && this.cb.onSpawn, controls: () => controlsDialog(inWorld && (() => { hideFresh(); this.tips.start(); })), password: () => this.openPasswordChange(), logout: this.cb.onLogout, leave: inWorld && this.cb.onExit },
       this.menuButtons.map((b) => (b.id === 'f-world' && inWorld && this.world.open ? { ...b, label: 'My bases' } : b)));

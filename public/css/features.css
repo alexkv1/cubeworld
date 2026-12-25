@@ -1,9 +1,11 @@
 /* Additions for the server-driven dialogs (js/dialog.js), on top of dialog.css. */
 .cw-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .cw-acts .cw-btn { flex: 1 1 auto; }
-.cw-sub { color: var(--cw-muted); font-size: 13px; }
+.cw-sub { color: var(--cw-ink); font-size: 13px; }
 .cw-side .cw-row { flex-wrap: wrap; }
-select.cw-input { cursor: pointer; }
+/* Safari would draw its own white box here */
+select.cw-input { appearance: none; -webkit-appearance: none; padding-right: 40px; cursor: pointer; background: var(--cw-well) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='%23f2fbff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; }
+select.cw-input option { background: var(--cw-well); color: var(--cw-ink); }
 .cw-dialog:focus { outline: none; }
 .cw [inert], .cw-scrim[inert] { opacity: .9; }
 @media (max-width: 560px) {
