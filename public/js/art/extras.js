@@ -1,6 +1,6 @@
 // Art for machines, animals, weather machines, hand items, food, fish and the
 // icons in dialog titles. Importing this file adds them to ART and ICONS.
-import { SKIN, pal, alpha, rr, poly, el, fill, stroke, line, curve, lin, rad, cel, E, R, spark, glow } from './core.js';
+import { SKIN, pal, alpha, rr, poly, el, fill, stroke, line, curve, lin, rad, cel, E, R, spark, glow, LIGHT } from './core.js';
 import { ART, ANIM, OBJECTS } from './blocks.js';
 import { ICONS, cutGem, gemIcon } from './items.js';
 
@@ -44,7 +44,8 @@ def('bulletin', (ctx) => {
   cel(ctx, R(2, 3, 28, 20.4, 2.4), pal('#a86a38'), S); rr(ctx, 4.6, 5.6, 22.8, 15.2, 1.2); fill(ctx, '#e2b478');
   for (const [x, y, w, h, c, a] of [[6.6, 7.4, 7, 8, '#ffffff', -0.08], [15.6, 7, 9, 6, '#fff3a8', 0.06], [16.6, 14.4, 8, 5, '#a8e8ff', -0.04]]) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); rr(ctx, 0.4, 0.8, w, h, 0.6); fill(ctx, 'rgba(70,35,20,0.35)'); rr(ctx, 0, 0, w, h, 0.6); fill(ctx, c); for (let i = 1.8; i < h - 1; i += 1.8) line(ctx, [1.2, i, w - 1.4, i], 'rgba(40,40,80,0.4)', 0.6); el(ctx, w / 2, 0.6, 0.9); fill(ctx, RED.c); ctx.restore(); }
 });
-def('dice', (ctx) => cel(ctx, R(1.6, 1.6, 28.8, 28.8, 7), WHITE, { ...S, sh: [-3, -3.6], li: [2.2, 2.6] }));
+// in the world features.js draws the number that was rolled; icons show a five
+def('dice', (ctx) => { cel(ctx, R(1.6, 1.6, 28.8, 28.8, 7), WHITE, { ...S, sh: [-3, -3.6], li: [2.2, 2.6] }); if (LIGHT.k !== 1) dicePips(ctx, 5); });
 export function dicePips(ctx, n) {
   const a = 9.6, b = 16, c = 22.4, P = { 1: [[b, b]], 2: [[a, a], [c, c]], 3: [[a, a], [b, b], [c, c]], 4: [[a, a], [c, a], [a, c], [c, c]], 5: [[a, a], [c, a], [b, b], [a, c], [c, c]], 6: [[a, a], [c, a], [a, b], [c, b], [a, c], [c, c]] }[n] || [];
   for (const [x, y] of P) { el(ctx, x, y, n === 1 ? 3.6 : 2.7); fill(ctx, n === 1 ? '#e23b52' : '#2a2440'); }
