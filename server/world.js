@@ -95,14 +95,16 @@ export class World {
   }
 
   findSpawn() {
-    const at = this.fg.indexOf(MAIN_DOOR); // it may have been moved
-    if (at >= 0) return { x: (at % WIDTH) + 0.5, y: Math.floor(at / WIDTH) };
+    // a saved world already has its Main Door, wherever people have built since
+    const door = this.fg.indexOf(MAIN_DOOR);
+    if (door >= 0) return { x: (door % WIDTH) + 0.5, y: Math.floor(door / WIDTH) };
     const cx = Math.floor(WIDTH / 2);
     for (let y = 0; y < HEIGHT; y++) {
       const t = this.fg[idx(cx, y)];
       if (t !== 0 && t !== 5 && t !== 7) {
-        // put the Main Door at the surface spawn tile (unless one already exists)
-        if (t !== MAIN_DOOR) this.fg[idx(cx, y)] = MAIN_DOOR;
+        // put the Main Door at the surface spawn tile 
+        this.fg[idx(cx, y)] = MAIN_DOOR;
+        for (const up of [y - 1, y - 2]) if (up >= 0) this.fg[idx(cx, up)] = 0; // nobody should arrive inside a tree
         return { x: cx + 0.5, y }; // feet on top of the door
       }
     }

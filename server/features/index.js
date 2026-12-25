@@ -21,7 +21,6 @@ export function makeFeatures(core) {
   g.near = (ws, x, y) => core.canReach(ws.player, x, y);
   g.commit = (ws) => core.saveProfile(ws.profile);
   g.refresh = (ws) => { core.sendMe(ws); core.saveProfile(ws.profile); };
-  g.look = (ws) => { if (ws.roomRef) core.broadcast(ws.roomRef, { t: 'appearance', id: ws.player.id, equipped: ws.profile.equipped }, ws); };
   g.saveRoom = (room) => room.save();
   // Colour codes that look like system or staff text are not allowed in chat.
   g.cleanChat = (s) => String(s || '').replace(/`[456^]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();

@@ -48,9 +48,9 @@ export function makeSocial(g) {
       ...about(ws),
       { t: 'note', text: `Backpack: ${Object.keys(p.inventory).length} of ${slotsOf(p)} slots used · ${p.tokens || 0} tokens` },
       { t: 'buttons', items: [['quests', 'Daily quests', 'go'], ['achievements', 'Achievements'], ['tokens', 'Token store'], ['friends', 'Friends'], ['guild', 'Guild'], ['backpack', 'Bigger backpack']] },
-      { t: 'choice', name: 'skin', label: 'Skin', value: p.equipped.skin || 0, options: SKIN_TONES.map(([n], i) => [i, n]) },
+      { t: 'choice', name: 'skin', label: 'Skin', value: Math.max(0, SKIN_TONES.findIndex((s) => s[1] === p.equipped.skin)), options: SKIN_TONES.map(([n], i) => [i, n]) },
     ], ok: 'Save look', cancel: 'Close' }, (b, f) => {
-      if (b === 'ok') { p.equipped.skin = f.int('skin', 0, SKIN_TONES.length - 1); g.refresh(ws); g.look(ws); return; }
+      if (b === 'ok') { p.equipped.skin = SKIN_TONES[f.int('skin', 0, SKIN_TONES.length - 1)][1]; g.refresh(ws); return; }
       g.menu(ws, b);
     });
   }
@@ -73,7 +73,7 @@ export function makeSocial(g) {
   }
   function removeFriend(ws, name) {
     ws.profile.friends = without(list(ws.profile, 'friends'), name); g.commit(ws);
-    const o = g.find(name); if (o) { o.profile.friends = without(list(o.profile, 'friends'), ws.profile.name); g.commit(o); }
+    const o = g.findProfile(name); if (o) { o.friends = without(list(o, 'friends'), ws.profile.name); g.saveProfile(o); }
     g.say(ws, `${name} is no longer on your friends list.`);
   }
   function setBlocked(ws, name, on) {

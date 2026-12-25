@@ -46,7 +46,7 @@ export function makeWorlds(g) {
     const room = ws.roomRef, w = room.world, name = other.profile.name;
     if (action === 'pull') {
       if (g.tooFast(ws, 'pull', 5, 10000)) return g.say(ws, 'Slow down a little.');
-      g.teleport(other, ws.player.pos); return g.tellRoom(room, `${ws.profile.name} pulled ${name}.`);
+      g.teleport(other, [...ws.player.pos]); return g.tellRoom(room, `${ws.profile.name} pulled ${name}.`);
     }
     if (action === 'ban') { const bans = (w.meta.bans ||= {}); for (const k in bans) if (bans[k] < Date.now()) delete bans[k]; bans[lower(name)] = Date.now() + 3600000; room.markDirty(); }
     g.tellRoom(room, action === 'ban' ? `${ws.profile.name} banned ${name} from ${w.name} for an hour.` : `${ws.profile.name} kicked ${name}.`);

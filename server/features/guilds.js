@@ -3,6 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import { spendGems } from '../profiles.js';
+import { writeFileSafe } from '../storage.js';
 
 const PRICE = 2000, BASE_MEMBERS = 10, RANKS = ['Member', 'Elder', 'Leader'];
 const levelOf = (gd) => Math.floor(Math.sqrt(gd.xp / 500)) + 1;
@@ -12,7 +13,7 @@ export function makeGuilds(g, dir) {
   const file = path.join(dir, 'guilds.json');
   let guilds = []; const invites = new Map(); let dirty = false;
   if (fs.existsSync(file)) guilds = JSON.parse(fs.readFileSync(file, 'utf8')); // a broken file must stop the server, not wipe every guild
-  function save() { if (!dirty) return; dirty = false; fs.writeFileSync(file + '.tmp', JSON.stringify(guilds)); fs.renameSync(file + '.tmp', file); }
+  function save() { if (!dirty) return; dirty = false; writeFileSafe(file, JSON.stringify(guilds)); }
   const touch = () => { dirty = true; };
   const of = (name) => guilds.find((x) => Object.hasOwn(x.members, name)) || null;
   const rank = (gd, name) => gd.members[name] ?? -1;

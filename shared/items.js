@@ -188,7 +188,7 @@ export const PACKS = [
   { id: 704, name: 'Rare Seed Pack',    price: 1000, roll: { type: 'seed', maxRarity: 5, minRarity: 3, count: 5 } },
   { id: 705, name: 'Builder Block Pack',price: 120,  roll: { type: 'blocks', pool: [3, 6, 11, 9, 10], each: 30 } },
   { id: 706, name: 'Pixel Pack',        price: 300,  roll: { type: 'blocks', pool: [27, 28, 29, 30, 31, 32, 33, 34, 35], each: 25 } },
-  { id: 707, name: 'Gem Pack',          price: 250,  roll: { type: 'gems', min: 100, max: 360 } },
+  { id: 707, name: 'Gem Pack',          price: 250,  roll: { type: 'gems', min: 100, max: 380 } },
 ];
 export const PACK_BY_ID = {};
 for (const p of PACKS) { PACK_BY_ID[p.id] = p; reg({ id: p.id, name: p.name, kind: 'pack', stack: 99, tile: 'pack' }); }

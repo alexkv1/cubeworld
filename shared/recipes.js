@@ -1,6 +1,6 @@
 // Splicing (Growtopia-style: two seeds -> a new seed) and crafting
 // (Cubic-Castles-style: materials -> item). Shared by server and browser.
-import { seedIdFor, ITEMS, SHOP_PRICE, PACKS, EGG, MILK, OMELETTE, CAKE } from './items.js';
+import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE } from './items.js';
 
 // --- splicing ------------------------------------------------------------
 // Combine two different seeds to discover a new seed. Keyed by the sorted
@@ -115,23 +115,3 @@ export const CRAFTING = [
   { inputs: [[EGG, 3], [MILK, 1]], output: [OMELETTE, 1] },
   { inputs: [[EGG, 2], [MILK, 2], [113, 1]], output: [CAKE, 1] }, // eggs, milk, hay
 ];
-
-// --- recycling -------------------------------------------------------------
-// Gems for recycling `n` of an item. Never more than half of the cheapest way
-// to get it (store, pack or crafting), so buying to recycle always loses.
-const COST = {};
-{
-  const lower = (id, c) => { if (c < (COST[id] ?? Infinity)) { COST[id] = c; return true; } return false; };
-  for (const id in SHOP_PRICE) lower(id, SHOP_PRICE[id]);
-  for (const p of PACKS) if (p.roll.pool) for (const id of p.roll.pool) lower(id, p.price / (p.roll.pool.length * p.roll.each));
-  for (let again = true; again;) {
-    again = false;
-    for (const r of CRAFTING) if (lower(r.output[0], r.inputs.reduce((s, [id, n]) => s + (COST[id] ?? Infinity) * n, 0) / r.output[1])) again = true;
-  }
-}
-export function recycleValue(id, n = 1) {
-  const d = ITEMS[id]; if (!d) return 0;
-  if (d.kind === 'fish') return d.gems * n;
-  const base = d.kind === 'block' ? Math.max(1, Math.ceil((d.hardness || 2) / 2)) : d.kind === 'seed' ? 2 : 3;
-  return Math.floor(Math.min(base + (d.rarity || 1) * 2, (COST[id] ?? Infinity) / 2) * n);
-}

@@ -161,7 +161,7 @@ export function makeBlocks(g) {
       const [cmd, arg] = b.split(':'), id = Number(arg);
       if (cmd === 'put' && !d.item && isTradeable(id) && removeItem(ws.profile, id, 1)) d.item = id;
       else if (cmd === 'take' && d.item) { if (!canHold(ws.profile, d.item)) return g.say(ws, 'Your backpack is full.'); addItem(ws.profile, d.item, 1); d.item = null; } else return;
-      g.refresh(ws); g.look(ws); changed(ws, x, y); g.saveRoom(ws.roomRef);
+      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef);
     }));
   }
 
@@ -183,7 +183,7 @@ export function makeBlocks(g) {
         const n = Math.min(d.items[id], step || Infinity);
         if (!canHold(p, id)) g.say(ws, 'Your backpack is full.'); else { addItem(p, id, n); if (!(d.items[id] -= n)) delete d.items[id]; }
       }
-      g.refresh(ws); g.look(ws); ws.roomRef.markDirty(); g.saveRoom(ws.roomRef); again(storage, ws, x, y, d);
+      g.refresh(ws); ws.roomRef.markDirty(); g.saveRoom(ws.roomRef); again(storage, ws, x, y, d);
     }));
   }
 
@@ -200,7 +200,7 @@ export function makeBlocks(g) {
         const n = Math.min(f.int('n', 1, 9999), p.inventory[id] || 0); if (!removeItem(p, id, n)) return;
         d.list.push({ from: p.name, id, n, note: g.cleanChat(f.str('note', 80)) }); g.say(ws, `You donated ${n} ${getItem(id).name}. Thank you!`);
       } else return;
-      g.refresh(ws); g.look(ws); changed(ws, x, y); g.saveRoom(ws.roomRef);
+      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef);
     }));
   }
 
