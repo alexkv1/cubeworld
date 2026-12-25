@@ -8,6 +8,7 @@ register('./browser-modules.mjs', import.meta.url);
 const { LocalPlayer } = await import('../public/js/player.js');
 const { World, WIDTH } = await import('../server/world.js');
 const { createMotion, resetMotion, checkMove } = await import('../server/movement.js');
+const { wallsFor } = await import('../shared/access.js');
 const { SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, GATE } = await import('../shared/blocks.js');
 
 function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
@@ -24,27 +25,28 @@ function busyWorld(name, rand) {
 }
 
 class Client {
-  constructor(world, equipped = {}) {
-    this.world = world; this.equipped = equipped;
+  constructor(world, equipped = {}, locks = []) {
+    this.world = world; this.equipped = equipped; this.locks = locks;
     this.p = new LocalPlayer({ w: WIDTH, h: 52, get: (x, y) => world.get(x, y, 'fg'), doorAt: () => null });
-    this.p.setCosmetics(equipped); this.p.canPass = () => false;
+    this.p.setCosmetics(equipped); this.p.canPass = () => false; this.p.wallsAt = (pos) => wallsFor(locks, 'me', pos);
     this.p.spawn(world.spawn);
     this.mv = createMotion(); this.pos = [this.p.x, this.p.y]; resetMotion(this.mv, this.pos);
     this.sentAt = 0; this.refused = [];
   }
   report(now, to = [this.p.x, this.p.y], ts = this.p.simT) {
-    const res = checkMove(this.mv, { world: this.world, from: this.pos, to, ts, now, ghost: false, equipped: this.equipped, canPass: () => false });
+    const res = checkMove(this.mv, { world: this.world, from: this.pos, to, ts, now, ghost: false, equipped: this.equipped, canPass: () => false, walls: wallsFor(this.locks, 'me', this.pos) });
     if (res.ok) this.pos = to; else this.refused.push({ why: res.why, from: this.pos, to, now });
     return res;
   }
 }
 
-for (const [label, equipped] of [['on foot', {}], ['with wings', { back: 604 }]]) {
+const AREAS = [[53, 2, 57, 40], [40, 20, 44, 24], [62, 10, 72, 20]].map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1, banned: ['me'] }));
+for (const [label, equipped, locks] of [['on foot', {}], ['with wings', { back: 604 }], ['next to areas that keep you out', { back: 604 }, AREAS]]) {
   test(`honest play ${label} is never corrected`, () => {
     let moves = 0, longest = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const rand = rng(seed * 7919);
-      const c = new Client(busyWorld('T' + seed, rand), equipped);
+      const c = new Client(busyWorld('T' + seed, rand), equipped, locks);
       const fps = [15, 30, 60, 144][seed % 4];
       let now = 10, input = {}, stall = 0; const late = [];
       for (let f = 0; f < fps * 60; f++) {
@@ -61,7 +63,7 @@ for (const [label, equipped] of [['on foot', {}], ['with wings', { back: 604 }]]
       }
       assert.deepEqual(c.refused.slice(0, 2), [], `seed ${seed} at ${fps} fps`);
     }
-    assert.ok(moves > 20000 && longest > 20, 'the simulated players really moved');
+    assert.ok(moves > 20000 && longest > (locks ? 5 : 20), 'the simulated players really moved');
   });
 }
 

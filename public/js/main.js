@@ -13,9 +13,9 @@ import { drawBackdrop } from '/js/backdrop.js';
 import { Net, savedSession } from '/js/net.js';
 import { HUD } from '/js/ui.js';
 import { Features } from '/js/features.js';
-import { hitsToBreak, getItem, isSeedId, FIST } from '/shared/items.js';
-import { isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
-import { allowedAt } from '/shared/access.js';
+import { hitsToBreak, getItem, isSeedId, FIST, WRENCH } from '/shared/items.js';
+import { getBlockDef, isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
+import { allowedAt, barredFrom, wallsFor, inside, lockArea, lockInWay } from '/shared/access.js';
 
 let TILE = 50; // tile size in CSS pixels; smaller on phones, see resize()
 const REACH = 5;
@@ -70,7 +70,9 @@ class Game {
     this.myId = 0; this.myName = ''; this.population = 1;
     this.cam = { x: 0, y: 0, w: 0, h: 0, TILE };
     this.locks = [];
-    this.player.canPass = (x, y) => allowedAt(this.world, this.locks, this.myName, x, y);
+    const staff = () => this.player.role === 'mod' || this.player.role === 'admin';
+    this.player.canPass = (x, y) => staff() || allowedAt(this.world, this.locks, this.myName, x, y);
+    this.player.wallsAt = (pos) => (staff() ? [] : wallsFor(this.locks, this.myName, pos)); // areas I'm kept out of
     this.aim = null; // { tx, ty, layer, inReach, tree }
     this.breakKey = null; this.breakAcc = 0; this.breakTimer = 0;
     this.moveAccum = 0;
@@ -510,7 +512,9 @@ class Game {
       case 'system': this.hud.addSystem(m.text); break;
       case 'ghost': this.player.setGhost(m.on); break;
       case 'lock_add': this.locks.push(m.lock); break;
-      case 'lock_update': this.locks = this.locks.map((l) => (l.id === m.lock.id ? m.lock : l)); break;
+      case 'lock_update': this.locks = this.locks.map((l) => (l.id === m.lock.id ? m.lock : l));
+        if (this.player.wallsAt([-9, -9]).some((l) => inside(l, Math.floor(this.player.spawnX), this.player.spawnY - 1))) [this.player.spawnX, this.player.spawnY] = this.spawnPoint; // that checkpoint is off limits now
+        break;
       case 'lock_remove': this.locks = this.locks.filter((l) => l.id !== m.id); break;
       case 'teleport': this.moveN = m.n; this.player.teleport(m.pos); break;
       default: this.features.onMessage(m);
@@ -647,28 +651,39 @@ class Game {
     }
   }
 
+  // Every lock shows its border and owner. The squares inside, and those a held
+  // lock would protect, only show while you hold a lock or the Wrench.
   drawLocks(ctx, cam) {
-    if (!this.locks.length) return;
+    const held = getItem(this.hud.getHeld()), lock = held && held.kind === 'block' && blockSpecial(held.blockId) === 'lock' ? getBlockDef(held.blockId) : null;
+    const grid = !!lock || this.hud.getHeld() === WRENCH;
     ctx.font = 'bold 12px system-ui, sans-serif';
     for (const l of this.locks) {
-      const own = l.owner === this.myName;
-      const sx = Math.round((l.x0 - cam.x) * TILE + cam.w / 2);
-      const sy = Math.round((l.y0 - cam.y) * TILE + cam.h / 2);
-      const cols = l.x1 - l.x0 + 1, rows = l.y1 - l.y0 + 1; // always a square
-      const w = cols * TILE, h = rows * TILE;
-      const rgb = own ? '88,206,120' : '255,120,90';
+      const own = l.owner === this.myName, may = own || l.isPublic || (l.access || []).includes(this.myName);
+      if (this.drawArea(ctx, cam, l, may ? '88,206,120' : '255,120,90', grid)) {
+        ctx.fillStyle = may ? '#7CFC6B' : '#ff9f43';
+        ctx.fillText(barredFrom(l, this.myName) ? `⛔ ${l.owner} keeps you out` : '🔒 ' + l.owner, Math.round((l.x0 - cam.x) * TILE + cam.w / 2) + 5, Math.round((l.y0 - cam.y) * TILE + cam.h / 2) - 5);
+      }
+    }
+    if (!lock || !this.aim || !this.aim.inReach) return;
+    const { tx, ty } = this.aim, area = lockArea(tx, ty, lock.lockR), w = this.world;
+    const ok = this.canPlace(tx, ty, held) && !lockInWay(w, this.locks, this.myName, area) && !(w.open && Math.abs(tx - this.spawnPoint[0]) < w.noLocks);
+    this.drawArea(ctx, cam, area, ok ? '255,214,64' : '255,60,60', true, [8, 6]);
+  }
+  // -> was any of it on the screen?
+  drawArea(ctx, cam, a, rgb, grid, dash = []) {
+    const sx = Math.round((a.x0 - cam.x) * TILE + cam.w / 2), sy = Math.round((a.y0 - cam.y) * TILE + cam.h / 2);
+    const cols = a.x1 - a.x0 + 1, rows = a.y1 - a.y0 + 1, w = cols * TILE, h = rows * TILE;
+    if (sx > cam.w || sy - 20 > cam.h || sx + w < 0 || sy + h < 0) return false;
+    if (grid) {
       ctx.fillStyle = `rgba(${rgb},0.08)`; ctx.fillRect(sx, sy, w, h);
-      // per-tile grid (Growtopia shows the square grid of protected tiles)
       ctx.strokeStyle = `rgba(${rgb},0.2)`; ctx.lineWidth = 1; ctx.beginPath();
       for (let gx = 0; gx <= cols; gx++) { const x = Math.round(sx + gx * TILE) + 0.5; ctx.moveTo(x, sy); ctx.lineTo(x, sy + h); }
       for (let gy = 0; gy <= rows; gy++) { const y = Math.round(sy + gy * TILE) + 0.5; ctx.moveTo(sx, y); ctx.lineTo(sx + w, y); }
       ctx.stroke();
-      // bright square boundary where the lock ends
-      ctx.strokeStyle = `rgba(${rgb},0.95)`; ctx.lineWidth = 2.5;
-      ctx.strokeRect(sx + 1.5, sy + 1.5, w - 3, h - 3);
-      ctx.fillStyle = own ? '#7CFC6B' : '#ff9f43';
-      ctx.fillText('🔒 ' + l.owner, sx + 5, sy - 5);
     }
+    ctx.strokeStyle = `rgba(${rgb},${grid ? 0.95 : 0.5})`; ctx.lineWidth = grid ? 2.5 : 2; ctx.setLineDash(dash);
+    ctx.strokeRect(sx + 1.5, sy + 1.5, w - 3, h - 3); ctx.setLineDash([]);
+    return true;
   }
 
   drawAim(ctx, cam) {
