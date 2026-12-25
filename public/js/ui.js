@@ -42,7 +42,8 @@ export class HUD {
     // world menu
     $('wm-enter').onclick = () => this.goWorld();
     $('wm-input').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') this.goWorld(); };
-    $('wm-logout').onclick = () => location.reload();
+    $('wm-logout').onclick = () => this.cb.onLogout();
+    $('wm-password').onclick = () => this.openPasswordChange();
     // hud
     $('panel-close').onclick = () => this.closePanel();
     $('btn-store').onclick = () => this.togglePanel('shop');
@@ -75,24 +76,46 @@ export class HUD {
     $('tab-login').classList.toggle('active', mode === 'login');
     $('tab-register').classList.toggle('active', mode === 'register');
     $('confirm-row').classList.toggle('hidden', mode !== 'register');
+    $('in-pass').autocomplete = mode === 'register' ? 'new-password' : 'current-password';
     $('btn-play').textContent = mode === 'register' ? 'CREATE ACCOUNT' : 'LOG IN';
     this.loginError('');
   }
   doLogin() {
     const name = $('in-name').value.trim();
     const pass = $('in-pass').value;
-    if (name.length < 2) { this.loginError('Enter a name (2–16 letters/numbers).'); return; }
+    if (!/^\w{2,16}$/.test(name)) { this.loginError('Names are 2–16 letters, numbers or underscores.'); return; }
+    if (!pass) { this.loginError('Enter your password.'); return; }
     if (this.authMode === 'register') {
-      if (pass.length < 3) { this.loginError('Choose a password (at least 3 characters).'); return; }
+      if (pass.length < 8) { this.loginError('Choose a password of at least 8 characters.'); return; }
       if (pass !== $('in-pass2').value) { this.loginError('Passwords do not match.'); return; }
     }
     this.cb.onLogin(this.authMode, name, pass);
   }
   loginError(msg) { $('login-error').textContent = msg; }
-  showLogin() { $('login-overlay').classList.remove('hidden'); $('world-menu').classList.add('hidden'); $('hud').classList.add('hidden'); }
+  setOffline(on) { $('net-status').classList.toggle('hidden', !on); }
+  openPasswordChange() {
+    const field = (id, label, auto) => `<label class="mfield">${label} <input id="${id}" type="password" maxlength="128" autocomplete="${auto}"></label>`;
+    this.openModal('Change password', field('m-old', 'Current password', 'current-password') + field('m-new', 'New password (at least 8 characters)', 'new-password')
+      + field('m-new2', 'New password again', 'new-password') + '<div id="m-error" class="error" role="alert"></div>', () => {
+      const say = (text) => { $('m-error').textContent = text; return false; };
+      if ($('m-new').value.length < 8) return say('Choose a password of at least 8 characters.');
+      if ($('m-new').value !== $('m-new2').value) return say('The new passwords do not match.');
+      this.cb.onPassword($('m-old').value, $('m-new').value);
+      return say('Saving…'); // stays open until the server answers
+    });
+  }
+  passwordResult({ ok, text }) {
+    if (ok) { this.closeModal(); $('wm-notice').textContent = text; }
+    else if ($('m-error')) $('m-error').textContent = text;
+  }
+  showLogin() {
+    $('in-pass').value = ''; $('in-pass2').value = '';
+    $('login-overlay').classList.remove('hidden'); $('world-menu').classList.add('hidden'); $('hud').classList.add('hidden');
+  }
 
   // ---------- world menu ----------
-  showWorldMenu() {
+  showWorldMenu(notice = '') {
+    $('wm-notice').textContent = notice;
     $('login-overlay').classList.add('hidden');
     $('hud').classList.add('hidden');
     $('world-menu').classList.remove('hidden');

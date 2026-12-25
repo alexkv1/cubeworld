@@ -24,6 +24,7 @@ export class LocalPlayer {
   constructor(world) {
     this.world = world;
     this.x = 0; this.y = 0;
+    this.simT = 0; // seconds of physics simulated; the server checks movement against it
     this.vx = 0; this.vy = 0;
     this.acc = 0; this.px = 0; this.py = 0; // unspent time + position one step ago
     this.rx = 0; this.ry = 0;                // position to draw
@@ -74,6 +75,7 @@ export class LocalPlayer {
   settle() { this.px = this.rx = this.x; this.py = this.ry = this.y; }
 
   update(dt, input) {
+    this.simT += dt;
 
     // ghost mode: free-fly, no gravity, no collision (noclip)
     if (this.ghost) {
@@ -223,7 +225,7 @@ export class LocalPlayer {
 
   moveX(dx) {
     if (dx === 0) return;
-    this.x += dx;
+    this.x = Math.max(HW, Math.min(this.world.w - HW, this.x + dx)); // the world's edges are walls
     if (!this.collides()) return;
     // auto step-up over a single-block ledge while grounded
     if (this.onGround) { this.y -= 1.0; if (!this.collides()) return; this.y += 1.0; }
@@ -232,6 +234,8 @@ export class LocalPlayer {
   }
   moveY(dy) {
     if (dy === 0) return;
+    // a bounce at a low frame rate covers over a tile per step: don't skip through blocks
+    if (Math.abs(dy) > 0.5) { const vy = this.vy; this.moveY(dy / 2); if (this.vy === vy) this.moveY(dy / 2); return; }
     this.y += dy;
     if (!this.collides()) return;
     if (dy > 0) { this.y = Math.floor(this.y - EPS) - EPS; this.vy = 0; this.onGround = true; this.airJumps = this.wingPower; }
