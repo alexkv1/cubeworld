@@ -68,6 +68,7 @@ export class LocalPlayer {
   // Physics runs in equal steps whatever the screen's refresh rate, so a jump is
   // just as high at 30 fps as at 144. The player is drawn between the last two.
   advance(dt, input) {
+    if (this.world.has && !this.world.has(Math.floor(this.x))) { this.acc = 0; return; } // that part of the world is still on its way
     this.acc = Math.min(this.acc + dt, 0.1);
     while (this.acc >= STEP) { this.acc -= STEP; this.px = this.x; this.py = this.y; this.update(STEP, input); }
     const k = this.acc / STEP, dx = this.x - this.px, dy = this.y - this.py, far = Math.abs(dx) + Math.abs(dy) > 1; // teleported
@@ -87,7 +88,7 @@ export class LocalPlayer {
       if (input.jumpHeld) gy -= 1;
       if (input.down) gy += 1;
       this.vx = gx * gs; this.vy = gy * gs;
-      this.x = Math.max(0.3, Math.min(this.world.w - 0.3, this.x + this.vx * dt));
+      this.x = Math.max(this.left + 0.3, Math.min(this.right - 0.3, this.x + this.vx * dt));
       this.y = Math.max(-4, Math.min(this.world.h + 4, this.y + this.vy * dt));
       this.onGround = false;
       this.moving = (gx !== 0 || gy !== 0);
@@ -206,7 +207,11 @@ export class LocalPlayer {
   }
   die() { this.emit('die'); this.respawn(); }
 
+  // the world's edges
+  get left() { return this.world.minX ?? 0; }
+  get right() { return this.world.maxX ?? this.world.w; }
   solidAt(x, y) {
+    if (this.world.has && !this.world.has(x)) return true; // not sent yet
     const id = this.world.get(x, y);
     if (!id) return false;
     if (blockSpecial(id) === 'gate') { // entrance: solid unless you have access (or it's public)
@@ -226,7 +231,7 @@ export class LocalPlayer {
 
   moveX(dx) {
     if (dx === 0) return;
-    this.x = Math.max(HW, Math.min(this.world.w - HW, this.x + dx)); // the world's edges are walls
+    this.x = Math.max(this.left + HW, Math.min(this.right - HW, this.x + dx)); // the world's edges are walls
     if (!this.collides()) return;
     // auto step-up over a single-block ledge while grounded
     if (this.onGround) { this.y -= 1.0; if (!this.collides()) return; this.y += 1.0; }

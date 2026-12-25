@@ -43,7 +43,7 @@ export function makeItems(g) {
     g.dialogs.open(ws, { title: d.name, icon: d.tile, rows: [{ t: 'text', text: what[0].toUpperCase() + what.slice(1) }, { t: 'note', text: 'This can’t be undone.' }], ok: 'Change my world', cancel: 'Cancel' }, (b) => {
       if (b !== 'ok' || ws.roomRef !== room || w.owner !== ws.profile.name || !removeItem(ws.profile, item, 1)) return;
       for (const layer of ['fg', 'bg']) { const cells = []; w[layer].forEach((id, i) => { if (d.to[id]) cells.push([i % 100, Math.floor(i / 100), d.to[id]]); }); g.bulkSet(room, ws, cells, layer); }
-      g.refresh(ws); g.saveRoom(room); g.tellRoom(room, `${ws.profile.name} gave ${w.name} a makeover!`);
+      g.refresh(ws); g.saveRoom(room, ws); g.tellRoom(room, `${ws.profile.name} gave ${w.name} a makeover!`);
     });
   }
 
@@ -58,7 +58,7 @@ export function makeItems(g) {
     w.set(ox, oy, 0, 'fg', true); w.set(x, y, MAIN_DOOR, 'fg', true);
     w.spawn = { x: x + 0.5, y }; eat();
     g.broadcast(room, { t: 'block', x: ox, y: oy, type: 0, layer: 'fg', by: 0 }); g.broadcast(room, { t: 'block', x, y, type: MAIN_DOOR, layer: 'fg', by: 0 });
-    g.broadcast(room, { t: 'spawnpoint', x: x + 0.5, y }); g.saveRoom(room); g.tellRoom(room, `${ws.profile.name} moved the Main Door.`);
+    g.broadcast(room, { t: 'spawnpoint', x: x + 0.5, y }); g.saveRoom(room, ws); g.tellRoom(room, `${ws.profile.name} moved the Main Door.`);
   }
 
   // --- fishing: cast, wait for the bite, click again in time --------------------
@@ -84,7 +84,7 @@ export function makeItems(g) {
     if (canHold(ws.profile, got.id)) addItem(ws.profile, got.id, 1); else g.spawnDrop(f.room, 'item', got.id, 1, ws.player.pos[0], ws.player.pos[1] - 0.5);
     g.gainXp(ws, 2 + got.rarity * 3); g.refresh(ws); g.track(ws, 'fish', 1);
     g.say(ws, `🎣 You caught ${/^[AEIOU]/.test(got.name) ? 'an' : 'a'} ${got.name}!`);
-    if (got.rarity >= 5) g.tellRoom(f.room, `${ws.profile.name} caught a ${got.name}!`);
+    if (got.rarity >= 5) g.tellRoom(f.room, `${ws.profile.name} caught a ${got.name}!`, ws);
   }
   function tick(now) {
     for (const ws of g.online()) {

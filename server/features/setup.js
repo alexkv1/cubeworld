@@ -11,6 +11,8 @@ const WORKS = {
 
 export function makeSetup(g) {
   const key = (x, y) => `${x},${y}`;
+  // The other doors whose labels work from here; in the Open World only nearby ones do (see arriveAt).
+  const otherDoors = (w, x, y) => Object.entries(w.doors).filter(([k, o]) => k !== key(x, y) && o.label && (!w.open || Math.abs(parseInt(k, 10) - x) <= 60)).map(([, o]) => o);
   // Runs `fn` only if the same kind of block still stands there and the player
   // is near it and may still change it.
   const guard = (ws, x, y, id, fn) => {
@@ -25,7 +27,7 @@ export function makeSetup(g) {
   function door(ws, x, y, id, sp) {
     const w = ws.roomRef.world, d = w.doors[key(x, y)] || {}, name = getItem(id).name, gate = sp === 'gate';
     if (!g.canBuildAt(ws, x, y)) return g.say(ws, `Only players with access can set up this ${name.toLowerCase()}.`);
-    const others = Object.entries(w.doors).filter(([k, o]) => k !== key(x, y) && o.label).map(([, o]) => `:${o.label}`);
+    const others = otherDoors(w, x, y).map((o) => `:${o.label}`);
     const locked = gate ? !w.doors[key(x, y)] || !!d.locked : !!d.locked; // a new entrance is closed to strangers
     g.dialogs.open(ws, { title: name, icon: id, focus: gate ? undefined : 'target', rows: [
       ...(gate ? [] : [
@@ -40,7 +42,7 @@ export function makeSetup(g) {
       const next = gate ? { target: '', label: '', locked: f.bool('locked') } : { target: f.str('target', 40), label: f.str('label', 24).replace(/:/g, ''), locked: f.bool('locked'), outside: f.bool('outside') };
       w.doors[key(x, y)] = next; room.markDirty();
       g.broadcast(room, { t: 'doordata', x, y, door: next });
-      const here = (label) => Object.entries(w.doors).some(([k, o]) => k !== key(x, y) && o.label && o.label.toLowerCase() === label.toLowerCase());
+      const here = (label) => otherDoors(w, x, y).some((o) => o.label.toLowerCase() === label.toLowerCase());
       if (next.target[0] === ':' && !here(next.target.slice(1))) g.say(ws, `Saved, but no door here has the label “${next.target.slice(1)}” yet.`);
       else if (next.label && here(next.label)) g.say(ws, `Saved, but another door here has the label “${next.label}” too.`);
       else g.say(ws, `✔ ${name} saved.`);
@@ -75,7 +77,7 @@ export function makeSetup(g) {
     const w = ws.roomRef.world, id = w.get(x, y, 'fg'), sp = blockSpecial(id);
     if (sp === 'door' || sp === 'portal' || sp === 'gate') door(ws, x, y, id, sp);
     else if (sp === 'sign') sign(ws, x, y, id);
-    else if (sp === 'maindoor') g.worlds.worldLock(ws);
+    else if (sp === 'maindoor') { if (w.open) g.bases.open(ws); else g.worlds.worldLock(ws); }
     else if (sp === 'weather') machine(ws, x, y, id, { on: w.meta.weather === WEATHER_KIND[id], label: 'Turn this weather on', about: 'Changes the sky for everyone here. One weather machine works at a time. Punching it does the same.', set: (room, on) => g.blocks.setMeta(room, 'weather', on ? WEATHER_KIND[id] : null) });
     else if (sp === 'jammer') machine(ws, x, y, id, { on: !!w.meta.jammed, label: 'Hide this world from the busy-worlds list', about: 'Players who know the name can still come in. Punching it does the same.', set: g.blocks.jam });
     else if (WORKS[sp]) g.say(ws, `${getItem(id).name}: ${WORKS[sp]} It has no settings.`);

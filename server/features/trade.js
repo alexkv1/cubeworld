@@ -123,7 +123,7 @@ export function makeTrade(g) {
       g.track(s.ws, 'trade', 1); g.refresh(s.ws);
       g.say(s.ws, '✔ Trade complete.');
     }
-    g.tellRoom(a.ws.roomRef, `${a.ws.profile.name} and ${b.ws.profile.name} traded.`);
+    g.tellRoom(a.ws.roomRef, `${a.ws.profile.name} and ${b.ws.profile.name} traded.`, a.ws);
   }
 
   return { request, leave: (ws) => { if (ws.trade) cancel(ws.trade, `Trade cancelled: ${ws.profile.name} left.`); } };

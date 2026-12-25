@@ -27,11 +27,11 @@ function mulberry32(a) {
 }
 function vhash(i, seed) { let h = seed ^ (i * 374761393); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function smooth(t) { return t * t * (3 - 2 * t); }
-function noise1D(x, seed) {
+export function noise1D(x, seed) {
   const x0 = Math.floor(x), fx = smooth(x - x0);
   return vhash(x0, seed) + (vhash(x0 + 1, seed) - vhash(x0, seed)) * fx;
 }
-function hash2(x, y, seed) { let h = seed ^ (x * 374761393) ^ (y * 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+export function hash2(x, y, seed) { let h = seed ^ (x * 374761393) ^ (y * 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
 export class World {
   constructor(name, fg = null, bg = null) {
@@ -110,6 +110,13 @@ export class World {
     }
     return { x: cx + 0.5, y: HEIGHT * 0.3 };
   }
+
+  // The Open World (openworld.js) answers these differently.
+  get minX() { return 0; }
+  get maxX() { return WIDTH; }
+  get h() { return HEIGHT; }
+  inBounds(x, y) { return inBounds(x, y); }
+  surfaceAt() { return Math.floor(HEIGHT * 0.32); }
 
   get(x, y, layer = 'fg') { return inBounds(x, y) ? this[layer][idx(x, y)] : 0; }
   set(x, y, type, layer = 'fg', force = false) {

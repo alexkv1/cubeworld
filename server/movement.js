@@ -8,7 +8,6 @@
 // messages together are harmless. The simulated clock itself may not run ahead
 // of the server's clock, which is what stops speed hacks.
 
-import { WIDTH, HEIGHT } from './world.js';
 import { isSolid, isPain, isDeadly, blockSpecial } from '../shared/blocks.js';
 import { getItem } from '../shared/items.js';
 
@@ -171,7 +170,7 @@ function noteCheckpoints(mv, world, pos) {
 // seconds. Returns { ok: true } or { ok: false, why }.
 export function checkMove(mv, { world, from, to, ts, now, ghost, equipped, canPass }) {
   if (!Number.isFinite(to[0]) || !Number.isFinite(to[1])) return { ok: false, why: 'invalid' };
-  if (to[0] < 0 || to[0] > WIDTH || to[1] < -60 || to[1] > HEIGHT + 12) return { ok: false, why: 'bounds' };
+  if (to[0] < world.minX || to[0] > world.maxX || to[1] < -60 || to[1] > world.h + 12) return { ok: false, why: 'bounds' };
 
   // simulated time covered by this message, never more than real time allows
   if (mv.seen !== null) mv.clock = Math.min(CLOCK_BANK, mv.clock + Math.max(0, now - mv.seen) * 1.01);
