@@ -15,6 +15,7 @@ import { HUD } from '/js/ui.js';
 import { Features } from '/js/features.js';
 import { hitsToBreak, getItem, isSeedId, FIST } from '/shared/items.js';
 import { isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
+import { allowedAt } from '/shared/access.js';
 
 let TILE = 50; // tile size in CSS pixels; smaller on phones, see resize()
 const REACH = 5;
@@ -69,6 +70,7 @@ class Game {
     this.myId = 0; this.myName = ''; this.population = 1;
     this.cam = { x: 0, y: 0, w: 0, h: 0, TILE };
     this.locks = [];
+    this.player.canPass = (x, y) => allowedAt(this.world, this.locks, this.myName, x, y);
     this.aim = null; // { tx, ty, layer, inReach, tree }
     this.breakKey = null; this.breakAcc = 0; this.breakTimer = 0;
     this.moveAccum = 0;
@@ -295,25 +297,14 @@ class Game {
     return null;
   }
 
-  // Wrench a door/portal/entrance/sign to configure it (Growtopia-style).
-  openWrench(tx, ty) {
-    const sp = blockSpecial(this.world.get(tx, ty, 'fg'));
-    if (sp === 'door' || sp === 'portal' || sp === 'gate') {
-      const d = this.world.doorAt(tx, ty) || {};
-      this.hud.openDoorConfig(sp, d, (data) => this.net.send({ t: 'doordata', x: tx, y: ty, ...data }));
-    } else if (sp === 'sign') {
-      this.hud.openSignConfig(this.world.signs[`${tx},${ty}`] || '', (text) => this.net.send({ t: 'signdata', x: tx, y: ty, text }));
-    } else this.net.send({ t: 'wrench', x: tx, y: ty }); // locks, machines and the rest: the server opens the dialog
-  }
-
   onPrimary() {
     if (!this.aim) return;
-    // Wrench: configure the special block you're pointing at
+    // Wrench: set up the block or player you're pointing at
     const heldDef = getItem(this.hud.getHeld());
     if (heldDef && heldDef.util === 'wrench') {
       const cam = this.cam, id = this.features.playerAt(cam.x + (this.mouse.x - cam.w / 2) / TILE, cam.y + (this.mouse.y - cam.h / 2) / TILE);
       if (id !== null) { this.net.send({ t: 'wrench', player: id }); return; }
-      if (this.aim.inReach) this.openWrench(this.aim.tx, this.aim.ty);
+      if (this.aim.inReach) this.net.send({ t: 'wrench', x: this.aim.tx, y: this.aim.ty }); // the server opens the right dialog
       return;
     }
     // punch the Main Door -> exit to the World Menu
@@ -432,7 +423,6 @@ class Game {
         this.population = m.players.length + 1;
         this.hud.setWorld({ name: m.world.name, owner: m.world.owner, isPublic: m.world.isPublic, fresh: m.fresh, population: this.population });
         this.player.setOwnerFlag(m.world.owner === this.myName);
-        this.player.canAccess = this.world.hasAccess(this.myName);
         this.player.onInteract = (x, y) => this.net.send({ t: 'interact', x, y });
         this.player.onCheckpoint = () => this.hud.addSystem('Checkpoint set.');
         this.remotes.setOwner(m.world.owner);
@@ -493,13 +483,13 @@ class Game {
         if (m.access) this.world.access = m.access;
         this.hud.setWorld({ name: this.hud.world.name, owner: m.owner, isPublic: m.isPublic, population: this.population });
         this.player.setOwnerFlag(m.owner === this.myName);
-        this.player.canAccess = this.world.hasAccess(this.myName);
         this.remotes.setOwner(m.owner);
         break;
       case 'chat': this.hud.addChat(m); this.features.say(m.id, m.text); break;
       case 'system': this.hud.addSystem(m.text); break;
       case 'ghost': this.player.setGhost(m.on); break;
       case 'lock_add': this.locks.push(m.lock); break;
+      case 'lock_update': this.locks = this.locks.map((l) => (l.id === m.lock.id ? m.lock : l)); break;
       case 'lock_remove': this.locks = this.locks.filter((l) => l.id !== m.id); break;
       case 'teleport': this.moveN = m.n; this.player.teleport(m.pos); break;
       default: this.features.onMessage(m);

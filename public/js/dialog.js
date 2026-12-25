@@ -6,7 +6,7 @@ import { getItem, rarityOf, rarityInfo, isTradeable } from '/shared/items.js';
 
 const ICON = { mail: 'mailbox', music: 'musicnote', lock: 'lock_big', door: 'passdoor', megaphone: 'use_megaphone' };
 for (const n of ['player', 'friends', 'trade', 'gift', 'quest', 'trophy', 'token', 'guild', 'worlds', 'race']) ICON[n] = 'ui_' + n;
-export const iconURL = (name, size = 34) => tileDataURL(ICON[name] || name, size * 2);
+export const iconURL = (name, size = 34) => (typeof name === 'number' ? itemIconURL(name, size) : tileDataURL(ICON[name] || name, size * 2)); // art by name, or a block by id
 const STYLE = { go: 'go', red: 'warn', sel: 'sel' };
 
 function h(tag, cls, ...kids) {
@@ -83,6 +83,13 @@ const ROWS = {
   input(d, r) {
     const i = h('input', 'cw-input'); i.name = r.name; i.value = r.value || ''; i.maxLength = r.max || 100; i.autocomplete = 'off'; i.placeholder = r.ph || '';
     d.fields[r.name] = () => i.value; return h('label', 'cw-field', r.label, i);
+  },
+  // `look: 'sign'` shows the text on a sign while you type
+  area(d, r) {
+    const i = h('textarea', 'cw-input'); i.name = r.name; i.value = r.value || ''; i.maxLength = r.max || 200; i.rows = 3; i.placeholder = r.ph || ''; d.fields[r.name] = () => i.value;
+    const field = h('label', 'cw-field', r.label, i); if (r.look !== 'sign') return field;
+    const board = h('div', 'sign'), show = () => { board.textContent = i.value || 'Your message'; }; board.setAttribute('aria-hidden', 'true'); i.oninput = show; show();
+    const both = document.createDocumentFragment(); both.append(board, field); return both;
   },
   number(d, r) {
     const i = h('input', 'cw-input'), lo = r.min ?? 0, hi = r.max ?? 1e6; i.type = 'number'; i.name = r.name; i.min = lo; i.max = hi; i.value = r.value ?? lo; i.inputMode = 'numeric'; i.setAttribute('aria-label', r.label);

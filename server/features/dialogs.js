@@ -4,7 +4,7 @@
 // every dialog gets a fresh id, so an answer to an outdated one is ignored.
 //
 // Rows: { t:'heading'|'text'|'note', text }, { t:'space' },
-//   { t:'input'|'area', name, label, value, max, ph }, { t:'number', name, label, value, min, max },
+//   { t:'input'|'area', name, label, value, max, ph, look:'sign' }, { t:'number', name, label, value, min, max },
 //   { t:'check', name, label, value }, { t:'choice', name, label, value, options:[[value,label]] },
 //   { t:'item', id, text, sub, btn:[action,label], off }, { t:'grid', cells:[{ id, n, action, sub }], empty },
 //   { t:'picker', action, filter }, { t:'buttons', items:[[action,label,style]] },
