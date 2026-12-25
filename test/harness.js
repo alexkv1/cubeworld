@@ -1,0 +1,66 @@
+// Starts a real server on a spare port and plays against it over WebSockets.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PASSWORD = 'correct horse';
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function makeServer(port) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cubicworld-test-')); let server;
+  return {
+    port, dir,
+    async start() {
+      server = spawn(process.execPath, ['server/index.js'], {
+        cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'],
+        env: { ...process.env, PORT: port, DATA_DIR: dir, WORLDS_DIR: path.join(dir, 'worlds'), NODE_ENV: 'production', REGISTER_PER_HOUR: 100, MAX_CONN_PER_IP: 60 },
+      });
+      await new Promise((resolve, reject) => { server.stdout.on('data', (d) => { if (String(d).includes('CubicWorld →')) resolve(); }); server.on('exit', () => reject(new Error('server exited'))); });
+    },
+    async stop() { const gone = new Promise((r) => server.on('exit', r)); server.kill('SIGTERM'); await gone; },
+    async end() { await this.stop(); fs.rmSync(dir, { recursive: true, force: true }); },
+  };
+}
+
+export class Player {
+  static async join(server, name, world) {
+    const p = new Player(); p.log = []; p.simT = 0; p.name = name; p.tiles = {};
+    p.ws = new WebSocket(`ws://127.0.0.1:${server.port}`);
+    p.ws.on('message', (d) => {
+      const m = JSON.parse(d); p.log.push(m);
+      if (m.t === 'me') p.me = m.profile;
+      if (m.t === 'init') { p.world = m.world; p.pos = [m.spawn.x, m.spawn.y]; p.n = m.n; p.id = m.id; p.fg = Buffer.from(m.world.fg, 'base64'); p.tiles = m.world.tiles; }
+      if (m.t === 'teleport') { p.pos = m.pos; p.n = m.n; }
+      if (m.t === 'block' && m.layer === 'fg' && p.fg) p.fg[m.x + m.y * 100] = m.type;
+      if (m.t === 'tile') p.tiles[`${m.x},${m.y}`] = m.d;
+      if (m.t === 'dialog') p.dialog = m;
+      if (m.t === 'dialog_close') p.dialog = null;
+    });
+    await new Promise((resolve, reject) => { p.ws.on('open', resolve); p.ws.on('error', reject); });
+    const known = fs.existsSync(path.join(server.dir, 'players', name.toLowerCase() + '.json'));
+    const auth = await p.ask({ t: 'login', mode: known ? 'login' : 'register', name, password: PASSWORD }, 'auth'); assert.ok(auth.ok, auth.error);
+    if (world) { await p.ask({ t: 'enter', world }, 'init'); await p.quiet(60); if (p.dialog) p.press(''); }
+    return p;
+  }
+  send(m) { this.ws.send(JSON.stringify(m)); }
+  async wait(type, from = 0, ms = 3000) {
+    const match = typeof type === 'function' ? type : (m) => m.t === type;
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(5)) { const m = this.log.slice(from).find(match); if (m) return m; }
+    throw new Error(`${this.name} timed out waiting for ${type}; last: ${JSON.stringify(this.log.slice(-3)).slice(0, 500)}`);
+  }
+  ask(m, type) { const from = this.log.length; this.send(m); return this.wait(type, from); }
+  chat(text) { return this.ask({ t: 'chat', text }, 'system'); }
+  async quiet(ms = 150) { const from = this.log.length; await sleep(ms); return this.log.slice(from); }
+  has(id) { return this.me.inventory[id] || 0; }
+  // Presses a button of the open dialog, or of an older one if `id` is given.
+  press(button, fields = {}, id = this.dialog && this.dialog.id) { this.dialog = null; this.send({ t: 'dialog', id, button, fields }); }
+  async pressed(button, fields) { this.press(button, fields); return this.quiet(80); }
+  async opens(m) { const d = await this.ask(m, 'dialog'); return d; }
+  labels() { return JSON.stringify(this.dialog); }
+  close() { const gone = new Promise((r) => this.ws.on('close', r)); this.ws.close(); return gone; }
+}
