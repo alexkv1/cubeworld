@@ -132,7 +132,8 @@ export class ClientWorld {
     // walls first, then blocks, so grass and glows can spill over their tile
     each((x, y, sx, sy) => {
       const bg = getBg(x, y); if (!bg || isOpaque(getFg(x, y)) && !this.edgeOpen(x, y)) return;
-      drawTile(ctx, getBg, x, y, bg, sx, sy, T, true); wallShade(ctx, getFg, x, y, sx, sy, T);
+      const d = getBlockDef(bg); drawTile(ctx, getBg, x, y, bg, sx, sy, T, true); if (!d.plant) wallShade(ctx, getFg, x, y, sx, sy, T);
+      if (d.light && x >= tx && y >= ty && x < tx + CHUNK && y < ty + CHUNK) c.lights.push([x, y]);
     });
     each((x, y, sx, sy) => {
       const fg = getFg(x, y); if (!fg) return;

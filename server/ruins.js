@@ -7,7 +7,7 @@ import { hash2 } from './world.js';
 import { PLATFORM, SPIKES, TREASURE, DEATH_SPIKES } from '../shared/blocks.js';
 
 const GRASS = 1, DIRT = 2, STONE = 3, COBBLE = 4, LOG = 5, PLANKS = 6, LEAVES = 7, GLASS = 10, STONEBRICK = 11, SNOW = 12, LAMP = 14, ICE = 18;
-const OBSIDIAN = 19, MOSSY = 20, SANDSTONE = 21, GEM_ROCK = 37, SPRUCE = 81, DARK = 82, BASALT = 89, REDSANDSTONE = 111, HAY = 113, MUSHROOM = 117, CRATE = 121, BARREL = 122, BOOKS = 123, CLOUD = 124, CRYSTAL = 132, GLOW = 133;
+const OBSIDIAN = 19, MOSSY = 20, SANDSTONE = 21, GEM_ROCK = 37, SPRUCE = 81, DARK = 82, BASALT = 89, REDSANDSTONE = 111, HAY = 113, MUSHROOM = 117, CRATE = 121, BARREL = 122, BOOKS = 123, CLOUD = 124, CRYSTAL = 132, GLOW = 133, WATER = 15, SAIL = 34, BONE = 118, QUARTZ = 129;
 const THINGS = { '*': TREASURE, k: BOOKS, x: CRATE, b: BARREL, o: LAMP, h: HAY, g: GEM_ROCK, '=': PLATFORM, '^': SPIKES, '!': DEATH_SPIKES, y: CRYSTAL, l: GLOW };
 
 const CABIN = ['    RRRRR    ', '  RRRRRRRRR  ', ' RR.......RR ', '  #.ww.ww.#  ', '  .k..o...#  ', '  .kxb..*.#  ', '  #########  '];
@@ -22,6 +22,14 @@ const SHAFT = ['R    RRRR    RRRR    RRRR    R', '.............................'
 const ISLAND = ['    LL        ', '   LLLL    *  ', '    ||   GGGG ', ' GGGGGGGGGGGG ', '  DDDDDDDDD   ', '~~~DSSSDD~~~~ ', '   ~~~~~~     '];
 const TEMPLE = ['   ~~#######~~   ', '    ##.....##    ', '    #..l.l..#    ', '    ....*....    ', '   ###########   ', ' ~~~~#######~~~~ ', '   ~~~~~~~~~~    '];
 
+const SHIP = ['       |        ', '       |ww      ', '       |www     ', ' #     |     ## ', ' ##..x....*b### ', '  ############  ', '   ##########   '];
+const CAMP = ['  .........  ', ' ........... ', ' ........... ', ' ..x.o..*b.. ', ' ########### '];
+const GEODE = ['   #####   ', ' ##QQQQQ## ', ' #QQ...QQ# ', '#QQ.....QQ#', '#Q...y...Q#', '#QQ.y*y.QQ#', ' #QQQQQQQ# ', '  #######  '];
+const FOSSIL = ['          BBB ', 'B B B B B BB B', ' BBBBBBBBBBBB ', ' B B B B B    ', 'B B B B B     '];
+const TOADHOUSE = ['   RRRRR   ', '  RRRRRRR  ', ' RRRRRRRRR ', '   #...#   ', '   .l.*.   ', '   #####   '];
+// The bricks of a dungeon go with the rock around it.
+const BRICKS = { ice: 94, sand: SANDSTONE, fungus: MOSSY, crystal: 90, ember: 95 };
+
 // Every 96 tiles there is room for one of each kind of place.
 const CELL = 96, REACH = 20;           // no building is wider than twice REACH
 const pyramid = (x, y, tall) => { // the ground row is its lowest one
@@ -31,20 +39,20 @@ const pyramid = (x, y, tall) => { // the ground row is its lowest one
 };
 
 // put(x, y, fg, bg): replaces a tile; an undefined layer stays as it is.
-// ground: { surfaceAt, biomeAt, sea, high, tierAt }
+// ground: { surfaceAt, biomeAt, regionAt, sea, tierAt }
 export function build(x0, x1, seed, ground, put) {
   for (let k = Math.floor((x0 - REACH) / CELL); k <= Math.floor((x1 + REACH) / CELL); k++) {
     const roll = (n) => hash2(k, n, seed), spot = (n) => k * CELL + REACH + Math.floor(roll(n) * (CELL - 2 * REACH));
-    const draw = (picture, cx, top, mat, { worn = 0, wall, legs } = {}) => {
+    const draw = (picture, cx, top, mat, { worn = 0, wall, legs, wet } = {}) => {
       const left = cx - (picture[0].length >> 1);
       if (left > x1 || left + picture[0].length <= x0) return;
       picture.forEach((row, j) => { for (let i = Math.max(0, x0 - left); i < row.length && left + i < x1; i++) {
-        const c = row[i], x = left + i, y = top + j; if (c === ' ') continue;
+        const c = row[i], x = left + i, y = top + j, none = wet && y >= ground.sea ? WATER : 0; if (c === ' ') continue;
         if (c === '#' || c === 'R') { const r = worn && hash2(x, y, seed ^ 7); if (!(r && r < worn) || j === picture.length - 1) put(x, y, r > 1 - worn ? MOSSY : c === 'R' ? mat.R : mat['#'], wall); }
-        else if (c === 'w') put(x, y, 0, GLASS);
-        else if (c === '|') put(x, y, 0, LOG);
+        else if (c === 'w') put(x, y, none, wet ? SAIL : GLASS);
+        else if (c === '|') put(x, y, none, LOG);
         else if (c in mat) put(x, y, mat[c]);
-        else put(x, y, THINGS[c] || 0, wall);
+        else put(x, y, THINGS[c] || none, wall);
       } });
       if (legs) for (let i = 0; i < picture[0].length; i++) { // no gap between the floor and lower ground
         if (picture.at(-1)[i] === ' ') continue; const x = left + i; if (x < x0 || x >= x1) continue;
@@ -56,7 +64,7 @@ export function build(x0, x1, seed, ground, put) {
     if (Math.abs(a) > 75 && r < 0.5 + tier * 0.05) {
       let floor = 999; for (let d = -7; d <= 7; d++) floor = Math.min(floor, ground.surfaceAt(a + d)); // level with the highest ground, so doors stay free
       const at = (picture) => floor - picture.length + 1;
-      if (wet) { if (biome === 'swamp') draw(HUT, a, ground.sea - 7, { R: DARK, '#': SPRUCE, L: LOG }, { wall: DARK, legs: LOG }); }
+      if (wet) { if (biome === 'swamp') draw(HUT, a, ground.sea - 7, { R: DARK, '#': SPRUCE, L: LOG }, { wall: DARK, legs: LOG }); else if (ground.surfaceAt(a) - ground.sea > 3) draw(SHIP, a, ground.surfaceAt(a) - SHIP.length + 2, { '#': SPRUCE }, { worn: 0.1, wall: DARK, wet: true }); }
       else if (biome === 'desert' || biome === 'badlands') {
         const tall = 11 + Math.floor(roll(3) * 3), stone = biome === 'desert' ? SANDSTONE : REDSANDSTONE;
         if (r < 0.3) { for (let x = Math.max(x0, a - tall); x < Math.min(x1, a + tall + 1); x++) { for (let y = 0; y < tall; y++) { const c = pyramid(x - a, y, tall); if (c) put(x, floor - tall + 1 + y, c === '#' ? stone : THINGS[c] || 0, stone); } if (Math.abs(x - a) < tall) for (let y = floor + 1; y < ground.surfaceAt(x); y++) put(x, y, stone, undefined); } }
@@ -69,11 +77,15 @@ export function build(x0, x1, seed, ground, put) {
     }
     // under it; monsters come into rooms with a natural wall
     const b = spot(4), deep = roll(5);
-    if (Math.abs(b) > 60 && deep < 0.55) draw(DUNGEON, b, ground.surfaceAt(b) + 14 + Math.floor(roll(6) * 26), { '#': STONEBRICK }, { worn: 0.1, wall: STONE });
+    if (Math.abs(b) > 60 && deep < 0.55) { const under = 14 + Math.floor(roll(6) * 26); draw(DUNGEON, b, ground.surfaceAt(b) + under, { '#': BRICKS[ground.regionAt(b, under + 4)] || STONEBRICK }, { worn: 0.1 }); }
     const c = spot(7), rich = roll(8);
-    if (Math.abs(c) > 60 && rich < 0.2 + ground.tierAt(c) * 0.08) draw(VAULT, c, ground.surfaceAt(c) + 48 + Math.floor(roll(9) * 20), { '#': rich < 0.1 ? OBSIDIAN : BASALT }, { wall: STONE });
+    if (Math.abs(c) > 60 && rich < 0.2 + ground.tierAt(c) * 0.08) draw(VAULT, c, ground.surfaceAt(c) + 48 + Math.floor(roll(9) * 20), { '#': rich < 0.1 ? OBSIDIAN : BASALT });
     const d = spot(10);
-    if (Math.abs(d) > 60 && roll(11) < 0.4) draw(SHAFT, d, ground.surfaceAt(d) + 24 + Math.floor(roll(12) * 30), { R: PLANKS }, { wall: STONE });
+    if (Math.abs(d) > 60 && roll(11) < 0.4) draw(SHAFT, d, ground.surfaceAt(d) + 24 + Math.floor(roll(12) * 30), { R: PLANKS });
+    const camp = spot(16); if (Math.abs(camp) > 60 && roll(17) < 0.35) draw(CAMP, camp, ground.surfaceAt(camp) + 10 + Math.floor(roll(18) * 55), { '#': PLANKS });
+    const geode = spot(19); if (Math.abs(geode) > 60 && roll(20) < 0.35) draw(GEODE, geode, ground.surfaceAt(geode) + 42 + Math.floor(roll(21) * 25), { '#': BASALT, Q: QUARTZ });
+    const bones = spot(22); if (Math.abs(bones) > 60 && roll(23) < 0.4) draw(FOSSIL, bones, ground.surfaceAt(bones) + 9 + Math.floor(roll(24) * 25), { B: BONE });
+    for (const n of [25, 28]) { const at = spot(n), under = 10 + Math.floor(roll(n + 1) * 45); if (Math.abs(at) > 60 && roll(n + 2) < 0.6 && ground.regionAt(at, under + 5) === 'fungus') draw(TOADHOUSE, at, ground.surfaceAt(at) + under, { R: MUSHROOM, '#': BONE }); }
     // and above
     const e = spot(13), high = roll(14);
     if (Math.abs(e) > 200 && high < 0.16 + ground.tierAt(e) * 0.06) {

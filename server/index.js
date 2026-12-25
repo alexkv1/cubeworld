@@ -430,6 +430,15 @@ function canBreakAt(ws, x, y, layer, cur) {
   return { ok: true };
 }
 
+// Flowers fall with the ground under them, vines with what they hang from.
+function dropClinging(room, x, y) {
+  const w = room.world;
+  if (w.get(x, y, 'fg') && w.get(x, y, 'bg')) return;
+  for (const way of [1, -1]) for (const layer of ['fg', 'bg']) for (let ty = y - way; w.inBounds(x, ty) && (getBlockDef(w.get(x, ty, layer)) || {}).clings === way; ty -= way) {
+    w.set(x, ty, 0, layer); room.cracks.delete(`${x},${ty},${layer}`); broadcast(room, { t: 'block', x, y: ty, type: 0, layer, by: 0 });
+  }
+}
+
 // Actually remove a block (after its cracks complete) + drops.
 function applyBreak(ws, x, y, layer) {
   const room = ws.roomRef; const w = room.world; const ghost = !!ws.player.ghost;
@@ -453,6 +462,7 @@ function applyBreak(ws, x, y, layer) {
   room.cracks.delete(`${x},${y},${layer}`);
   broadcast(room, { t: 'block', x, y, type: 0, layer, by: ws.player.id });
   if (layer === 'fg') { features.broken(ws, x, y, cur); dropsFall(room, x, y); }
+  dropClinging(room, x, y);
   room.markDirty();
   gainXp(ws, 1); features.track(ws, 'break'); if (isOre(cur)) features.track(ws, 'ore');
 

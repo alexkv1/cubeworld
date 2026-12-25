@@ -8,6 +8,7 @@ import { ICONS, cutGem, crack, tree, dropFrame } from '/js/art/items.js';
 import { wearableIcon } from '/js/art/wearables.js';
 import '/js/art/extras.js'; // adds machines, hand items and dialog icons
 import '/js/art/pets.js';
+import '/js/art/wild.js'; // adds what the wilderness is made of
 
 export const TILE = 16;
 export { dropFrame };
@@ -60,13 +61,13 @@ function sheetFor(T) {
 }
 function code(e) { return e.n * 27 + e.e * 9 + e.s * 3 + e.w + e.nw * 81 + e.ne * 243 + e.se * 729 + e.sw * 2187; }
 export function tileSprite(name, T, e, variant, frame, back) {
-  const k = `${name}|${T}|${code(e)}|${variant}|${frame}|${back ? 1 : 0}`; let c = _sprites.get(k); if (c) return c;
+  const k = `${name}|${T}|${code(e)}|${variant}|${frame}|${back || 0}`; let c = _sprites.get(k); if (c) return c;
   const sheet = sheetFor(T), ctx = sheet.ctx, n = sheet.keys.push(k) - 1, size = T * 2;
   c = { canvas: sheet.canvas, x: n % SHEET * size, y: Math.floor(n / SHEET) * size, size };
   ctx.save(); ctx.beginPath(); ctx.rect(c.x, c.y, size, size); ctx.clip();
   ctx.translate(c.x + T / 2, c.y + T / 2); ctx.scale(T / U, T / U);
   paintBlock(ctx, name, e, rng(hashStr(name) + variant * 7919), frame / FRAMES);
-  if (back) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(22,28,66,0.52)'; ctx.fillRect(-U, -U, U * 3, U * 3); }
+  if (back) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = `rgba(22,28,66,${back})`; ctx.fillRect(-U, -U, U * 3, U * 3); }
   ctx.restore();
   _sprites.set(k, c); return c;
 }
@@ -76,7 +77,7 @@ export function drawSprite(ctx, s, x, y, size = s.size) { ctx.drawImage(s.canvas
 function side(key, id) { if (!id) return 0; const n = nameOf(id), b = getBlockDef(id); if (key && joinKey(n) === key) return 2; return b.opaque && b.solid ? 1 : 0; }
 export function edgesAt(get, x, y, id) {
   const key = joinKey(nameOf(id)), s = (dx, dy) => side(key, get(x + dx, y + dy)), d = s;
-  const log = nameOf(id).startsWith('log') && get(x, y - 1) === 7; // no cut end under a treetop
+  const log = nameOf(id).startsWith('log') && nameOf(get(x, y - 1)).startsWith('leaves'); // no cut end under a treetop
   return { n: log ? 1 : s(0, -1), e: s(1, 0), s: s(0, 1), w: s(-1, 0), nw: d(-1, -1), ne: d(1, -1), se: d(1, 1), sw: d(-1, 1) };
 }
 function cellHash(x, y) { let h = Math.imul(x + 374761, 668265263) ^ Math.imul(y + 1274126, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; }
@@ -88,7 +89,9 @@ export function fillsTile(id) { const b = getBlockDef(id); return !!(b && b.opaq
 // T is in canvas pixels: tiles are painted into chunks at screen resolution.
 export function drawTile(ctx, get, x, y, id, sx, sy, T, back) { drawSprite(ctx, warmTile(get, x, y, id, T, back), sx - T / 2, sy - T / 2); }
 // The sprite for a tile that stands still, drawn now if it is new.
-export function warmTile(get, x, y, id, T, back) { return tileSprite(nameOf(id), T, edgesAt(get, x, y, id), cellHash(x, y) % VARIANTS, 0, back); }
+// How much darker a block is in the background: plants keep their colours.
+const shadeOf = (id) => (getBlockDef(id).plant ? 0.1 : 0.52);
+export function warmTile(get, x, y, id, T, back) { return tileSprite(nameOf(id), T, edgesAt(get, x, y, id), cellHash(x, y) % VARIANTS, 0, back ? shadeOf(id) : 0); }
 // An animated tile, with its frames looked up once and then kept.
 export function animatedTile(get, x, y, id, T) {
   const name = nameOf(id), v = cellHash(x, y), e = edgesAt(get, x, y, id), frames = [];

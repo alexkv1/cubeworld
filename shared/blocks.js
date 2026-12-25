@@ -139,7 +139,7 @@ const NATURAL = [
   ['Bone Block', 'bone', '#e8e4d8', 4], ['Coral', 'coral', '#e86a8a', 2], ['Sponge', 'sponge', '#d8d060', 2],
   ['Crate', 'crate', '#b2864a', 3], ['Barrel', 'barrel', '#8a5a30', 3], ['Bookshelf', 'bookshelf', '#a06a3a', 3],
 ];
-for (const [name, k, hex, h] of NATURAL) add(name, `nat_${k}`, { type: 'solid', color: hex }, { hardness: h });
+for (const [name, k, hex, h] of NATURAL) add(name, `nat_${k}`, { type: 'solid', color: hex }, { hardness: h, plant: ['cactus', 'mushroomblock', 'bone'].includes(k) });
 
 const CLOUD = add('Cloud', 'cloud', { type: 'solid', color: '#eef2fa' }, { opaque: false, translucent: true, hardness: 1 });
 const SLIME = add('Slime Block', 'slime', { type: 'solid', color: '#6ad06a' }, { opaque: false, translucent: true, hardness: 2 });

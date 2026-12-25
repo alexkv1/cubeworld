@@ -28,7 +28,7 @@ export const columnOf = (x) => Math.floor(x / COL);
 const fileOf = (cx) => path.join(DIR, `${cx}.json`);
 
 // --- terrain -------------------------------------------------------------------
-const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COBBLE = 4, LOG = 5, LEAVES = 7, SAND = 8, SNOW = 12, WATER = 15, BEDROCK = 16, LAVA = 17, ICE = 18;
+const MOSSY = 20, OBSIDIAN = 19, AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COBBLE = 4, LOG = 5, LEAVES = 7, SAND = 8, SNOW = 12, WATER = 15, BEDROCK = 16, LAVA = 17, ICE = 18;
 const SANDSTONE = 21, GRAVEL = 22, GEM_ROCK = 37, SLATE = 88, BASALT = 89, CLAY = 106, CACTUS = 114, PUMPKIN = 115, GLOWSTONE = 133;
 const COAL = 98, IRON = 99, GOLD = 100, DIAMOND = 101, RUBY = 102, EMERALD = 103, LAPIS = 104, AMETHYST = 105;
 const TERRACOTTA = 107, MUD = 108, PODZOL = 109, RED_SAND = 110, RED_SANDSTONE = 111, COARSE = 112, MELON = 116, MUSHROOM = 117, BONE = 118, CORAL = 119, SPONGE = 120, CRYSTAL = 132, ORANGE = 42;
@@ -87,7 +87,7 @@ const FLOWERY = { plains: 0.6, forest: 0.75, blossom: 0.35, swamp: 0.8 }; // flo
 function floraAt(x, biome) {
   const patch = noise1D(x / 9, SEED ^ 511), r = hash2(x, 6, SEED ^ 512);
   if (patch > (FLOWERY[biome] || 1) && r < 0.6) return [POPPY, DAISY, BLUEBELL][Math.floor(hash2(Math.floor(x / 16), 7, SEED ^ 513) * 3)];
-  let at = 0.5; for (const [id, share] of FLORA[biome]) if (r >= at && r < (at += share * 0.5 / (1 - 0.5))) return id;
+  let at = 0; const q = hash2(x, 10, SEED ^ 516); for (const [id, share] of FLORA[biome]) if (q < (at += share)) return id;
   return 0;
 }
 
@@ -150,7 +150,7 @@ function generate(cx) {
     }
     if (biome === 'desert' || biome === 'badlands') { for (let i = 0; i < 1 + (tall >> 1); i++) put(x, y - i, CACTUS, bg); continue; }
     const [trunk, leaves, crown, bare] = treeAt(x, biome);
-    for (let i = 0; i < bare + (crown.length >> 1); i++) put(x, y - i, trunk, bg);
+    for (let i = 0; i < bare + (crown === CROWNS.pine ? 0 : crown.length >> 1); i++) put(x, y - i, trunk, bg);
     trees.push([x, y - bare, leaves, crown]);
     if (tall === 5 && surfaceAt(x + 2) <= SEA && (biome === 'plains' || biome === 'swamp')) put(x + 2, surfaceAt(x + 2) - 1, biome === 'plains' ? PUMPKIN : MELON);
   }
@@ -239,8 +239,8 @@ export class OpenWorld {
     if (saved) {
       try { c.fg = unpack(saved.fg); c.bg = unpack(saved.bg); }
       catch (e) { console.error(`[open world] column ${cx} is unreadable (${e.message}); kept as ${cx}.json.damaged`); fs.renameSync(fileOf(cx), `${fileOf(cx)}.damaged`); saved.extras = {}; }
-      // Land from before the earth had regions, or from when it could be dug away.
-      for (let col = 0; col < COL; col++) { const x = cx * COL + col; for (let y = surfaceAt(x) + 1; y < H; y++) { const i = col + y * COL; if (OLD_EARTH.has(c.bg[i])) c.bg[i] = earthAt(x, y); } }
+      // Stored before the earth had regions, when it could be dug away too.
+      if (!saved.v) for (let col = 0; col < COL; col++) { const x = cx * COL + col; for (let y = surfaceAt(x) + 1; y < H; y++) { const i = col + y * COL; if (OLD_EARTH.has(c.bg[i])) c.bg[i] = earthAt(x, y); } }
       const { trees = [], locks = [], signs = {}, doors = {}, tiles = {}, drops = [] } = saved.extras || {};
       for (const t of trees) this.trees.push({ id: this.nextEntityId++, ...t });
       for (const l of locks) this.locks.push({ id: this.nextEntityId++, ...l });
@@ -274,7 +274,7 @@ export class OpenWorld {
   }
   store(c, extras) {
     const [fg, bg] = this.packed(c);
-    writeFileSoon(fileOf(c.cx), `{"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
+    writeFileSoon(fileOf(c.cx), `{"v":2,"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
     c.changed = false; c.extras = extras;
   }
   packed(c) { return (c.packed ||= [pack(c.fg), pack(c.bg)]); }
