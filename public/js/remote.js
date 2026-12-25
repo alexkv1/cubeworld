@@ -1,5 +1,5 @@
 // Other players in the 2D world: interpolated position + derived animation.
-import { drawCharacter } from '/js/avatar.js';
+import { drawCharacterCached } from '/js/avatar.js';
 
 export class RemotePlayers {
   constructor() { this.players = new Map(); }
@@ -46,11 +46,11 @@ export class RemotePlayers {
     for (const e of this.players.values()) {
       const sx = (e.x - cam.x) * cam.TILE + cam.w / 2;
       const sy = (e.y - cam.y) * cam.TILE + cam.h / 2;
-      drawCharacter(ctx, sx, sy, cam.TILE, {
+      drawCharacterCached(ctx, sx, sy, cam.TILE, {
         facing: e.facing, walkPhase: e.walkPhase, moving: e.moving, punchT: e.punchT,
         cosmetics: e.cosmetics, name: e.name, role: e.role, owner: e.owner, ghost: e.ghost,
-        punchAngle: e.punchAngle, punchDist: e.punchDist,
-      });
+        punchAngle: e.punchAngle, punchDist: e.punchDist, air: e.airborne,
+      }, e);
     }
   }
 }

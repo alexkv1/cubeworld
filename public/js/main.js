@@ -5,6 +5,8 @@ import { LocalPlayer } from '/js/player.js';
 import { RemotePlayers } from '/js/remote.js';
 import { EntityManager } from '/js/entities.js';
 import { Particles } from '/js/particles.js';
+import { drawSky } from '/js/art/sky.js';
+import { setTileScale } from '/js/textures.js';
 import { Net } from '/js/net.js';
 import { HUD } from '/js/ui.js';
 import { hitsToBreak, getItem, isSeedId, FIST } from '/shared/items.js';
@@ -58,8 +60,18 @@ class Game {
   }
 
   resize() {
-    this.canvas.width = innerWidth; this.canvas.height = innerHeight;
-    this.ctx.imageSmoothingEnabled = true; // smooth, polished look
+    // Render at device resolution (capped 2x) for sharp tiles/text on Retina &
+    // phones, but keep all drawing in CSS pixels via a base context scale.
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = dpr;
+    this.vw = innerWidth; this.vh = innerHeight;            // CSS pixels = drawing space
+    this.canvas.width = Math.round(this.vw * dpr);
+    this.canvas.height = Math.round(this.vh * dpr);
+    this.canvas.style.width = this.vw + 'px';
+    this.canvas.style.height = this.vh + 'px';
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);           // 1 unit = 1 CSS px, device-res output
+    this.ctx.imageSmoothingEnabled = true;                 // smooth, polished look
+    setTileScale(dpr);                                     // tile sprites baked at device resolution
   }
 
   login(mode, name, pass) {
@@ -227,13 +239,16 @@ class Game {
     let blockId = this.world.get(tx, ty, layer);
     let useLayer = layer;
     if (blockId === 0 && layer === 'fg') { blockId = this.world.get(tx, ty, 'bg'); useLayer = 'bg'; } // dig background if fg empty
-    if (blockId === 0 || (useLayer === 'fg' && isUnbreakable(blockId) && !this.player.ghost)) { this.breakKey = null; return; }
+    if (blockId === 0) { this.breakKey = null; return; }
+    // bedrock & co: you can still punch it, it just takes no damage (no hit sent)
+    const indestructible = useLayer === 'fg' && isUnbreakable(blockId) && !this.player.ghost;
     const key = `${tx},${ty},${useLayer}`;
     if (key !== this.breakKey) { this.breakKey = key; this.breakTimer = HIT_INTERVAL; }
     this.breakTimer += dt;
     if (this.breakTimer >= HIT_INTERVAL) {
       this.breakTimer = 0;
-      this.player.punch(this.aimAngle(tx, ty), this.aimDist(tx, ty));
+      this.player.punch(this.aimAngle(tx, ty), this.aimDist(tx, ty)); // swing the fist regardless
+      if (indestructible) { this.particles.burst(tx + 0.5, ty + 0.5, '#aab0ba', 2); return; } // thud, no damage
       // server owns the shared crack; it broadcasts progress + the final break
       this.net.send({ t: 'hit', x: tx, y: ty, layer: useLayer });
       this.particles.burst(tx + 0.5, ty + 0.5, BLOCK_COLOR[blockId] || '#999', 4);
@@ -360,7 +375,7 @@ class Game {
 
   updateCamera() {
     const cam = this.cam;
-    cam.w = this.canvas.width; cam.h = this.canvas.height; cam.TILE = TILE;
+    cam.w = this.vw; cam.h = this.vh; cam.TILE = TILE;
     const t = this.player.cameraTarget();
     const halfW = cam.w / 2 / TILE, halfH = cam.h / 2 / TILE;
     cam.x = this.world.w <= halfW * 2 ? this.world.w / 2 : Math.max(halfW, Math.min(this.world.w - halfW, t.x));
@@ -393,10 +408,9 @@ class Game {
   render() {
     const ctx = this.ctx, cam = this.cam;
     // sky gradient (darkens underground)
-    const depth = this.inGame ? Math.max(0, Math.min(1, (cam.y - 6) / this.world.h)) : 0;
-    const g = ctx.createLinearGradient(0, 0, 0, this.canvas.height);
-    g.addColorStop(0, shade('#8fd0ff', depth)); g.addColorStop(1, shade('#cdecff', depth));
-    ctx.fillStyle = g; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    const depth = this.inGame ? Math.max(0, Math.min(1, (cam.y / this.world.h - 0.44) * 2)) : 0;
+    const horizon = this.inGame ? (this.world.h * 0.32 - cam.y) * TILE + cam.h / 2 : this.vh * 0.8;
+    drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, performance.now() / 1000, depth);
     if (!this.inGame) return;
 
     this.world.draw(ctx, cam);
@@ -415,13 +429,13 @@ class Game {
     const p = this.player;
     const flash = Math.max(p.hurt * 0.45, p.deathFade * 0.6);
     if (flash > 0.01) {
-      const W = this.canvas.width, H = this.canvas.height;
+      const W = this.vw, H = this.vh;
       const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
       g.addColorStop(0, 'rgba(200,20,20,0)'); g.addColorStop(1, `rgba(190,10,10,${Math.min(0.6, flash)})`);
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
     if (p.hp < 100 || p.hurt > 0) {
-      const bw = 190, bh = 15, bx = (this.canvas.width - bw) / 2, by = 14;
+      const bw = 190, bh = 15, bx = (this.vw - bw) / 2, by = 14;
       ctx.fillStyle = 'rgba(8,14,24,0.72)'; roundRectPath(ctx, bx - 3, by - 3, bw + 6, bh + 6, 7); ctx.fill();
       ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRectPath(ctx, bx, by, bw, bh, 5); ctx.fill();
       const f = Math.max(0, p.hp / 100);
@@ -470,12 +484,6 @@ function roundRectPath(ctx, x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2); ctx.beginPath();
   ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-}
-
-function shade(hex, dark) {
-  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
-  const f = 1 - dark * 0.8;
-  return `rgb(${Math.round(r * f)},${Math.round(g * f)},${Math.round(b * f)})`;
 }
 
 function boot() {
