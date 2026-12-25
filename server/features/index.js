@@ -22,9 +22,8 @@ export function makeFeatures(core) {
   g.commit = (ws) => core.saveProfile(ws.profile);
   g.refresh = (ws) => { core.sendMe(ws); core.saveProfile(ws.profile); };
   g.saveRoom = (room) => room.save();
-  // Colour codes that look like system or staff text are not allowed in chat.
-  g.cleanChat = (s) => String(s || '').replace(/`[456^]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
-  g.toMenu = (ws, why) => { core.leaveRoom(ws); core.send(ws, { t: 'exited' }); if (why) g.dialogs.notice(ws, 'Back at the menu', why); };
+  g.cleanChat = (s) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  g.toMenu = (ws, why) => { core.leaveRoom(ws); core.send(ws, { t: 'exited', reason: why }); };
   // At most `n` calls of a kind per `ms`, per account connection.
   g.tooFast = (ws, kind, n, ms) => {
     const now = Date.now(), all = (ws.pace ||= {}), times = (all[kind] || []).filter((t) => now - t < ms);

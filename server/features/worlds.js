@@ -109,15 +109,15 @@ export function makeWorlds(g) {
   }
 
   // --- lists for the world menu ------------------------------------------------------------
-  function top() { return [...g.rooms.values()].filter((r) => r.members.size && !r.world.meta.jammed).sort((a, b) => b.members.size - a.members.size).slice(0, 12).map((r) => ({ name: r.world.name, n: r.members.size })); }
-  function sendList(ws) { g.send(ws, { t: 'worldlist', top: top(), mine: (ws.profile.worlds || []).slice(-24).reverse(), home: ws.profile.home || null, online: g.online().length }); }
+  function top() { return [...g.rooms.values()].filter((r) => r.members.size && !r.world.meta.jammed).sort((a, b) => b.members.size - a.members.size).slice(0, 12).map((r) => ({ name: r.world.name, players: r.members.size })); }
+  function sendList(ws) { g.send(ws, { t: 'worldlist', top: top(), mine: (ws.profile.worlds || []).slice(-24).reverse().map((name) => ({ name, players: g.rooms.has(name) ? g.rooms.get(name).members.size : 0 })), home: ws.profile.home || null, online: g.online().length }); }
   const publicMeta = (w) => ({ weather: w.meta.weather || null, bpm: w.meta.bpm || 100, noMusic: !!w.meta.noMusic, jammed: !!w.meta.jammed });
 
   function command(ws, cmd, parts) {
     const room = ws.roomRef, w = room && room.world;
     switch (cmd) {
       case 'home': if (ws.profile.home) g.enterWorld(ws, ws.profile.home); else g.say(ws, 'Set a home world first: wrench your World Lock.'); return true;
-      case 'worlds': case 'top': { const t = top(); g.say(ws, t.length ? 'Busy worlds: ' + t.map((x) => `${x.name} (${x.n})`).join(', ') : 'No busy worlds right now.'); return true; }
+      case 'worlds': case 'top': { const t = top(); g.say(ws, t.length ? 'Busy worlds: ' + t.map((x) => `${x.name} (${x.players})`).join(', ') : 'No busy worlds right now.'); return true; }
       case 'respawn': if (room) g.teleport(ws, [w.spawn.x, w.spawn.y]); return true;
       case 'kick': case 'ban': case 'pull': {
         if (cmd !== 'pull' && g.isStaff(ws.profile) && !(w && helps(ws, w))) return false; // staff version
