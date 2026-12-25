@@ -1,0 +1,28 @@
+# The game plus Caddy, which gets and renews the HTTPS certificate by itself.
+# See DEPLOY.md.
+services:
+  game:
+    build: .
+    restart: unless-stopped
+    environment:
+      ADMIN_CODE: ${ADMIN_CODE:?set ADMIN_CODE in .env (12 or more characters)}
+      TRUST_PROXY: "1"
+      MAX_PLAYERS: ${MAX_PLAYERS:-300}
+    volumes:
+      - game-data:/data
+    logging: &logs
+      options: { max-size: 10m, max-file: "5" }
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [game]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env, for example play.example.com}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    logging: *logs
+volumes:
+  game-data:
+  caddy-data:
