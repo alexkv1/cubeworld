@@ -1,10 +1,11 @@
 // Simulated players walking, punching and chatting, to see what a machine can take.
 //   MAX_CONN_PER_IP=1000 REGISTER_PER_HOUR=100000 MAX_PLAYERS=1000 PORT=3100 DATA_DIR=/tmp/load WORLDS_DIR=/tmp/load/worlds npm start
 //   node tools/loadtest.js ws://localhost:3100 150 50      (players, players per world)
+//   add OPENWORLD to put them all in the wilderness instead
 // Only run it against a throwaway server: it creates accounts.
 import WebSocket from 'ws';
 
-const [url = 'ws://localhost:3100', players = 100, perWorld = 50] = process.argv.slice(2);
+const [url = 'ws://localhost:3100', players = 100, perWorld = 50, world = ''] = process.argv.slice(2);
 const SECONDS = 20, STEP = 1 / 15;
 const stats = { bytes: 0, messages: 0, corrections: 0, closed: 0, delays: [] };
 const run = Date.now().toString(36).slice(-5);
@@ -21,7 +22,7 @@ function join(i) {
     ws.on('message', (data) => {
       if (measuring) { stats.bytes += data.length; stats.messages++; }
       const m = JSON.parse(data);
-      if (m.t === 'auth') m.ok ? send({ t: 'enter', world: `LOAD${Math.floor(i / perWorld)}` }) : reject(new Error(m.error));
+      if (m.t === 'auth') m.ok ? send({ t: 'enter', world: world || `LOAD${Math.floor(i / perWorld)}` }) : reject(new Error(m.error));
       else if (m.t === 'init') { me.pos = [m.spawn.x, m.spawn.y]; me.start = m.spawn.x; me.n = m.n; me.id = m.id; resolve(me); }
       else if (m.t === 'teleport') { me.pos = m.pos; me.n = m.n; if (measuring) stats.corrections++; }
       else if (m.t === 'chat' && m.id === me.id && measuring) stats.delays.push(performance.now() - Number(m.text));
