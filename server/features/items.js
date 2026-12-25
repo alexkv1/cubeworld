@@ -38,10 +38,10 @@ export function makeItems(g) {
   // Swaps the natural ground of a world for another kind, after asking.
   function blast(ws, item, d) {
     const room = ws.roomRef, w = room.world;
-    if (w.owner !== ws.profile.name) return g.say(ws, 'Only the world owner can do that.');
+    if (!g.rules(ws)) return g.say(ws, 'Only the world owner can do that.');
     const what = d.info.replace('World owners only: ', '');
     g.dialogs.open(ws, { title: d.name, icon: d.tile, rows: [{ t: 'text', text: what[0].toUpperCase() + what.slice(1) }, { t: 'note', text: 'This can’t be undone.' }], ok: 'Change my world', cancel: 'Cancel' }, (b) => {
-      if (b !== 'ok' || ws.roomRef !== room || w.owner !== ws.profile.name || !removeItem(ws.profile, item, 1)) return;
+      if (b !== 'ok' || ws.roomRef !== room || !g.rules(ws) || !removeItem(ws.profile, item, 1)) return;
       for (const layer of ['fg', 'bg']) { const cells = []; w[layer].forEach((id, i) => { if (d.to[id]) cells.push([i % 100, Math.floor(i / 100), d.to[id]]); }); g.bulkSet(room, ws, cells, layer); }
       g.refresh(ws); g.saveRoom(room, ws); g.tellRoom(room, `${ws.profile.name} gave ${w.name} a makeover!`);
     });
@@ -49,7 +49,7 @@ export function makeItems(g) {
 
   function moveDoor(ws, x, y, eat) {
     const room = ws.roomRef, w = room.world;
-    if (w.owner !== ws.profile.name) return g.say(ws, 'Only the world owner can move the Main Door.');
+    if (!g.rules(ws)) return g.say(ws, 'Only the world owner can move the Main Door.');
     if (!g.near(ws, x, y)) return g.say(ws, 'Too far away.');
     // needs an empty spot with headroom, and nothing we would have to destroy
     if (w.get(x, y, 'fg') !== 0 || w.get(x, y - 1, 'fg') !== 0 || y < 2 || w.trees.some((t) => t.x === x && t.y === y)) return g.say(ws, 'The door needs an empty spot with space above it.');

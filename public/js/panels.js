@@ -17,6 +17,9 @@ function swap(root, ...nodes) {
   const tops = new Map([...root.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollTop]));
   root.replaceChildren(...nodes);
   for (const el of root.querySelectorAll('[data-scroll]')) el.scrollTop = tops.get(el.dataset.scroll) || 0;
+  for (const row of root.querySelectorAll('.chips')) { // a row that scrolls sideways shows the chosen one
+    const on = row.querySelector('[aria-pressed=true]'); if (on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }
   if (!had) return;
   const next = at && root.querySelector(`[data-k="${at}"]:not(:disabled)`);
   (next || root).focus({ preventScroll: true });
@@ -170,10 +173,10 @@ export function renderPanel(hud, root) {
 }
 
 // ---------- Store ----------
-const SHELVES = [['blocks', 'Blocks'], ['wear', 'Clothes'], ['packs', 'Packs'], ['seeds', 'Seeds'], ['tools', 'Tools'], ['world', 'World'], ['machines', 'Machines'], ['mech', 'Traps']];
+const SHELVES = [['blocks', 'Blocks'], ['machines', 'Machines'], ['wear', 'Clothes'], ['packs', 'Packs'], ['seeds', 'Seeds'], ['tools', 'Tools'], ['world', 'World'], ['mech', 'Traps']];
 
 function store(hud, again) {
-  const goods = SHOP.filter((s) => s.cat === hud.shopCat);
+  const goods = SHOP.filter((s) => s.cat === hud.shopCat || s.also === hud.shopCat);
   const cur = goods.find((s) => s.id === hud.shopSel) || goods[0], def = getItem(cur.id), many = def.stack > 1 && def.kind !== 'pack';
   if (hud.shopSel !== cur.id) { hud.shopSel = cur.id; hud.shopQty = 1; }
   const pick = (id) => { hud.shopSel = id; hud.shopQty = 1; again(); };

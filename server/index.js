@@ -20,7 +20,8 @@ import {
   createSession, sessionValid, endSession, safeName, save as saveProfile, addItem, removeItem, hasItem,
   addGems, spendGems, roleRank, ROLES, canHold, slotsOf,
 } from './profiles.js';
-import { lockAt, allowedAt, lockArea, lockInWay, LOCK_GAP } from '../shared/access.js';
+import { countryName } from './geo/country.js';
+import { lockAt, allowedAt, barredFrom, wallsFor, lockArea, lockInWay, LOCK_GAP } from '../shared/access.js';
 import { START, safeArea, isSafe, tooCloseForLocks, NO_LOCKS } from './start.js';
 import { WORLDS_DIR, DATA_DIR, readJson, writeFileSafe } from './storage.js';
 import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
@@ -234,7 +235,7 @@ function isStaff(profile) { return roleRank(profile.role) >= ROLES.mod; }
 function canBuildAt(ws, x, y) {
   const w = ws.roomRef.world, p = ws.profile;
   if (isStaff(p)) return true;
-  if (isSafe(w, x, y)) return false;
+  if (isSafe(w, x, y) || barredAt(ws, x, y)) return false;
   const L = lockAt(w.locks, x, y);
   if (L) {
     if (L.owner === p.name || L.isPublic || (L.access || []).includes(p.name)) return true;
@@ -250,7 +251,12 @@ function canBuildAt(ws, x, y) {
 const lockedText = (ws, x, y) => (isSafe(ws.roomRef.world, x, y) ? 'The area around the door stays as it is. Walk a little further to build.' : 'This area is locked.');
 
 // --- position + reach ----------------------------------------------------
-const inReach = (ws, x, y) => canReach(ws.player, x, y);
+const inReach = (ws, x, y) => canReach(ws.player, x, y) && !barredAt(ws, x, y);
+// Is this tile in an area whose owner has blacklisted the player?
+function barredAt(ws, x, y) {
+  const L = lockAt(ws.roomRef.world.locks, x, y);
+  return !!L && barredFrom(L, ws.profile.name) && !isStaff(ws.profile);
+}
 // Move a player from the server side. The client confirms by echoing `n`; until
 // then its position updates still describe the old place and are ignored.
 function teleport(ws, pos, options) {
@@ -327,7 +333,7 @@ function enterOpenWorld(ws, room) {
   if (Array.isArray(last) && last.every(Number.isFinite) && w.inBounds(...last)) {
     room.load(last[0]);
     // somebody may have built there since: look for room above
-    for (let up = 0; up < 12; up++) if (!bodyCollides(w, last[0], last[1] - up, (x, y) => hasAccess(ws, x, y))) { pl.pos = [last[0], last[1] - up]; resumed = true; break; }
+    for (let up = 0; up < 12; up++) if (!bodyCollides(w, last[0], last[1] - up, { canPass: (x, y) => hasAccess(ws, x, y), walls: w.locks.filter((l) => barredFrom(l, ws.profile.name)) })) { pl.pos = [last[0], last[1] - up]; resumed = true; break; }
   }
   pl.facing = 1; pl.moved = false; pl.arrivedAt = null;
   resetMotion(pl.motion, pl.pos);
@@ -670,6 +676,7 @@ function arriveAt(ws, label, ok) {
   for (const [k, d] of doors) {
     if (!d.label || d.label.toLowerCase() !== label.trim().toLowerCase() || !ok(k, d)) continue;
     const [dx, dy] = k.split(',').map(Number);
+    if (barredAt(ws, dx, dy)) { sys(ws, 'You are not welcome in that area.'); return true; }
     teleport(ws, [dx + 0.5, isSolid(w.get(dx, dy, 'fg')) ? dy : dy + 0.999]); // stand in it, or on it when solid
     ws.player.arrivedAt = k;
     return true;
@@ -1195,7 +1202,7 @@ function handleMove(ws, m) {
   const w = room.world;
   const res = checkMove(pl.motion, {
     world: w, from: pl.pos, to, ts: m.ts, now: clock(), ghost: pl.ghost, equipped: ws.profile.equipped,
-    canPass: (x, y) => hasAccess(ws, x, y),
+    canPass: (x, y) => hasAccess(ws, x, y), walls: isStaff(ws.profile) ? [] : wallsFor(w.locks, ws.profile.name, pl.pos),
   });
   if (!res.ok) { rejectMove(ws, res.why); return; }
 
@@ -1244,7 +1251,7 @@ function sendMoves() {
 // --- features (server/features/) -------------------------------------------
 const features = makeFeatures({
   send, broadcast, find: findByName, findProfile, online: () => [...online.values()], rooms, enterWorld, leaveRoom, teleport, travel, knock: (ws) => knock(ws.player.motion, ws.player.pos),
-  canReach, canBuildAt, bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
+  near: inReach, barredAt, canBuildAt, outranks: (a, b) => roleRank(a.role) > roleRank(b.role), country: (ws) => countryName(ws.ip), bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
 });
 
 const OpenRoom = makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot: playerSnapshot, treeView, tilesIn: features.publicTiles, mobsIn: features.mobsIn });

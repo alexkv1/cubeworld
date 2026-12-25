@@ -21,3 +21,12 @@ export function lockInWay(world, locks, name, a) {
     return a.x0 - gap <= l.x1 && a.x1 + gap >= l.x0 && a.y0 - gap <= l.y1 && a.y1 + gap >= l.y0;
   }) || null;
 }
+
+// A blacklisted player can't enter an area: its edge is a wall for them. If
+// they are already inside when it happens, they can still walk out.
+export const barredFrom = (lock, name) => (lock.banned || []).includes(name);
+const HALF = 0.28, TALL = 0.92; // a little smaller than the body, so that standing at the edge counts as outside
+export function wallsFor(locks, name, [x, y]) {
+  return locks.filter((l) => barredFrom(l, name) && !(x + HALF > l.x0 && x - HALF < l.x1 + 1 && y > l.y0 + 0.02 && y - TALL < l.y1 + 1));
+}
+export const inside = (l, x, y) => x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1;

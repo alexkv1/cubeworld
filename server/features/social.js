@@ -21,7 +21,9 @@ export function makeSocial(g) {
       blocked ? ['unblock', 'Unblock'] : ['block', 'Ignore', 'red'],
     ] }];
     if (g.guilds.canInvite(ws, other)) rows.push({ t: 'buttons', items: [['guild', 'Invite to guild']] });
-    if (g.worlds.canModerate(ws, other)) rows.push({ t: 'heading', text: 'World moderation' }, { t: 'buttons', items: [['pull', 'Pull here'], ['kick', 'Kick', 'red'], ['ban', 'Ban for an hour', 'red']] });
+    const may = g.worlds.powers(ws, other);
+    if (may.area) rows.push({ t: 'heading', text: may.area.owner === ws.profile.name ? 'In your area' : `In ${may.area.owner}’s area` }, { t: 'buttons', items: [...(may.world ? [] : [['summon', 'Summon']]), ['blacklist', 'Blacklist', 'red']] });
+    if (may.world) rows.push({ t: 'heading', text: 'In this world' }, { t: 'buttons', items: [['pull', 'Summon'], ...(may.kill ? [['kill', 'Kill', 'red']] : []), ['kick', 'Kick', 'red'], ['ban', 'Ban for an hour', 'red']] });
     g.dialogs.open(ws, { title: o.name, icon: 'player', rows, cancel: 'Close' }, (b) => {
       if (other.readyState !== other.OPEN) return g.say(ws, 'That player left.');
       if (b === 'trade') g.trade.request(ws, other);
@@ -31,14 +33,15 @@ export function makeSocial(g) {
       else if (b === 'unblock') setBlocked(ws, o.name, false);
       else if (b === 'msg') compose(ws, o.name);
       else if (b === 'guild') g.guilds.invite(ws, other);
-      else if (['pull', 'kick', 'ban'].includes(b)) g.worlds.moderate(ws, b, other);
+      else if (['pull', 'kick', 'ban', 'kill', 'summon', 'blacklist'].includes(b)) g.worlds.moderate(ws, b, other);
     });
   }
   function about(other) {
     const p = other.profile, s = p.stats || {}, days = Math.max(1, Math.ceil((Date.now() - (p.created || Date.now())) / 86400000));
-    const guild = g.guilds.of(p.name);
+    const guild = g.guilds.of(p.name), from = p.hideCountry ? null : g.country(other);
     return [
       { t: 'text', text: `Level ${g.levelFor(p.xp || 0)}${p.title ? ` · ${p.title}` : ''}${guild ? ` · ${guild.name}` : ''}` },
+      { t: 'text', text: p.hideCountry ? 'Keeps their country private' : from ? `Plays from ${from}` : 'Country unknown' },
       { t: 'note', text: `${s.break || 0} blocks broken · ${s.harvest || 0} trees harvested · ${g.progress.done(p)} achievements · playing for ${days} day${days === 1 ? '' : 's'}` },
     ];
   }
@@ -49,8 +52,9 @@ export function makeSocial(g) {
       { t: 'note', text: `Backpack: ${Object.keys(p.inventory).length} of ${slotsOf(p)} slots used · ${p.tokens || 0} tokens` },
       { t: 'buttons', items: [['quests', 'Daily quests', 'go'], ['achievements', 'Achievements'], ['tokens', 'Token store'], ['friends', 'Friends'], ['guild', 'Guild'], ['backpack', 'Bigger backpack']] },
       { t: 'choice', name: 'skin', label: 'Skin', value: Math.max(0, SKIN_TONES.findIndex((s) => s[1] === p.equipped.skin)), options: SKIN_TONES.map(([n], i) => [i, n]) },
-    ], ok: 'Save look', cancel: 'Close' }, (b, f) => {
-      if (b === 'ok') { p.equipped.skin = SKIN_TONES[f.int('skin', 0, SKIN_TONES.length - 1)][1]; g.refresh(ws); return; }
+      { t: 'check', name: 'country', label: 'Show my country on my card', value: !p.hideCountry },
+    ], ok: 'Save', cancel: 'Close' }, (b, f) => {
+      if (b === 'ok') { p.equipped.skin = SKIN_TONES[f.int('skin', 0, SKIN_TONES.length - 1)][1]; p.hideCountry = !f.bool('country'); g.refresh(ws); return; }
       g.menu(ws, b);
     });
   }

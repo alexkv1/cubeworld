@@ -47,7 +47,7 @@ export function makeBases(g) {
   function spotNear(w, b) {
     const spots = []; for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) spots.push([dx, dy]);
     spots.sort((p, q) => Math.hypot(...p) - Math.hypot(...q) || p[1] - q[1]);
-    for (const [dx, dy] of spots) { const pos = [b.x + dx + 0.5, b.y + dy + 0.999]; if (w.inBounds(b.x, b.y + dy) && !g.bodyCollides(w, ...pos, () => true)) return pos; }
+    for (const [dx, dy] of spots) { const pos = [b.x + dx + 0.5, b.y + dy + 0.999]; if (w.inBounds(b.x, b.y + dy) && !g.bodyCollides(w, ...pos, { canPass: () => true, walls: [] })) return pos; }
     return null;
   }
   function go(ws, b) {

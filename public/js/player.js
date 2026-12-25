@@ -1,5 +1,6 @@
 // Local player: 2D side-view platformer physics (gravity, jump, wing
 // double-jump + glide, bounce pads, ice), facing + walk/punch animation.
+import { inside } from '/shared/access.js';
 import { isSolid, blockSpecial, getBlockDef, isPain, isDeadly } from '/shared/blocks.js';
 import { getItem } from '/shared/items.js';
 import { drawCharacter } from '/js/avatar.js';
@@ -43,6 +44,8 @@ export class LocalPlayer {
     this.vital = 100; // what monsters left us, sent by the server
     this.hurt = 0; this.dead = false; this.deathFade = 0;
     this.canPass = () => true;   // (x, y): may pass a "Require access" entrance there (set by main)
+    this.wallsAt = () => [];     // areas this player is kept out of (set by main)
+    this.walls = [];
     this.onInteract = null;     // callback(x,y) when auto-triggered (portals)
     this._portalCd = 0;
   }
@@ -77,6 +80,7 @@ export class LocalPlayer {
   settle() { this.px = this.rx = this.x; this.py = this.ry = this.y; }
 
   update(dt, input) {
+    this.walls = this.wallsAt([this.x, this.y]);
     this.simT += dt;
 
     // ghost mode: free-fly, no gravity, no collision (noclip)
@@ -212,6 +216,7 @@ export class LocalPlayer {
   get right() { return this.world.maxX ?? this.world.w; }
   solidAt(x, y) {
     if (this.world.has && !this.world.has(x)) return true; // not sent yet
+    if (this.walls.length && this.walls.some((l) => inside(l, x, y))) return true;
     const id = this.world.get(x, y);
     if (!id) return false;
     if (blockSpecial(id) === 'gate') { // entrance: solid unless you have access (or it's public)
