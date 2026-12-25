@@ -2,7 +2,7 @@
 // tools and cosmetics. Shared by server and browser.
 import { BLOCKS, getBlockDef, blockHardness, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, DIAMOND_LOCK, SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, PORTAL, GATE,
   VENDING, DISPLAY, STORAGE, DONATION, MAILBOX, BULLETIN, DICE, MUSIC, JAMMER, PASSDOOR, CHICKEN, COW, GEMMACHINE,
-  WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE } from './blocks.js';
+  WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR } from './blocks.js';
 export { DIAMOND_LOCK };
 export const WORLD_LOCK = 38;
 
@@ -69,6 +69,11 @@ use(DOOR_MOVER, 'Door Mover', 'use_doormover', 'doormover', { rarity: 3, info: '
 use(FIREWORK, 'Firework', 'use_firework', 'firework', { info: 'Lights up the sky for everyone here.' });
 use(CONFETTI, 'Party Popper', 'use_confetti', 'confetti', { info: 'A burst of confetti.' });
 use(MEGAPHONE, 'Megaphone', 'use_megaphone', 'megaphone', { rarity: 2, info: 'Sends one message to everyone online.' });
+export const BLAST_DESERT = 807, BLAST_ICE = 808, BLAST_CANDY = 809;
+use(BLAST_DESERT, 'Desert Makeover', 'use_desert', 'blast', { to: { 1: 8, 2: 8, 7: 30, 17: 15 }, rarity: 3, info: 'World owners only: turns the grass and dirt of your world into sand.' });
+use(BLAST_ICE, 'Frozen Makeover', 'use_ice', 'blast', { to: { 1: 12, 2: 12, 15: 18 }, rarity: 3, info: 'World owners only: turns the grass and dirt of your world into snow, and water into ice.' });
+use(BLAST_CANDY, 'Candy Makeover', 'use_candy', 'blast', { to: { 1: 33, 2: 28 }, rarity: 3, info: 'World owners only: makes the grass and dirt of your world pink and orange.' });
+for (const [id, name, look] of [[840, 'Winter Present', 'winter'], [841, 'Heart Box', 'hearts'], [842, 'Painted Egg', 'spring'], [843, 'Beach Bag', 'summer'], [844, 'Spooky Bag', 'spooky']]) use(id, name, 'gift_' + look, 'gift', { rarity: 2, info: 'An event gift. Use it to open it.' });
 export const EGG = 830, MILK = 831, OMELETTE = 832, CAKE = 833;
 use(EGG, 'Egg', 'food_egg', 'eat', { xp: 2, info: 'Eat for 2 XP, or cook with it.' });
 use(MILK, 'Milk', 'food_milk', 'eat', { xp: 2, info: 'Drink for 2 XP, or cook with it.' });
@@ -94,6 +99,7 @@ for (const f of FISH) reg({ ...f, kind: 'fish', stack: 200, tile: 'fish' });
 // --- cosmetics: worn on the avatar across body slots ---------------------
 // slots: hat | face | back | hand | feet | body
 function cos(id, name, slot, style, extra = {}) {
+  if (ITEMS[id]) throw new Error(`Item id ${id} is used twice: ${ITEMS[id].name} and ${name}`);
   reg({ id, name, kind: 'cosmetic', slot, style, stack: 1, tile: extra.tile || `cos_${slot}`, color: extra.color, rarity: extra.rarity || 1, fly: !!extra.fly, effect: extra.effect || null });
 }
 // hats
@@ -125,6 +131,20 @@ cos(643, 'Balloon',        'hand', 'balloon',  { color: '#e85aa0' });
 // feet
 cos(650, 'Boots',          'feet', 'boots',    { color: '#5a3a1e' });
 cos(651, 'Rocket Boots',   'feet', 'rocket',   { color: '#c0392b', rarity: 3 });
+// event hats: earned in seasonal events (events.js), never in packs
+for (const [id, name, style] of [[675, 'Winter Hood', 'winterhat'], [671, 'Heart Band', 'hearts'], [672, 'Bunny Ears', 'bunny'], [673, 'Straw Hat', 'straw'], [674, 'Pumpkin Head', 'pumpkin']]) { cos(id, name, 'hat', style, { rarity: 5 }); ITEMS[id].event = true; }
+// pets follow their owner. `perk`: what they sometimes find, see features/progress.js
+const pet = (id, name, look, color, rarity, perk, info, event = false) => { cos(id, name, 'pet', look, { tile: 'pet_' + look, color, rarity }); Object.assign(ITEMS[id], { perk, info, event }); };
+pet(680, 'Slime',        'slime',  '#6fd85a', 2, 'gems', 'Sometimes finds a gem when you break blocks.');
+pet(681, 'Kitten',       'cat',    '#ffa84a', 3, 'bait', 'Sometimes saves your bait when you fish.');
+pet(682, 'Owl',          'owl',    '#b07a4a', 3, 'xp',   'You learn a little more from every harvest.');
+pet(683, 'Baby Dragon',  'dragon', '#e8504a', 5, 'gems', 'Sometimes finds a gem when you break blocks.');
+pet(684, 'Robot',        'robot',  '#8fb0d8', 4, 'xp',   'You learn a little more from every harvest.');
+pet(685, 'Snow Buddy',   'snow',   '#f2f8ff', 5, 'xp',   'You learn a little more from every harvest.', true);
+pet(686, 'Love Bird',    'bird',   '#ff8ab8', 5, 'bait', 'Sometimes saves your bait when you fish.', true);
+pet(687, 'Lamb',         'lamb',   '#fff3e4', 5, 'gems', 'Sometimes finds a gem when you break blocks.', true);
+pet(688, 'Crab',         'crab',   '#ff7a4a', 5, 'bait', 'Sometimes saves your bait when you fish.', true);
+pet(689, 'Little Ghost', 'ghost',  '#e8ecff', 5, 'gems', 'Sometimes finds a gem when you break blocks.', true);
 // body (outfit)
 cos(660, 'Tuxedo',         'body', 'tuxedo',   { color: '#1b1b22', rarity: 2 });
 cos(661, 'Knight Armor',   'body', 'armor',    { color: '#b8bcc8', rarity: 3 });
@@ -162,8 +182,9 @@ cos(647, 'Excalibur',      'hand', 'sword',    { color: '#aef0ff', rarity: 7 });
 cos(665, 'Dragon Armor',   'body', 'armor',    { color: '#2f7d4f', rarity: 6 });
 cos(666, 'Cyber Suit',     'body', 'spacesuit',{ color: '#19b9ff', rarity: 5 });
 
-export const COSMETIC_SLOTS = ['hat', 'face', 'back', 'hand', 'feet', 'body'];
-export const ALL_COSMETICS = Object.values(ITEMS).filter((i) => i.kind === 'cosmetic');
+export const COSMETIC_SLOTS = ['hat', 'face', 'back', 'hand', 'feet', 'body', 'pet'];
+export const ALL_COSMETICS = Object.values(ITEMS).filter((i) => i.kind === 'cosmetic' && i.slot !== 'pet' && !i.event); // what packs hold
+export const PETS = Object.values(ITEMS).filter((i) => i.slot === 'pet' && !i.event);
 
 // Rarity tiers (Growtopia-style) for UI labels/colours.
 export const RARITY = [
@@ -188,6 +209,7 @@ export const PACKS = [
   { id: 704, name: 'Rare Seed Pack',    price: 1000, roll: { type: 'seed', maxRarity: 5, minRarity: 3, count: 5 } },
   { id: 705, name: 'Builder Block Pack',price: 120,  roll: { type: 'blocks', pool: [3, 6, 11, 9, 10], each: 30 } },
   { id: 706, name: 'Pixel Pack',        price: 300,  roll: { type: 'blocks', pool: [27, 28, 29, 30, 31, 32, 33, 34, 35], each: 25 } },
+  { id: 709, name: 'Pet Egg',           price: 1200, roll: { type: 'pet', count: 1 } },
   { id: 707, name: 'Gem Pack',          price: 250,  roll: { type: 'gems', min: 100, max: 380 } },
 ];
 export const PACK_BY_ID = {};
@@ -254,11 +276,14 @@ export const SHOP = [
   { id: JAMMER, price: 400, cat: 'machines' }, { id: CHICKEN, price: 600, cat: 'machines' }, { id: COW, price: 600, cat: 'machines' },
   { id: GEMMACHINE, price: 3000, cat: 'machines' }, { id: WEATHER_NIGHT, price: 1000, cat: 'machines' }, { id: WEATHER_RAIN, price: 1000, cat: 'machines' },
   { id: WEATHER_SNOW, price: 1000, cat: 'machines' }, { id: WEATHER_SUNSET, price: 1000, cat: 'machines' }, { id: WEATHER_SPACE, price: 2500, cat: 'machines' },
+  { id: RACE_START, price: 200, cat: 'machines' }, { id: RACE_FINISH, price: 200, cat: 'machines' }, { id: BATTLE, price: 800, cat: 'machines' },
+  { id: MANNEQUIN, price: 300, cat: 'machines' }, { id: COLLECTOR, price: 4000, cat: 'machines' },
+  { id: BLAST_DESERT, price: 2500, cat: 'tools' }, { id: BLAST_ICE, price: 2500, cat: 'tools' }, { id: BLAST_CANDY, price: 2500, cat: 'tools' },
   { id: 15, price: 15, cat: 'blocks' },
   // packs (the main way to get colours, rare clothes & rare wings)
   { id: 705, price: 120, cat: 'packs' }, { id: 706, price: 300, cat: 'packs' }, { id: 703, price: 40, cat: 'packs' },
   { id: 704, price: 1000, cat: 'packs' }, { id: 701, price: 50, cat: 'packs' }, { id: 702, price: 600, cat: 'packs' },
-  { id: 708, price: 6000, cat: 'packs' }, { id: 707, price: 250, cat: 'packs' },
+  { id: 708, price: 6000, cat: 'packs' }, { id: 707, price: 250, cat: 'packs' }, { id: 709, price: 1200, cat: 'packs' },
   // wearables — common/uncommon only; RARE wings & items come from packs/splicing/drops
   { id: 601, price: 500, cat: 'wear' }, { id: 603, price: 800, cat: 'wear' }, { id: 606, price: 700, cat: 'wear' },
   { id: 607, price: 600, cat: 'wear' }, { id: 610, price: 200, cat: 'wear' }, { id: 620, price: 300, cat: 'wear' },

@@ -11,6 +11,8 @@ import { makeBlocks } from './blocks.js';
 import { makeItems } from './items.js';
 import { makeProgress } from './progress.js';
 import { makeGuilds } from './guilds.js';
+import { makeGames } from './games.js';
+import { makeEvents } from './events.js';
 
 export function makeFeatures(core) {
   // core: send, broadcast, find, online, rooms, enterWorld, leaveRoom, teleport, travel, canReach, canBuildAt,
@@ -33,10 +35,11 @@ export function makeFeatures(core) {
   g.dialogs = makeDialogs(core.send);
   g.trade = makeTrade(g); g.social = makeSocial(g); g.worlds = makeWorlds(g); g.blocks = makeBlocks(g);
   g.items = makeItems(g); g.progress = makeProgress(g); g.guilds = makeGuilds(g, core.dataDir);
+  g.games = makeGames(g); g.events = makeEvents(g);
   g.track = (ws, stat, n = 1) => { g.progress.track(ws, stat, n); g.guilds.track(ws, stat, n); };
 
   g.menu = (ws, what) => {
-    const fn = { friends: g.social.friends, quests: g.progress.openQuests, achievements: g.progress.openAchievements, tokens: g.progress.openTokens, backpack: g.progress.openBackpack, guild: g.guilds.open, me: (w) => g.social.card(w, w), world: (w) => w.roomRef && g.worlds.worldLock(w) }[what];
+    const fn = { friends: g.social.friends, quests: g.progress.openQuests, achievements: g.progress.openAchievements, tokens: g.progress.openTokens, backpack: g.progress.openBackpack, guild: g.guilds.open, event: g.events.open, me: (w) => g.social.card(w, w), world: (w) => w.roomRef && g.worlds.worldLock(w) }[what];
     if (fn) fn(ws);
   };
 
@@ -54,14 +57,15 @@ export function makeFeatures(core) {
       wrench,
       use: (ws, m) => { if (!ws.trade) g.items.use(ws, m.item | 0, m.x | 0, m.y | 0); },
       menu: (ws, m) => { if (!ws.trade) g.menu(ws, String(m.what)); },
+      strike: (ws, m) => g.games.strike(ws, m.id),
       worldlist: (ws) => g.worlds.sendList(ws),
     },
-    command: (ws, cmd, parts, rest) => g.social.command(ws, cmd, parts, rest) || g.worlds.command(ws, cmd, parts) || g.guilds.command(ws, cmd, parts, rest),
+    command: (ws, cmd, parts, rest) => (cmd === 'event' && (g.events.open(ws), true)) || g.social.command(ws, cmd, parts, rest) || g.worlds.command(ws, cmd, parts) || g.guilds.command(ws, cmd, parts, rest),
     refuseEntry: g.worlds.refuse,
     // extra fields for the 'init' message; replaces the private tile data
     initFields: (room) => ({ tiles: g.blocks.publicTiles(room.world), meta: g.worlds.publicMeta(room.world) }),
-    entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); },
-    left: (ws) => { g.trade.leave(ws); g.items.stop(ws); if (ws.dialog) g.dialogs.close(ws); },
+    entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); },
+    left: (ws) => { g.trade.leave(ws); g.items.stop(ws); g.games.leave(ws); if (ws.dialog) g.dialogs.close(ws); },
     holds: g.blocks.holds,
     placed: g.blocks.placed,
     broken: g.blocks.broken,
@@ -72,7 +76,8 @@ export function makeFeatures(core) {
     hears: g.social.hears,
     cleanChat: g.cleanChat,
     busy: (ws) => !!ws.trade,
-    tick: g.items.tick,
+    moved: g.games.moved, stopRace: g.games.stopRace,
+    tick: (now) => { g.items.tick(now); g.games.tick(now); g.events.tick(now); g.blocks.tick(now); },
     save: g.guilds.save,
   };
 }

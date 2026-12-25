@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
-import { VENDING, STORAGE, DISPLAY, PASSDOOR, MAILBOX, DICE, DONATION } from '../shared/blocks.js';
-import { WORLD_LOCK, DIAMOND_LOCK, FIREWORK, ROD, WORM, BASE_SLOTS } from '../shared/items.js';
+import { VENDING, STORAGE, DISPLAY, PASSDOOR, MAILBOX, DICE, DONATION, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR } from '../shared/blocks.js';
+import { WORLD_LOCK, DIAMOND_LOCK, FIREWORK, ROD, WORM, BASE_SLOTS, ITEMS } from '../shared/items.js';
 import { SPLICES } from '../shared/recipes.js';
 
 const server = makeServer(40001 + (process.pid % 10000)), DIRT = 2, PLANKS = 6;
@@ -188,4 +188,53 @@ test('a full backpack loses nothing', async () => {
 
 test('every splice makes something new and none repeats', () => {
   const all = Object.values(SPLICES); assert.ok(all.length >= 121); assert.equal(new Set(all).size, all.length);
+});
+
+test('races: the server keeps the clock, and touching the finish twice counts once', async () => {
+  const o = await rich('Racer', 'TRACK', { [RACE_START]: 1, [RACE_FINISH]: 1, [WORLD_LOCK]: 1 }), [x, y] = [Math.floor(o.pos[0]), Math.floor(o.pos[1]) - 1];
+  const run = async (to) => { for (let i = 0; i < 60 && (!i || Math.abs(o.pos[0] - to) > 0.01); i++) { o.pos = [o.pos[0] + Math.max(-0.25, Math.min(0.25, to - o.pos[0])), o.pos[1]]; o.simT += 1 / 15; o.send({ t: 'move', pos: o.pos, facing: 1, ts: o.simT, n: o.n, held: 0, anim: {} }); await sleep(67); } };
+  const side = [-1, 1].find((s) => !o.fg[x + s + y * 100] && o.fg[x + s + (y + 1) * 100]); assert.ok(side, 'needs one open tile beside the door');
+  o.send({ t: 'place', x, y, item: RACE_START, layer: 'fg' }); o.send({ t: 'place', x: x + side, y, item: RACE_FINISH, layer: 'fg' }); await o.quiet();
+  await run(x + 0.5); await run(x + 0.5 + side * 0.9); await o.quiet(); assert.ok(o.log.some((m) => m.t === 'race' && m.ms > 0)); assert.ok(saw(o, /set a new record/));
+  await run(x + 0.5 + side * 0.86); await run(x + 0.5 + side * 0.95); await o.quiet(); assert.equal(o.log.filter((m) => m.t === 'race' && m.ms).length, 1);
+  await o.opens({ t: 'interact', x, y }); assert.match(o.labels(), /1\. Racer/); await o.close();
+});
+
+test('battles: hits need reach and patience, and only fighters count', async () => {
+  const [a, b, c] = [await rich('Fighta', 'RING', { [BATTLE]: 1 }), await join('Fightb', 'RING'), await join('Watcher', 'RING')], [x, y] = await place(a, BATTLE);
+  for (const p of [a, b]) { await p.opens({ t: 'interact', x, y }); await p.pressed('ok'); }
+  a.send({ t: 'strike', id: b.id }); assert.ok(!(await a.quiet()).some((m) => m.t === 'struck')); // not started yet
+  await a.wait((m) => m.t === 'battle' && m.on, 0, 10000);
+  c.send({ t: 'strike', id: a.id }); a.send({ t: 'strike', id: c.id }); a.send({ t: 'strike', id: a.id }); await sleep(500); assert.ok(!a.log.some((m) => m.t === 'struck'));
+  for (let i = 0; i < 5; i++) a.send({ t: 'strike', id: b.id }); await a.quiet(); assert.equal(a.log.filter((m) => m.t === 'struck').length, 1);
+  for (let i = 0; i < 2; i++) { await sleep(900); a.send({ t: 'strike', id: b.id }); } await a.quiet(); assert.ok(saw(c, /Fighta won the battle/)); assert.ok(saw(a, /Achievement: Fighter/));
+  for (const p of [a, b, c]) await p.close();
+});
+
+test('gifts, pets and the season', async () => {
+  const { eventOn } = await import('../shared/events.js');
+  assert.deepEqual([eventOn(Date.UTC(2026, 11, 25))?.key, eventOn(Date.UTC(2027, 0, 6, 23))?.key, eventOn(Date.UTC(2027, 0, 7)), eventOn(Date.UTC(2027, 9, 31))?.key], ['winter2026', 'winter2026', null, 'spooky2027']);
+  const now = eventOn(Date.now()), p = await rich('Gifted', 'SEASON', { 840: 3, 680: 1 });
+  p.send({ t: 'equip', item: 680 }); await p.quiet(); assert.equal(p.me.equipped.pet, 680);
+  const gems = p.me.gems; for (let i = 0; i < 5; i++) p.send({ t: 'use', item: 840 }); await p.quiet(); assert.equal(p.has(840), 0); assert.ok(p.me.gems >= gems + 45);
+  await p.opens({ t: 'menu', what: 'event' });
+  assert.ok(!now || (ITEMS[now.hat].event && ITEMS[now.pet].event && ITEMS[now.gift]));
+  if (now) { await p.pressed('get:pet'); await p.pressed('get:hat'); assert.equal(p.has(now.pet) + p.has(now.hat), 0); }
+  if (now?.id === 'winter') { await p.pressed('get:tokens'); await p.pressed('get:tokens'); assert.equal(p.me.tokens, 3); }
+  await p.close();
+});
+
+test('mannequins and magnets give back exactly what went in', async () => {
+  const o = await rich('Tailor', 'ATELIER', { [MANNEQUIN]: 1, [COLLECTOR]: 1, [WORLD_LOCK]: 1, 601: 1 }), [x, y] = await place(o, MANNEQUIN), t = await join('Looker', 'ATELIER');
+  await o.opens({ t: 'wrench', x, y }); await o.pressed('on:601'); assert.equal(o.has(601), 0); assert.deepEqual(t.tiles[`${x},${y}`], { k: 'mannequin', wear: { hat: 601 } });
+  await t.opens({ t: 'wrench', x, y }); await t.pressed('off:601'); assert.equal(t.has(601), 0); await o.pressed('off:601'); await o.quiet(); assert.equal(o.has(601), 1);
+  const [mx, my] = await place(o, COLLECTOR); await o.opens({ t: 'wrench', x: mx, y: my }); await o.pressed(`pick:${DIRT}`); await o.pressed('');
+  t.send({ t: 'drop', item: DIRT, count: 7 }); await t.close(); await sleep(400); const mine = o.has(DIRT); // nobody owns this world yet, so the magnet rests
+  assert.equal(o.log.filter((m) => m.t === 'drop_despawn').length, 0); await place(o, WORLD_LOCK); o.send({ t: 'drop', item: DIRT, count: 10 }); await sleep(3400);
+  await o.opens({ t: 'wrench', x: mx, y: my }); if (/Take everything/.test(o.labels())) await o.pressed('take'); assert.ok(o.has(DIRT) >= mine && o.has(DIRT) <= mine + 7, String(o.has(DIRT))); await o.close();
+});
+
+test('makeovers are for owners, and ask first', async () => {
+  const p = await rich('Painter', 'DUNES', { 807: 1, [WORLD_LOCK]: 1 }); p.send({ t: 'use', item: 807 }); await p.quiet(); assert.ok(saw(p, /Only the world owner/));
+  await place(p, WORLD_LOCK); await p.opens({ t: 'use', item: 807 }); assert.equal(p.has(807), 1); await p.pressed('ok'); assert.equal(p.has(807), 0); const bulk = await p.wait('blockbulk'); assert.ok(bulk.cells.length > 100 && bulk.cells.every((c) => [8, 15, 30].includes(c[2]))); await p.close();
 });

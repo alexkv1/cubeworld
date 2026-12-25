@@ -215,11 +215,16 @@ export const WEATHER_RAIN   = machine('Weather Machine: Rain', 'weather_rain', '
 export const WEATHER_SNOW   = machine('Weather Machine: Snow', 'weather_snow', 'weather');
 export const WEATHER_SUNSET = machine('Weather Machine: Sunset', 'weather_sunset', 'weather');
 export const WEATHER_SPACE  = machine('Weather Machine: Space', 'weather_space', 'weather');
+export const RACE_START  = machine('Race Start Flag', 'racestart', 'racestart');
+export const RACE_FINISH = machine('Race Finish Flag', 'racefinish', 'racefinish');
+export const BATTLE      = machine('Battle Block', 'battle', 'battle', { light: true });
+export const MANNEQUIN   = machine('Mannequin', 'mannequin', 'mannequin');
+export const COLLECTOR   = machine('Item Magnet', 'collector', 'collector', { light: true });
 export const WEATHER_KIND = {
   [WEATHER_NIGHT]: 'night', [WEATHER_RAIN]: 'rain', [WEATHER_SNOW]: 'snow', [WEATHER_SUNSET]: 'sunset', [WEATHER_SPACE]: 'space',
 };
 // Specials whose dialog opens when you press Up in front of them.
-export const DIALOG_SPECIALS = new Set(['vending', 'display', 'storage', 'donation', 'mailbox', 'bulletin', 'passdoor']);
+export const DIALOG_SPECIALS = new Set(['vending', 'display', 'storage', 'donation', 'mailbox', 'bulletin', 'passdoor', 'racestart', 'racefinish', 'battle', 'mannequin', 'collector']);
 
 export const MAX_BLOCK_ID = BLOCKS.length - 1;
 

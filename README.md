@@ -78,8 +78,15 @@ world name.
   and the access list. Owners and helpers can `/pull`, `/kick`, `/ban` and `/unban`.
 - **Social** — player cards, friends, private messages, ignoring, guilds with their own chat
   and levels, megaphones, speech bubbles and 14 emotes (`/emotes`).
-- **Progress** — a daily bonus, three daily quests, 24 achievements with titles, a token
+- **Progress** — a daily bonus, three daily quests, 29 achievements with titles, a token
   store, fishing, growth sprays, food, fireworks and backpack upgrades.
+- **Minigames** — race flags with a best-times list, and a Battle Block where fighters have
+  three hearts. The server keeps the clock and decides every hit.
+- **Pets** — ten companions that follow you, each with a small perk. The Pet Egg holds one.
+- **Seasonal events** — five a year (`shared/events.js`). Gifts land near active players;
+  opening enough of them earns tokens, a hat and a pet. `/event` shows your progress.
+- **More blocks and items** — mannequins, the Item Magnet and world makeovers.
+- **Coloured chat** — a backtick and a digit, such as `` `4 `` for red. `` `0 `` goes back.
 - **Chat, roles & moderation** — `player` / `mod` / `admin` with coloured name tags.
   Commands: `/help /who /gems /pay /warp /me /access` and staff tools
   `/kick /mute /ban /tp /bring /ghost /give /grant /setrole /resetpw /broadcast`.
@@ -128,5 +135,4 @@ Worlds and accounts are written to `worlds/` and `data/` (git-ignored).
 
 ## Not yet included
 
-Combat and mobs, minigames (racing, player battles), pets, seasonal events, surgery-style
-jobs and coloured chat text.
+Combat and mobs, and surgery-style jobs.

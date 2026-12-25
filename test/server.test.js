@@ -181,7 +181,7 @@ test('locked worlds stay locked; access lists take real names', async () => {
   await owner.wait('ownership');
   const guest = await Player.join('Guest', 'LOCKED');
   guest.send({ t: 'place', x: 49, y: y - 3, item: 2, layer: 'fg' });
-  assert.match((await guest.wait('system')).text, /locked/);
+  await guest.wait((m) => m.t === 'system' && /locked/.test(m.text));
   await sleep(2500);
   assert.match((await owner.chat('/access add nosuchplayer')).text, /no player/);
   await owner.chat('/access add guest');

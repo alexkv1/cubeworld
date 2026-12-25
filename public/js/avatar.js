@@ -24,7 +24,7 @@ export function drawCharacter(ctx, sx, sy, T, o) {
   const f = o.facing < 0 ? -1 : 1, walk = o.moving ? o.walkPhase * Math.PI : 0, sw = o.moving ? Math.sin(walk) : 0;
   const punch = o.punchT || 0, punching = punch > 0 && o.punchAngle !== undefined && o.punchAngle !== null;
   const bob = o.moving ? -Math.abs(Math.cos(walk)) * 3.4 : 0, br = o.moving ? 0 : Math.sin(t * 2.4 + ph) * 0.9;
-  const m = { moving: !!o.moving, air: !!o.air, shirt: fromHsl(hue, 0.74, 0.56), pants: fromHsl(hue + 185, 0.44, 0.46) };
+  const m = { moving: !!o.moving, air: !!o.air, shirt: o.doll ? '#e2b478' : fromHsl(hue, 0.74, 0.56), pants: o.doll ? '#c99658' : fromHsl(hue + 185, 0.44, 0.46) }; // doll: a wooden mannequin
   const bodyIt = item(cos.body), fit = (bodyIt && OUTFIT[bodyIt.style] ? OUTFIT[bodyIt.style] : OUTFIT.plain)(bodyIt, m);
   const skin = cos.skin ? pal(cos.skin) : SKIN, shirt = pal(fit.shirt), pants = pal(fit.pants), glove = fit.glove ? pal(fit.glove) : skin;
   const hairP = pal(fromHsl(hue + 25, 0.52, 0.34)), hair = HAIR[(h >> 4) % 4], hat = hatInfo(cos.hat);
@@ -33,7 +33,7 @@ export function drawCharacter(ctx, sx, sy, T, o) {
   ctx.save(); ctx.translate(sx, sy); ctx.scale(f * T / 100, T / 100);
   ctx.save(); ctx.translate(0, bob);
   if (cos.back) drawBackItem(ctx, cos.back, t + ph, m);
-  if (hair.back && (!hat || hat.hair !== 'none')) cel(ctx, hair.back, hairP, { w: W, sh: [-3, -4] });
+  if (hair.back && !o.doll && (!hat || hat.hair !== 'none')) cel(ctx, hair.back, hairP, { w: W, sh: [-3, -4] });
   if (fit.hood) cel(ctx, 'M-31 -78C-32 -98 -18 -106 0 -106L10 -48H-22C-28 -56 -31 -66 -31 -78Z', fit.hood, { w: W });
   arm(ctx, -16, -45, o.moving ? sw * 0.75 : o.air ? 0.9 : 0.14 + br * 0.03, shirt, glove, fit); // far arm
   ctx.restore();
@@ -58,10 +58,10 @@ export function drawCharacter(ctx, sx, sy, T, o) {
   cel(ctx, HEAD, skin, { w: W, sh: [-4, -5], li: [3, 4] });
   if (fit.collar) fit.collar(ctx);
   if (cos.back) drawCapeCollar(ctx, cos.back);
-  face(ctx, t + ph, punching, o.air);
+  if (!o.doll) face(ctx, t + ph, punching, o.air);
   cel(ctx, E(-18, -70, 4.6, 5.6), skin, { w: 2.6, sh: [-1.6, -2] }); curve(ctx, 'M-19.4 -72Q-16.4 -71.4 -17.6 -68', skin.dp, 1.6);
   const drawHair = () => cel(ctx, hair.front, hairP, { w: W, sh: [-3, -4], li: [2.6, 3.4], in: (c) => { curve(c, 'M-19 -93Q-12 -102 0 -103', alpha(hairP.hi, 0.75), 3.4); } });
-  if (!hat || hat.hair === 'all') drawHair();
+  if (o.doll) ; else if (!hat || hat.hair === 'all') drawHair();
   else if (hat.hair === 'sides') { ctx.save(); ctx.beginPath(); ctx.rect(-60, -89, 120, 80); ctx.clip(); drawHair(); ctx.restore(); }
   if (cos.face) drawFaceItem(ctx, cos.face, t);
   if (cos.hat) drawHat(ctx, cos.hat, t + ph);

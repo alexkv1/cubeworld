@@ -5,7 +5,7 @@ import { itemIconURL, tileDataURL } from '/js/textures.js';
 import { getItem, rarityOf, rarityInfo, isTradeable } from '/shared/items.js';
 
 const ICON = { mail: 'mailbox', music: 'musicnote', lock: 'lock_big', door: 'passdoor', megaphone: 'use_megaphone' };
-for (const n of ['player', 'friends', 'trade', 'gift', 'quest', 'trophy', 'token', 'guild', 'worlds']) ICON[n] = 'ui_' + n;
+for (const n of ['player', 'friends', 'trade', 'gift', 'quest', 'trophy', 'token', 'guild', 'worlds', 'race']) ICON[n] = 'ui_' + n;
 export const iconURL = (name, size = 34) => tileDataURL(ICON[name] || name, size * 2);
 const STYLE = { go: 'go', red: 'warn', sel: 'sel' };
 
@@ -109,7 +109,7 @@ const ROWS = {
   },
   grid: (d, r) => (r.cells.length ? h('div', 'cw-grid', ...r.cells.map((c) => d.slot(c.id, c.n, c.action))) : h('div', 'cw-note', r.empty || 'Empty.')),
   picker(d, r) {
-    const inv = d.inventory(), ids = Object.keys(inv).map(Number).filter((id) => inv[id] > 0 && getItem(id) && (r.filter !== 'trade' || isTradeable(id)));
+    const inv = d.inventory(), ids = Object.keys(inv).map(Number).filter((id) => inv[id] > 0 && getItem(id) && (r.filter !== 'trade' || isTradeable(id)) && (r.filter !== 'wear' || (getItem(id).kind === 'cosmetic' && getItem(id).slot !== 'pet')));
     return ids.length ? h('div', 'cw-grid', ...ids.map((id) => d.slot(id, inv[id], `${r.action}:${id}`))) : h('div', 'cw-note', 'Nothing in your backpack fits here.');
   },
   buttons(d, r) { const box = h('div', 'cw-acts', ...r.items.map(([a, label, style]) => d.button(a, label, style))); return box; },

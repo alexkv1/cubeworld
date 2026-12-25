@@ -295,6 +295,8 @@ class Game {
       this.inGame = false; this.net.send({ t: 'break', x: this.aim.tx, y: this.aim.ty, layer: 'fg' }); this.hud.showWorldMenu(); return;
     }
     if (mode === 'fist') {
+      const cam = this.cam, foe = this.features.targetAt(cam.x + (this.mouse.x - cam.w / 2) / TILE, cam.y + (this.mouse.y - cam.h / 2) / TILE);
+      if (foe !== null) { this.net.send({ t: 'strike', id: foe }); this.player.punch(this.aimAngle(this.aim.tx, this.aim.ty), this.aimDist(this.aim.tx, this.aim.ty)); return; }
       if (this.aim.tree && this.entities.treeReady(this.aim.tree)) { this.net.send({ t: 'harvest', id: this.aim.tree }); return; }
       if (this.aim.inReach) this.leftDown = true; // hold to break
     } else if (mode === 'use') {
@@ -560,6 +562,7 @@ class Game {
     this.drawLocks(ctx, cam);
     this.entities.drawTrees(ctx, cam);
     this.entities.drawDrops(ctx, cam);
+    this.features.drawPets(ctx, cam, time, this.dpr);
     this.remotes.draw(ctx, cam);
     this.player.draw(ctx, cam);
     this.particles.draw(ctx, cam);

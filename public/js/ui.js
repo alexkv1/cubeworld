@@ -5,6 +5,7 @@
 import { itemIconURL } from '/js/textures.js';
 import { drawCharacter } from '/js/avatar.js';
 import { isMuted, setMuted } from '/js/sound.js';
+import { parseColors } from '/shared/colors.js';
 import {
   getItem, itemName, isSeedId, SHOP, COSMETIC_SLOTS,
   seedGrowSeconds, formatDuration, FIST, rarityOf, rarityInfo, WORLD_LOCK, DIAMOND_LOCK,
@@ -209,7 +210,7 @@ export class HUD {
     const nm = document.createElement('span'); nm.className = 'nm';
     nm.textContent = (owner ? '🔒' : '') + name + ': ';
     nm.style.color = owner ? '#7CFC6B' : (ROLE_COLOR[role] || '#eef5ff');
-    line.appendChild(nm); line.appendChild(document.createTextNode(text));
+    line.appendChild(nm); for (const [color, part] of parseColors(text)) { const s = document.createElement('span'); if (color) s.style.color = color; s.textContent = part; line.appendChild(s); }
     this.pushLine(line);
   }
   addSystem(text) { const line = document.createElement('div'); line.className = 'line sys'; line.textContent = text; this.pushLine(line); this.toast(text); }
