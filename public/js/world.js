@@ -65,6 +65,7 @@ export class ClientWorld {
 
   load(data) {
     this.columns = data.open ? new Map() : null;
+    this.open = !!data.open; this.noLocks = data.noLocks || 0; // no locks this close to the Main Door
     this.h = data.h; this.minX = data.open ? data.minX : 0; this.maxX = data.open ? data.maxX : data.w; this.w = this.maxX - this.minX;
     this.owner = data.owner || null;
     this.isPublic = data.isPublic !== false;

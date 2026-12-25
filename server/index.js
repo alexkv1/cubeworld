@@ -20,8 +20,8 @@ import {
   createSession, sessionValid, endSession, safeName, save as saveProfile, addItem, removeItem, hasItem,
   addGems, spendGems, roleRank, ROLES, canHold, slotsOf,
 } from './profiles.js';
-import { lockAt, allowedAt } from '../shared/access.js';
-import { START, safeArea, isSafe, tooCloseForLocks } from './start.js';
+import { lockAt, allowedAt, lockArea, lockInWay, LOCK_GAP } from '../shared/access.js';
+import { START, safeArea, isSafe, tooCloseForLocks, NO_LOCKS } from './start.js';
 import { WORLDS_DIR, DATA_DIR, readJson, writeFileSafe } from './storage.js';
 import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
@@ -230,7 +230,6 @@ function gainXp(ws, n) {
 
 // --- permissions ---------------------------------------------------------
 function isStaff(profile) { return roleRank(profile.role) >= ROLES.mod; }
-function rectsOverlap(a, b) { return a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0; }
 // Can this player build/break at a specific tile? Area locks override the world.
 function canBuildAt(ws, x, y) {
   const w = ws.roomRef.world, p = ws.profile;
@@ -336,7 +335,7 @@ function enterOpenWorld(ws, room) {
   room.members.add(ws);
   send(ws, {
     t: 'init', fresh: false, id: pl.id, n: pl.motion.n,
-    world: { name: w.name, open: true, minX: w.minX, maxX: w.maxX, h: w.h, owner: null, access: [], isPublic: true, signs: {}, doors: {}, ...features.initFields(room), tiles: {} },
+    world: { name: w.name, open: true, noLocks: isStaff(ws.profile) ? 0 : NO_LOCKS, minX: w.minX, maxX: w.maxX, h: w.h, owner: null, access: [], isPublic: true, signs: {}, doors: {}, ...features.initFields(room), tiles: {} },
     spawn, at: pl.pos, resumed, safe: isStaff(ws.profile) ? null : safeArea(w),
     players: [], drops: [], trees: [], locks: [], population: room.members.size,
   });
@@ -532,10 +531,8 @@ function handlePlace(ws, x, y, item, layer) {
     broadcast(room, { t: 'system', text: `${ws.profile.name} locked the world! It's now theirs.` });
   } else if (special === 'lock') {
     if (!canBuildAt(ws, x, y)) { send(ws, { t: 'system', text: 'You can’t place a lock here.' }); return; }
-    const r = getBlockDef(item).lockR || 2;
-    // keep a true (2r+1)×(2r+1) square even at world edges (Growtopia-style)
-    const bounds = { x0: x - r, y0: y - r, x1: x + r, y1: y + r };
-    for (const L of w.locks) if (rectsOverlap(bounds, L)) { send(ws, { t: 'system', text: `That overlaps ${L.owner}'s lock.` }); return; }
+    const bounds = lockArea(x, y, getBlockDef(item).lockR || 2), near = lockInWay(w, w.locks, ws.profile.name, bounds);
+    if (near) { notice(ws, near.owner === ws.profile.name ? 'That overlaps your other lock. They can stand side by side.' : `That is too close to ${near.owner}’s lock.${w.open ? ` Leave ${LOCK_GAP} blocks between them.` : ''}`); return; }
     const lock = { id: w.nextEntityId++, type: getBlockDef(item).lockType, owner: ws.profile.name, x, y, ...bounds, access: [] };
     w.locks.push(lock); if (w.open) features.bases.add(ws, lock);
     broadcast(room, { t: 'lock_add', lock });
