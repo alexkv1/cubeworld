@@ -18,7 +18,7 @@ export const MOBS = {
 };
 // Monsters get stronger the deeper and the further from the Main Door they live.
 export const MAX_LEVEL = 8;
-export const stronger = (k, lv) => ({ hp: Math.round(k.hp * (1 + lv * 0.3)), dmg: k.dmg * (1 + lv * 0.12), pay: 1 + lv * 0.35 });
+export const stronger = (k, lv) => ({ hp: Math.round(k.hp * (1 + lv * 0.3)), dmg: k.dmg * (1 + lv * 0.12), pay: 1 + lv * 0.25 });
 export const PLAYER_HP = 100;
 export const SWING_MS = 400;      // time between two swings
 export const SWING_REACH = 2.6;   // from the player's middle to the edge of the monster

@@ -2,8 +2,8 @@
 // to get the item with gems (store, block packs, crafting from those), so no
 // buy-then-recycle loop can make a profit.
 import { ITEMS, SHOP, PACKS, getItem } from './items.js';
-import { CRAFTING, SMELTING } from './recipes.js';
-import { blockSpecial } from './blocks.js';
+import { CRAFTING, SMELTING, SPLICE_RARITY } from './recipes.js';
+import { blockSpecial, ORE } from './blocks.js';
 
 const cost = {}; // item id -> cheapest price in gems, when it can be bought at all
 const offer = (id, price) => { if (price < (cost[id] ?? Infinity)) { cost[id] = price; return true; } return false; };
@@ -18,10 +18,20 @@ for (let changed = true; changed;) {
   }
 }
 
+// Blocks that grow on trees are worth little, however hard they are to break;
+// ore is worth more the deeper it lies.
+const ORE_WORTH = { [ORE.coal]: 1, [ORE.iron]: 2, [ORE.lapis]: 3, [ORE.gold]: 4, [ORE.amethyst]: 5, [ORE.emerald]: 8, [ORE.ruby]: 9, [ORE.diamond]: 12 };
+function worth(id, def) {
+  if (ORE_WORTH[id]) return ORE_WORTH[id];
+  const r = SPLICE_RARITY[def.kind === 'seed' ? def.grows : id];
+  if (def.kind === 'seed') return r < 4 ? 1 : r < 8 ? 2 : 3;
+  if (def.kind === 'block' && r) return r < 8 ? 1 : 2;
+  return (def.kind === 'block' ? Math.max(1, Math.ceil((def.hardness || 2) / 2)) : 3) + (def.rarity || 1) * 2;
+}
+
 export function recycleValue(id) {
   const def = getItem(id);
   if (!def || def.kind === 'fist' || blockSpecial(id) === 'worldlock') return 0;
   if (def.kind === 'fish') return def.gems; // fish can't be bought
-  const base = def.kind === 'block' ? Math.max(1, Math.ceil((def.hardness || 2) / 2)) : def.kind === 'seed' ? 2 : 3;
-  return Math.min(base + (def.rarity || 1) * 2, Math.floor((cost[id] ?? Infinity) + 1e-9));
+  return Math.min(worth(id, def), Math.floor((cost[id] ?? Infinity) + 1e-9));
 }
