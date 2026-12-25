@@ -232,10 +232,10 @@ class Game {
   heldMode() {
     const held = this.hud.getHeld();
     const d = getItem(held);
+    if (d && (d.kind === 'consumable' || d.util === 'rod')) return 'use';
     if (!d || held === FIST || d.kind === 'fist' || d.kind === 'tool') return 'fist';
     if (d.kind === 'seed') return 'seed';
     if (d.kind === 'block') return 'block';
-    if (d.kind === 'consumable' || d.util === 'rod') return 'use';
     return 'fist';
   }
   placeHeld(tx, ty) {

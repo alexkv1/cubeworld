@@ -23,7 +23,7 @@ export function makeFeatures(core) {
   g.refresh = (ws) => { core.sendMe(ws); core.saveProfile(ws.profile); };
   g.saveRoom = (room) => room.save();
   g.cleanChat = (s) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
-  g.toMenu = (ws, why) => { core.leaveRoom(ws); core.send(ws, { t: 'exited', reason: why }); };
+  g.removeFrom = (ws, by, why) => { const { name } = ws.roomRef.world; core.leaveRoom(ws); core.send(ws, { t: 'exited', kicked: true, world: name, by, reason: why }); };
   // At most `n` calls of a kind per `ms`, per account connection.
   g.tooFast = (ws, kind, n, ms) => {
     const now = Date.now(), all = (ws.pace ||= {}), times = (all[kind] || []).filter((t) => now - t < ms);

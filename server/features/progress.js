@@ -80,7 +80,7 @@ export function makeProgress(g) {
     const p = ws.profile, got = p.badges || [], s = p.stats || {};
     g.dialogs.open(ws, { key: 'achievements', title: `Achievements ${got.length} of ${ACHIEVEMENTS.length}`, icon: 'trophy', rows: [
       ...(got.length ? [{ t: 'choice', name: 'title', label: 'Title on your card', value: p.title || '', options: [['', 'None'], ...got.map((n) => [n, n])] }] : []),
-      ...ACHIEVEMENTS.map(([k, goal, name, gems, tokens]) => (got.includes(name) ? { t: 'text', text: `🏆 ${name}: ${describe(k, goal)}` } : { t: 'bar', label: `${name}: ${describe(k, goal)}`, value: Math.min(goal, s[k] || 0), max: goal, sub: `${gems} gems${tokens ? ` + ${tokens} tokens` : ''}` })),
+      ...ACHIEVEMENTS.map(([k, goal, name, gems, tokens]) => (got.includes(name) ? { t: 'text', text: `🏆 ${name}: ${describe(k, goal)}` } : { t: 'bar', label: `${name}: ${describe(k, goal)}`, value: Math.min(goal, s[k] || 0), max: goal, sub: `${gems} gems${tokens ? ` + ${tokens} token${tokens > 1 ? 's' : ''}` : ''}` })),
     ], ok: got.length ? 'Save title' : null, cancel: 'Close' }, (b, f) => { const t = f.str('title', 30); p.title = got.includes(t) ? t : ''; g.commit(ws); });
   }
   function openTokens(ws) {

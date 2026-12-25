@@ -38,7 +38,9 @@ world name.
 | **Shift** (held) | Target the **background** layer for break/place |
 | **1–0** / scroll | Select hotbar slot |
 | **B / P / C / G** | Backpack / Store / Craft & Splice / Wardrobe |
-| **Enter** | Chat (and `/commands`) |
+| **Wrench** (always carried) | Click a machine, lock, door, sign or player to open its menu |
+| **Fishing Rod** | Click water to cast, then click again when it bites |
+| **Enter** | Chat (and `/commands`, see `/help`) |
 
 ## What's in it
 
@@ -46,7 +48,7 @@ world name.
   **foreground** (solid) and **background** (walk-through wallpaper) layers. Terrain is
   procedurally generated (rolling hills, dirt/stone strata, caves, buried ores & gem
   rocks, trees) and **persists to disk**.
-- **133 blocks** — grass/stone/wood/glass/wool, ores, gems, 16 concretes, stained
+- **More than 150 blocks** — grass/stone/wood/glass/wool, ores, gems, 16 concretes, stained
   glass, neon/glow blocks, stone & brick & plank variants, special blocks
   (World Lock, Bounce Pad, Lava, Ice, Gem Rock, Door, Sign…).
 - **Breaking & drops** — blocks take multiple hits based on hardness (faster with
@@ -54,8 +56,8 @@ world name.
   collectible items you grab by walking over them.
 - **Farming** — plant **seeds** on soil; they grow through visible stages into
   harvestable trees that yield blocks, seeds and gems.
-- **Splicing** (Growtopia-style) — plant a *different* seed onto a growing tree to
-  discover a new one (e.g. Red + Blue Wool → Purple; Stone + Lava → Obsidian).
+- **Splicing** (Growtopia-style) — 121 recipes, so every growable block can be bred; plant a *different* seed onto a growing tree to
+  discover the result (e.g. Red + Blue Wool → Purple; Stone + Lava → Obsidian).
 - **Crafting** — 16 recipes (logs→planks, pickaxe tiers, World Lock, etc.).
 - **Economy** — a **Gems** currency earned from breaking/harvesting, a **Store** with
   blocks, seeds, tools, wearables, and **randomized packs** (Clothes Pack, Rare Seed
@@ -67,6 +69,17 @@ world name.
   swing, facing flip, and a follow camera; everyone sees everyone's movement.
 - **World ownership** — place a **World Lock** to claim a world (Growtopia model):
   your name turns green, only you (+ staff) can build until you remove it.
+- **Trading** — a two-sided trade window; both players accept, then confirm. Any change
+  clears both accepts. World owners can also sell the whole world this way.
+- **Machines** — vending machines, display blocks, storage, donation boxes, mailboxes,
+  bulletin boards, password doors, dice, music notes, signal jammers, animals and gem
+  machines that produce over time, and weather machines (night, rain, snow, sunset, space).
+- **World tools** — wrench a World Lock for public building, a minimum level, music speed
+  and the access list. Owners and helpers can `/pull`, `/kick`, `/ban` and `/unban`.
+- **Social** — player cards, friends, private messages, ignoring, guilds with their own chat
+  and levels, megaphones, speech bubbles and 14 emotes (`/emotes`).
+- **Progress** — a daily bonus, three daily quests, 24 achievements with titles, a token
+  store, fishing, growth sprays, food, fireworks and backpack upgrades.
 - **Chat, roles & moderation** — `player` / `mod` / `admin` with coloured name tags.
   Commands: `/help /who /gems /pay /warp /me /access` and staff tools
   `/kick /mute /ban /tp /bring /ghost /give /grant /setrole /resetpw /broadcast`.
@@ -84,8 +97,10 @@ server/        Node game server (authoritative)
   limits.js      rate limits
   moderation.js  bans + mutes
   storage.js     data folders, crash-safe JSON files
+  features/      trading, machines, world locks, social, quests, guilds, fishing; every
+                 dialog is described here and only drawn by the browser
 shared/          code shared by server + browser (served at /shared)
-  blocks.js      the 133-block registry (+ procedural-texture descriptors)
+  blocks.js      the block registry (+ procedural-texture descriptors)
   items.js       every item: blocks, seeds, tools, wearables, packs, the shop
   recipes.js     splicing + crafting recipes
   economy.js     recycling values
@@ -100,6 +115,8 @@ public/          browser client (Canvas 2D)
   js/entities.js   dropped items + growing trees
   js/particles.js  break effects
   js/ui.js         Register/Login, HUD, chat, hotbar, Store/Backpack/Craft/Wardrobe
+  js/features.js   weather, bubbles, music, machines' contents, fishing, fireworks
+  js/dialog.js     draws the dialogs the server sends
   js/sound.js      sound effects, made in code
   js/net.js        websocket client
   js/main.js       bootstrap, input, mouse-to-tile interaction, render loop
@@ -111,7 +128,5 @@ Worlds and accounts are written to `worlds/` and `data/` (git-ignored).
 
 ## Not yet included
 
-Combat/mobs, lava damage/health, a formal trade window (item trading currently works
-via public drops + `/pay` for gems), and in-world sign/door editing are intentionally
-left out of this first build — the sandbox, economy, farming/splicing, cosmetics and
-multiplayer loops are the focus.
+Combat and mobs, minigames (racing, player battles), pets, seasonal events, surgery-style
+jobs and coloured chat text.

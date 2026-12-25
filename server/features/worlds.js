@@ -50,7 +50,7 @@ export function makeWorlds(g) {
     }
     if (action === 'ban') { const bans = (w.meta.bans ||= {}); for (const k in bans) if (bans[k] < Date.now()) delete bans[k]; bans[lower(name)] = Date.now() + 3600000; room.markDirty(); }
     g.tellRoom(room, action === 'ban' ? `${ws.profile.name} banned ${name} from ${w.name} for an hour.` : `${ws.profile.name} kicked ${name}.`);
-    g.toMenu(other, action === 'ban' ? `You were banned from ${w.name} for an hour.` : `You were kicked from ${w.name}.`);
+    g.removeFrom(other, ws.profile.name, action === 'ban' ? `You were banned from ${w.name} for an hour.` : `You were kicked from ${w.name}.`);
   }
 
   // --- lock dialogs --------------------------------------------------------------------

@@ -69,6 +69,20 @@ test('trade: made-up amounts and untradeable things are refused', async () => {
   await a.close(); await b.quiet(); assert.ok(saw(b, /Fakea left/)); await b.close();
 });
 
+test('a dropped connection or a second sign-in never copies or loses items', async () => {
+  const total = (...ps) => ps.reduce((n, p) => n + p.has(DIRT), 0);
+  let a = await join('Lagga', 'LAGGY'); const b = await join('Laggb', 'LAGGY');
+  await trading(a, b); await offer(a, DIRT, 20); await a.pressed('ok'); await b.pressed('ok'); await a.pressed('ok'); // one press away from done
+  const again = await join('Lagga', 'LAGGY'); await b.quiet(80); assert.equal(b.dialog, null); b.press('ok', {}, b.log.findLast((m) => m.t === 'dialog').id); await b.quiet(80);
+  assert.equal(again.has(DIRT), 50); assert.equal(total(again, b), 100); assert.notEqual(a.ws.readyState, 1);
+  await trading(again, b); await offer(b, DIRT, 50); again.ws.terminate(); await b.quiet(); assert.equal(b.has(DIRT), 50); assert.ok(saw(b, /Lagga left/));
+  // the old connection is gone, so a box opened there can't be used from it
+  await b.close(); const o = await rich('Laggbox', 'LAGBOX', { [STORAGE]: 1 }), [x, y] = await place(o, STORAGE); await o.opens({ t: 'wrench', x, y });
+  const o2 = await join('Laggbox', 'LAGBOX'); try { o.press(`in:${DIRT}`, { n: 0 }); } catch {} await o2.quiet(); assert.equal(o2.has(DIRT), 50);
+  await o2.opens({ t: 'wrench', x, y }); await o2.pressed(`in:${DIRT}`, { n: 0 }); o2.ws.terminate(); await sleep(150);
+  a = await join('Laggbox', 'LAGBOX'); assert.equal(a.has(DIRT), 0); await a.opens({ t: 'wrench', x, y }); await a.pressed(`out:${DIRT}`, { n: 0 }); assert.equal(a.has(DIRT), 50); await a.close();
+});
+
 test('a world can be sold in a trade', async () => {
   const a = await rich('Seller', 'FORSALE', { [WORLD_LOCK]: 1 }), b = await rich('Buyer', 'FORSALE', { [DIAMOND_LOCK]: 1 });
   await place(a, WORLD_LOCK); await trading(a, b); await a.pressed('world'); await offer(b, DIAMOND_LOCK, 1);
