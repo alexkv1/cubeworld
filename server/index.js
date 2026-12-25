@@ -15,7 +15,7 @@ import { fileURLToPath } from 'url';
 import { World } from './world.js';
 import { OPEN } from './openworld.js';
 import { makeOpenRoom } from './openroom.js';
-import {
+import { wearNew,
   register, loadProfile, passwordMatches, passwordProblem, setPassword, BusyError,
   createSession, sessionValid, endSession, safeName, save as saveProfile, addItem, removeItem, hasItem,
   addGems, spendGems, roleRank, ROLES, canHold, slotsOf,
@@ -211,8 +211,8 @@ function playerSnapshot(ws) {
   return { id: p.id, name: ws.profile.name, role: ws.profile.role, pos: p.pos, facing: p.facing, equipped: ws.profile.equipped, held: p.held, ghost: !!p.ghost };
 }
 function sendMe(ws) {
-  const p = ws.profile;
-  send(ws, { t: 'me', profile: { name: p.name, role: p.role, gems: p.gems, xp: p.xp || 0, level: levelFor(p.xp || 0), inventory: p.inventory, equipped: p.equipped, slots: slotsOf(p), tokens: p.tokens || 0 } });
+  const p = ws.profile, goal = features.goal(ws); // first: a finished goal pays gems
+  send(ws, { t: 'me', goal, profile: { name: p.name, role: p.role, gems: p.gems, xp: p.xp || 0, level: levelFor(p.xp || 0), inventory: p.inventory, equipped: p.equipped, slots: slotsOf(p), tokens: p.tokens || 0 } });
   // anything taken off or lost shows on everyone else's screen too
   const look = JSON.stringify(p.equipped);
   if (look !== ws.shownLook) {
@@ -552,7 +552,8 @@ function handlePlace(ws, x, y, item, layer) {
     if (!canBuildAt(ws, x, y)) { send(ws, { t: 'system', text: 'You can’t build here.' }); return; }
     w.owner = ws.profile.name; w.isPublic = false;
     broadcast(room, { t: 'ownership', owner: w.owner, access: w.access, isPublic: w.isPublic });
-    broadcast(room, { t: 'system', text: `${ws.profile.name} locked the world! It's now theirs.` });
+    broadcast(room, { t: 'system', text: `${ws.profile.name} locked this world. It’s theirs now.` }, ws);
+    sys(ws, 'You locked this world. It’s yours now. Use the Wrench on the lock to set it up.');
   } else if (special === 'lock') {
     if (!canBuildAt(ws, x, y)) { send(ws, { t: 'system', text: 'You can’t place a lock here.' }); return; }
     const bounds = lockArea(x, y, getBlockDef(item).lockR || 2), near = lockInWay(w, w.locks, ws.profile.name, bounds);
@@ -560,7 +561,8 @@ function handlePlace(ws, x, y, item, layer) {
     const lock = { id: w.nextEntityId++, type: getBlockDef(item).lockType, owner: ws.profile.name, x, y, ...bounds, access: [] };
     w.locks.push(lock); if (w.open) features.bases.add(ws, lock);
     broadcast(room, { t: 'lock_add', lock });
-    broadcast(room, { t: 'system', text: `${ws.profile.name} placed a ${def.name} — area protected.` }, null, x);
+    broadcast(room, { t: 'system', text: `${ws.profile.name} placed a ${def.name}.` }, ws, x);
+    sys(ws, `You placed a ${def.name}. Only you can build inside it now.`);
   } else if (!canBuildAt(ws, x, y)) {
     notice(ws, lockedText(ws, x, y)); return;
   }
@@ -726,7 +728,7 @@ function handleBuy(ws, item, qty) {
   const cost = price * qty;
   if (!spendGems(ws.profile, cost)) { send(ws, { t: 'system', text: `Not enough gems (need ${cost}).` }); return; }
   addItem(ws.profile, item, qty);
-  send(ws, { t: 'system', text: `Bought ${qty}× ${def.name} for ${cost} gems.` });
+  send(ws, { t: 'system', text: `Bought ${qty > 1 ? `${qty}× ` : ''}${def.name} for ${cost} gems.${wearNew(ws.profile, item)}` });
   sendMe(ws); saveProfile(ws.profile);
 }
 
@@ -800,7 +802,7 @@ function handleCraft(ws, index) {
   for (const [id, n] of recipe.inputs) removeItem(ws.profile, id, n);
   const [outId, outN] = recipe.output;
   addItem(ws.profile, outId, outN);
-  send(ws, { t: 'system', text: `Crafted ${outN}× ${getItem(outId).name}.` });
+  send(ws, { t: 'system', text: `Crafted ${outN > 1 ? `${outN}× ` : ''}${getItem(outId).name}.${wearNew(ws.profile, outId)}` });
   sendMe(ws); saveProfile(ws.profile); gainXp(ws, 3); features.track(ws, 'craft');
 }
 

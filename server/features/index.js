@@ -16,6 +16,7 @@ import { makeEvents } from './events.js';
 import { makeMobs } from './mobs.js';
 import { makeJobs } from './jobs.js';
 import { makeFurnace } from './furnace.js';
+import { makeGoals } from './goals.js';
 import { makeStars } from './stars.js';
 import { makeBases } from './bases.js';
 import { makeTreasure } from './treasure.js';
@@ -44,7 +45,7 @@ export function makeFeatures(core) {
   g.dialogs = makeDialogs(core.send);
   g.trade = makeTrade(g); g.social = makeSocial(g); g.worlds = makeWorlds(g); g.blocks = makeBlocks(g);
   g.items = makeItems(g); g.progress = makeProgress(g); g.guilds = makeGuilds(g, core.dataDir);
-  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.furnace = makeFurnace(g); g.stars = makeStars(g); g.setup = makeSetup(g); g.bases = makeBases(g); g.treasure = makeTreasure(g);
+  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.furnace = makeFurnace(g); g.goal = makeGoals(g); g.stars = makeStars(g); g.setup = makeSetup(g); g.bases = makeBases(g); g.treasure = makeTreasure(g);
   g.track = (ws, stat, n = 1) => { g.progress.track(ws, stat, n); g.guilds.track(ws, stat, n); };
 
   g.menu = (ws, what) => {
@@ -84,7 +85,7 @@ export function makeFeatures(core) {
     punched: g.blocks.punched,
     interact: g.blocks.open,
     claimed: g.worlds.claimed, released: g.worlds.released,
-    track: g.track,
+    track: g.track, goal: g.goal,
     hears: g.social.hears,
     cleanChat: g.cleanChat,
     busy: (ws) => !!ws.trade,

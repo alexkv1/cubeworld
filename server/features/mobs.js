@@ -155,6 +155,7 @@ export function makeMobs(g) {
     g.games.stopRace(ws); g.items.stop(ws); g.tellRoom(ws.roomRef, `💫 ${ws.profile.name} ${how}.`, ws);
     const s = ws.roomRef.world.spawn, back = ws.player.motion.checkpoints.filter(([x, y]) => !g.barredAt(ws, Math.floor(x), y - 1)).at(-1);
     g.teleport(ws, [...(back || [s.x, s.y])]);
+    g.say(ws, `You’re back at ${back ? 'your checkpoint' : 'the Main Door'}, and you kept everything.`);
   }
   function heal(ws, n) { ws.hp = Math.min(PLAYER_HP, (ws.hp ?? PLAYER_HP) + n); g.send(ws, { t: 'vital', hp: ws.hp }); }
   function strike(ws, id) {
