@@ -4,6 +4,7 @@
 // Backpack / Store / Craft / Wardrobe panels.
 import { itemIconURL } from '/js/textures.js';
 import { drawCharacter } from '/js/avatar.js';
+import { isMuted, setMuted } from '/js/sound.js';
 import {
   getItem, itemName, isSeedId, SHOP, COSMETIC_SLOTS,
   seedGrowSeconds, formatDuration, FIST, rarityOf, rarityInfo, WORLD_LOCK, DIAMOND_LOCK,
@@ -17,6 +18,7 @@ const $ = (id) => document.getElementById(id);
 export class HUD {
   constructor(cb) {
     this.cb = cb;
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.profile = { name: '', role: 'player', gems: 0, xp: 0, level: 1, inventory: {}, equipped: {} };
     this.world = { name: '', owner: null };
     this.bar = [];
@@ -51,6 +53,12 @@ export class HUD {
     $('inv-handle').addEventListener('pointerdown', (e) => this.startDrawerDrag(e, false));
     $('inv-grip').addEventListener('pointerdown', (e) => this.startDrawerDrag(e, true));
     for (const b of document.querySelectorAll('#inv-actions button')) b.onclick = () => this.invAction(b.dataset.act);
+    $('btn-chat').onclick = () => { if (this.chatOpen) this.closeChat(); else this.openChat(); };
+    const snd = $('btn-sound'), showSound = () => { snd.textContent = isMuted() ? '🔇' : '🔊'; snd.setAttribute('aria-pressed', String(isMuted())); };
+    snd.onclick = () => { setMuted(!isMuted()); showSound(); snd.blur(); }; showSound();
+    this.wallMode = false; // touch only: place and break the background, like holding Shift
+    $('btn-wall').onclick = () => { this.wallMode = !this.wallMode; $('btn-wall').classList.toggle('on', this.wallMode); };
+    if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
     const ci = $('chatinput');
     ci.onkeydown = (e) => {
       e.stopPropagation();
@@ -120,13 +128,25 @@ export class HUD {
   }
 
   drawPortrait(canvas) {
-    const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const T = canvas.height / 1.55;
-    drawCharacter(ctx, canvas.width / 2, canvas.height - 6, T, {
+    // the canvas keeps its size on the page and gets the screen's own resolution
+    const w = canvas.cssW ??= canvas.width, h = canvas.cssH ??= canvas.height, k = Math.min(2, devicePixelRatio || 1);
+    if (canvas.width !== Math.round(w * k)) { canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; }
+    const ctx = canvas.getContext('2d'); ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const T = h / 1.55;
+    drawCharacter(ctx, w / 2, h - 6, T, {
+      time: this.calm.matches ? 1 : undefined,
       facing: 1, walkPhase: 0, moving: false, punchT: 0, cosmetics: this.profile.equipped,
       name: this.profile.name || 'x', role: this.profile.role, owner: false, noName: true,
     });
+  }
+
+  // Called every frame: keeps the visible portrait blinking, 12 times a second.
+  tick(now) {
+    if (now - (this._portraitAt || 0) < 83 || this.calm.matches) return;
+    this._portraitAt = now;
+    if (!$('world-menu').classList.contains('hidden')) this.drawPortrait($('wm-portrait'));
+    else if (!$('hud').classList.contains('hidden')) this.drawPortrait($('portrait'));
   }
 
   // ---------- state ----------
@@ -143,7 +163,11 @@ export class HUD {
     if (!$('world-menu').classList.contains('hidden')) { $('wm-gems').textContent = me.gems; $('wm-level').textContent = 'Lv ' + lv; this.drawPortrait($('wm-portrait')); }
     this.computeBar();
     this.renderBar();
-    if (this.panel) this.renderPanel();
+    // rebuilding a list is slow and loses its place, so only do it for a change it shows
+    const shown = JSON.stringify([me.gems, me.inventory, me.equipped]);
+    if (shown === this._shown) return;
+    this._shown = shown;
+    if (this.panel) this.renderPanel(true);
     if (this.drawerOpen) this.renderDrawer();
   }
   setWorld(info) {
@@ -167,7 +191,7 @@ export class HUD {
   }
   addSystem(text) { const line = document.createElement('div'); line.className = 'line sys'; line.textContent = text; this.pushLine(line); this.toast(text); }
   pushLine(line) { const log = $('chatlog'); log.appendChild(line); while (log.children.length > 60) log.removeChild(log.firstChild); log.scrollTop = log.scrollHeight; }
-  toast(text) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = text; $('toasts').appendChild(t); setTimeout(() => t.remove(), 3200); }
+  toast(text) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = text; const all = $('toasts'); all.appendChild(t); while (all.children.length > 4) all.firstChild.remove(); setTimeout(() => t.remove(), 3200); }
   openChat() { const ci = $('chatinput'); ci.classList.remove('hidden'); ci.focus(); }
   closeChat() { const ci = $('chatinput'); ci.classList.add('hidden'); ci.blur(); }
   get chatOpen() { return !$('chatinput').classList.contains('hidden'); }
@@ -181,22 +205,26 @@ export class HUD {
     if (!this.selectedId || !this.bar.includes(this.selectedId)) this.selectedId = FIST;
   }
   renderBar() {
-    const bar = $('invbar'); bar.innerHTML = '';
-    for (let i = 0; i < this.bar.length; i++) {
-      const id = this.bar[i];
-      const s = document.createElement('div');
-      s.className = 'slot' + (id === this.selectedId ? ' sel' : '');
-      if (i < 10) { const k = document.createElement('span'); k.className = 'key'; k.textContent = (i + 1) % 10; s.appendChild(k); }
-      const img = document.createElement('img'); img.src = itemIconURL(id, 40); s.appendChild(img);
-      if (id !== FIST) { const cnt = document.createElement('span'); cnt.className = 'cnt'; cnt.textContent = this.profile.inventory[id]; s.appendChild(cnt); }
-      s.title = id === FIST ? 'Fist — hold to punch/break'
-        : id === WORLD_LOCK ? 'World Lock — double-click to combine 100 into a Diamond Lock'
-        : id === DIAMOND_LOCK ? 'Diamond Lock — double-click to shatter into 100 World Locks'
-        : itemName(id) + (isSeedId(id) ? ` — grows in ${formatDuration(seedGrowSeconds(id))}` : '');
-      s.onclick = () => this.selectItem(id);
-      if (id === WORLD_LOCK || id === DIAMOND_LOCK) s.ondblclick = () => this.cb.onConvert(id);
-      bar.appendChild(s);
-    }
+    const bar = $('invbar'), ids = this.bar.join();
+    if (ids !== this._barIds) { this._barIds = ids; bar.replaceChildren(...this.bar.map((id, i) => this.barSlot(id, i))); }
+    this.bar.forEach((id, i) => { // same items as before: only counts and the selection can differ
+      const s = bar.children[i], n = String(this.profile.inventory[id] || 0);
+      s.classList.toggle('sel', id === this.selectedId);
+      if (id !== FIST && s.lastChild.textContent !== n) s.lastChild.textContent = n;
+    });
+  }
+  barSlot(id, i) {
+    const s = document.createElement('div'); s.className = 'slot';
+    if (i < 10) { const k = document.createElement('span'); k.className = 'key'; k.textContent = (i + 1) % 10; s.appendChild(k); }
+    const img = document.createElement('img'); img.src = itemIconURL(id, 40); img.draggable = false; s.appendChild(img);
+    if (id !== FIST) { const cnt = document.createElement('span'); cnt.className = 'cnt'; s.appendChild(cnt); }
+    s.title = id === FIST ? 'Fist — hold to punch/break'
+      : id === WORLD_LOCK ? 'World Lock — double-click to combine 100 into a Diamond Lock'
+      : id === DIAMOND_LOCK ? 'Diamond Lock — double-click to shatter into 100 World Locks'
+      : itemName(id) + (isSeedId(id) ? ` — grows in ${formatDuration(seedGrowSeconds(id))}` : '');
+    s.onclick = () => this.selectItem(id);
+    if (id === WORLD_LOCK || id === DIAMOND_LOCK) s.ondblclick = () => this.cb.onConvert(id);
+    return s;
   }
   selectItem(id) { this.selectedId = id; this.renderBar(); this.flashHeld(); const sel = $('invbar').querySelector('.slot.sel'); if (sel) sel.scrollIntoView({ inline: 'center', block: 'nearest' }); }
   selectSlot(i) { if (this.bar[i] !== undefined) this.selectItem(this.bar[i]); }
@@ -322,8 +350,8 @@ export class HUD {
     });
   }
 
-  renderPanel() {
-    const tabs = $('panel-tabs'), sub = $('panel-sub'), body = $('panel-body');
+  renderPanel(keepScroll) {
+    const tabs = $('panel-tabs'), sub = $('panel-sub'), body = $('panel-body'), top = keepScroll ? body.scrollTop : 0;
     tabs.innerHTML = ''; sub.innerHTML = ''; body.innerHTML = '';
     for (const [id, label] of [['shop', '🛒 Store'], ['craft', '⚒ Craft'], ['wardrobe', '👕 Wardrobe']]) {
       const b = document.createElement('button'); b.textContent = label;
@@ -335,6 +363,7 @@ export class HUD {
     else if (this.panel === 'shop') this.renderShop(sub, body);
     else if (this.panel === 'craft') this.renderCraft(sub, body);
     else if (this.panel === 'wardrobe') this.renderWardrobe(body);
+    body.scrollTop = top;
   }
 
   card(id, { count, price, actionLabel, action, disabled, rare, equipped, onCard } = {}) {

@@ -14,6 +14,7 @@ const GRAVITY = 31.25;                      // 1000 px/s² (symmetric up & down)
 const MAX_FALL = 12.5;                      // fall cap 400 px/s  -> floaty descent
 const JUMP_BRAKE = 156.25;                  // +5000 px/s² when you release jump while rising
 const BOUNCE = 23, GLIDE = 5;
+const STEP = 1 / 120;                       // physics step in seconds
 const COYOTE = 0.1, JUMP_BUFFER = 0.12;     // forgiving timing (QoL)
 // Pain blocks: 5 contacts = death, each charge decays over ~5s (Growtopia).
 const PAIN_MAX = 5, PAIN_DECAY = 1 / 5, PAIN_CD = 0.42; // one hit per 0.42s of contact
@@ -24,6 +25,8 @@ export class LocalPlayer {
     this.world = world;
     this.x = 0; this.y = 0;
     this.vx = 0; this.vy = 0;
+    this.acc = 0; this.px = 0; this.py = 0; // unspent time + position one step ago
+    this.rx = 0; this.ry = 0;                // position to draw
     this.facing = 1;
     this.onGround = false;
     this.wingPower = 0; this.airJumps = 0;
@@ -42,6 +45,7 @@ export class LocalPlayer {
     this._portalCd = 0;
   }
 
+  emit(name) { if (this.onEvent) this.onEvent(name); } // jump, flap, bounce, hurt, die
   setGhost(on) { this.ghost = on; this.vx = 0; this.vy = 0; }
 
   setIdentity(name, role, equipped) { this.name = name; this.role = role; this.setCosmetics(equipped); }
@@ -51,16 +55,25 @@ export class LocalPlayer {
     const back = eq && eq.back ? getItem(eq.back) : null;
     this.wingPower = back && back.fly ? 1 : 0;
   }
-  spawn(p) { this.x = p.x; this.y = p.y; this.spawnX = p.x; this.spawnY = p.y; this.vx = this.vy = 0; this.airJumps = this.wingPower; this.hp = 100; this.painCharge = 0; this.dead = false; this.deathFade = 0; this.invuln = 1; }
-  teleport(p) { this.x = p[0]; this.y = p[1]; this.vx = this.vy = 0; this.invuln = 0.6; }
+  spawn(p) { this.x = p.x; this.y = p.y; this.spawnX = p.x; this.spawnY = p.y; this.vx = this.vy = 0; this.airJumps = this.wingPower; this.hp = 100; this.painCharge = 0; this.dead = false; this.deathFade = 0; this.invuln = 1; this.settle(); }
+  teleport(p) { this.x = p[0]; this.y = p[1]; this.vx = this.vy = 0; this.invuln = 0.6; this.settle(); }
 
   // buffered: the actual jump is resolved in update() (coyote time + buffering)
   onJump() { this.jumpBuffer = JUMP_BUFFER; }
   punch(angle, dist) { this.punchT = 1; this.punchPulse = true; if (angle !== undefined && angle !== null) this.punchAngle = angle; if (dist !== undefined && dist !== null) this.punchDist = dist; }
   consumePunch() { const p = this.punchPulse; this.punchPulse = false; return p; }
 
+  // Physics runs in equal steps whatever the screen's refresh rate, so a jump is
+  // just as high at 30 fps as at 144. The player is drawn between the last two.
+  advance(dt, input) {
+    this.acc = Math.min(this.acc + dt, 0.1);
+    while (this.acc >= STEP) { this.acc -= STEP; this.px = this.x; this.py = this.y; this.update(STEP, input); }
+    const k = this.acc / STEP, dx = this.x - this.px, dy = this.y - this.py, far = Math.abs(dx) + Math.abs(dy) > 1; // teleported
+    this.rx = far ? this.x : this.px + dx * k; this.ry = far ? this.y : this.py + dy * k;
+  }
+  settle() { this.px = this.rx = this.x; this.py = this.ry = this.y; }
+
   update(dt, input) {
-    dt = Math.min(dt, 0.05);
 
     // ghost mode: free-fly, no gravity, no collision (noclip)
     if (this.ghost) {
@@ -92,8 +105,8 @@ export class LocalPlayer {
     // --- jump: buffered press + coyote time + wing double-jump ---
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     if (this.jumpBuffer > 0) {
-      if (this.onGround || this.coyote > 0) { this.vy = -JUMP; this.onGround = false; this.coyote = 0; this.jumpBuffer = 0; }
-      else if (this.airJumps > 0) { this.vy = -JUMP; this.airJumps--; this.jumpBuffer = 0; }
+      if (this.onGround || this.coyote > 0) { this.vy = -JUMP; this.onGround = false; this.coyote = 0; this.jumpBuffer = 0; this.emit('jump'); }
+      else if (this.airJumps > 0) { this.vy = -JUMP; this.airJumps--; this.jumpBuffer = 0; this.emit('flap'); }
     }
 
     // --- gravity: symmetric 1000 px/s²; releasing jump while rising brakes it
@@ -116,7 +129,7 @@ export class LocalPlayer {
     // bounce pad under feet
     if (this.onGround) {
       const bx = Math.floor(this.x), by = Math.floor(this.y + 0.1);
-      if (blockSpecial(this.world.get(bx, by)) === 'bounce') { this.vy = -BOUNCE; this.onGround = false; this.airJumps = this.wingPower; }
+      if (blockSpecial(this.world.get(bx, by)) === 'bounce') { this.vy = -BOUNCE; this.emit('bounce'); this.onGround = false; this.airJumps = this.wingPower; }
     }
 
     // timers + environment (spikes, lava, checkpoints, portals)
@@ -183,12 +196,12 @@ export class LocalPlayer {
 
   applyPain(cx) {
     this.painCharge = Math.min(PAIN_MAX, this.painCharge + 1);
-    this.painCd = PAIN_CD; this.hurt = 1;
+    this.painCd = PAIN_CD; this.hurt = 1; this.emit('hurt');
     const dir = Math.abs(this.x - cx) < 0.05 ? -this.facing : Math.sign(this.x - cx);
     this.vy = -PAIN_KNOCK_UP; this.vx = dir * PAIN_KNOCK_SIDE; this.onGround = false;
     if (this.painCharge >= PAIN_MAX) this.die();
   }
-  die() { this.respawn(); }
+  die() { this.emit('die'); this.respawn(); }
 
   solidAt(x, y) {
     const id = this.world.get(x, y);
@@ -225,12 +238,12 @@ export class LocalPlayer {
     else { this.y = Math.floor((this.y - H) + EPS) + 1 + H + EPS; this.vy = 0; }
   }
 
-  cameraTarget() { return { x: this.x, y: this.y - 0.48 }; }
+  cameraTarget() { return { x: this.rx, y: this.ry - 0.48 }; }
   eyeY() { return this.y - 0.48; }
 
   draw(ctx, cam) {
-    const sx = (this.x - cam.x) * cam.TILE + cam.w / 2;
-    const sy = (this.y - cam.y) * cam.TILE + cam.h / 2;
+    const sx = (this.rx - cam.x) * cam.TILE + cam.w / 2;
+    const sy = (this.ry - cam.y) * cam.TILE + cam.h / 2;
     drawCharacter(ctx, sx, sy, cam.TILE, {
       facing: this.facing, walkPhase: this.walkPhase, moving: this.moving, punchT: this.punchT,
       cosmetics: this.equipped, name: this.name, role: this.role, owner: this.owner, ghost: this.ghost,
