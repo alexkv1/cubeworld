@@ -111,7 +111,7 @@ const toggle = (text, hint, on, change) => h('label.cw-check', null, h('span', n
 // extra: buttons from other parts of the game, [{ label, icon, onClick }].
 export function menuDialog(actions, extra) {
   const go = (fn) => () => { d.close(); fn(); };
-  const icon = (i) => (typeof i === 'number' ? art(i, 24) : i in { home: 1, key: 1, people: 1, chat: 1, info: 1 } ? svg(i, 20) : null);
+  const icon = (i) => (typeof i === 'number' ? art(i, 24) : i ? h('img', { src: i, alt: '', width: 24, height: 24 }) : null);
   const top = [
     actions.spawn && button('', [svg('home', 20), 'Back to spawn'], go(actions.spawn)),
     ...extra.map((b) => button('', [icon(b.icon), b.label], go(b.onClick))),

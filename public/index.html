@@ -83,11 +83,30 @@
     <div id="touch">
       <div><button data-key="KeyA" data-icon="back" aria-label="Walk left"></button><button data-key="KeyD" data-icon="arrow" aria-label="Walk right"></button></div>
       <div class="right">
-        <button id="btn-wall" class="small" aria-pressed="false" aria-label="Use the background wall">Wall</button>
-        <button data-key="KeyS" data-icon="down" class="small" aria-label="Drop down"></button>
-        <button id="btn-punch" aria-label="Punch"></button>
+        <div class="extra">
+          <button id="btn-wall" class="small" aria-pressed="false" aria-label="Use the background wall">Wall</button>
+          <button data-key="KeyS" data-icon="down" class="small" aria-label="Drop down"></button>
+        </div>
         <button data-key="KeyW" data-icon="up" aria-label="Jump, or enter a door"></button>
       </div>
+    </div>
+
+    <!-- shown until the first "Got it" on this device -->
+    <div id="tips" class="card hidden">
+      <h2>How to play</h2>
+      <ul class="with-keys">
+        <li><span><kbd>A</kbd><kbd>D</kbd></span>Walk</li>
+        <li><span><kbd>Space</kbd></span>Jump</li>
+        <li><span><kbd>Hold click</kbd></span>Punch blocks to collect them</li>
+        <li><span><kbd>1</kbd>–<kbd>8</kbd></span>Pick a block or seed, then click to place it</li>
+        <li><span><kbd>B</kbd></span>Open your inventory</li>
+      </ul>
+      <ul class="with-touch">
+        <li>Walk and jump with the round buttons.</li>
+        <li>Hold a finger on a block to punch it.</li>
+        <li>Pick a block or seed below, then tap to place it.</li>
+      </ul>
+      <button id="tips-ok" class="cw-btn go">Got it</button>
     </div>
 
     <div id="bottom">

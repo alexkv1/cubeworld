@@ -192,7 +192,7 @@ class Game {
     this.canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse') document.body.classList.add('touch');
       if (this.hud.drawerIsOpen) { this.hud.closeDrawer(); return; }
-      if (!this.inGame || this.busy() || this.punching || e.button !== 0 || this.pointer !== undefined) return;
+      if (!this.inGame || this.busy() || e.button !== 0 || this.pointer !== undefined) return;
       this.pointer = e.pointerId; try { this.canvas.setPointerCapture(e.pointerId); } catch {}
       this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.updateAim(); // a finger has not hovered here first
       this.drag = { x: e.clientX, y: e.clientY, bottom: e.clientY > innerHeight * 0.72 }; this.onPrimary();
@@ -209,15 +209,6 @@ class Game {
       b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off);
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     }
-    // the punch button hits whatever is in front of you, whatever you hold
-    const fist = document.getElementById('btn-punch'), letGo = () => { fist.classList.remove('on'); if (this.punching) { this.punching = false; this.stopPrimary(); } };
-    fist.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); if (this.busy() || this.pointer !== undefined) return;
-      fist.setPointerCapture(e.pointerId); fist.classList.add('on'); this.punching = true;
-      this.updateAim(); this.player.punch(this.aimAngle(this.aim.tx, this.aim.ty), 1); this.onPrimary();
-    });
-    for (const end of ['pointerup', 'pointercancel']) fist.addEventListener(end, letGo);
-    fist.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { if (this.inGame && !this.busy()) this.hud.cycleSlot(Math.sign(e.deltaY)); }, { passive: true });
     addEventListener('keydown', (e) => this.onKeyDown(e));
     addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -236,8 +227,9 @@ class Game {
     if (c === 'KeyP') { hud.togglePanel('shop'); return; }
     if (c === 'KeyC') { hud.togglePanel('craft'); return; }
     if (c === 'KeyG') { hud.togglePanel('wardrobe'); return; }
+    if (hud.drawerIsOpen && c.startsWith('Digit')) { hud.setSlot(parseInt(c.slice(5), 10) - 1, hud.invSel); return; } // put it in that hotbar slot
     if (this.busy()) return;
-    if (c.startsWith('Digit')) { hud.selectSlot((parseInt(c.slice(5), 10) + 9) % 10); return; }
+    if (c.startsWith('Digit')) { hud.selectSlot(parseInt(c.slice(5), 10) - 1); return; }
     if (c === 'KeyQ') { const held = hud.getHeld(); if (hud.profile.inventory[held] > 0) this.net.send({ t: 'drop', item: held, count: e.shiftKey ? 100 : 1 }); return; } // drop held (Shift = 100)
     if (c === 'Enter') { e.preventDefault(); hud.openChat(); return; }
     if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); // no scrolling, no pressing the last button again
@@ -256,7 +248,6 @@ class Game {
 
   // What does the held item do on click? Fist/tool = punch/break, block = place, seed = plant.
   heldMode() {
-    if (this.punching) return 'fist';
     const held = this.hud.getHeld();
     const d = getItem(held);
     if (!d || held === FIST || d.kind === 'fist' || d.kind === 'tool') return 'fist';
@@ -311,7 +302,7 @@ class Game {
     if (!this.aim) return;
     // Wrench: configure the special block you're pointing at
     const heldDef = getItem(this.hud.getHeld());
-    if (heldDef && heldDef.util === 'wrench' && !this.punching) { if (this.aim.inReach) this.openWrench(this.aim.tx, this.aim.ty); return; }
+    if (heldDef && heldDef.util === 'wrench') { if (this.aim.inReach) this.openWrench(this.aim.tx, this.aim.ty); return; }
     // punch the Main Door -> exit to the World Menu
     const mode = this.heldMode();
     if (mode === 'fist' && this.aim.inReach && !this.player.ghost && blockSpecial(this.world.get(this.aim.tx, this.aim.ty, 'fg')) === 'maindoor') {
@@ -347,9 +338,9 @@ class Game {
   }
 
   updateAim() {
-    const cam = this.cam, p = this.player;
-    const tx = this.punching ? Math.floor(p.x + p.facing * 0.9) : Math.floor(cam.x + (this.mouse.x - cam.w / 2) / TILE);
-    const ty = this.punching ? Math.floor(p.y - 0.5) : Math.floor(cam.y + (this.mouse.y - cam.h / 2) / TILE);
+    const cam = this.cam;
+    const tx = Math.floor(cam.x + (this.mouse.x - cam.w / 2) / TILE);
+    const ty = Math.floor(cam.y + (this.mouse.y - cam.h / 2) / TILE);
     const dx = (tx + 0.5) - this.player.x, dy = (ty + 0.5) - this.player.eyeY();
     const inReach = this.world.inBounds(tx, ty) && (this.player.ghost || (dx * dx + dy * dy) <= REACH * REACH);
     const tree = this.entities.getTreeAt(tx, ty);
@@ -637,7 +628,7 @@ class Game {
   }
 
   drawAim(ctx, cam) {
-    if (!this.aim || (document.body.classList.contains('touch') && this.pointer === undefined && !this.punching)) return; // a lifted finger aims at nothing
+    if (!this.aim || (document.body.classList.contains('touch') && this.pointer === undefined)) return; // a lifted finger aims at nothing
     const sx = (this.aim.tx - cam.x) * TILE + cam.w / 2;
     const sy = (this.aim.ty - cam.y) * TILE + cam.h / 2;
     let ok = this.aim.inReach;

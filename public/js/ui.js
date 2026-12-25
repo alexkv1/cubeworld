@@ -12,9 +12,12 @@ import { MAIN_DOOR } from '/shared/blocks.js';
 const ROLE_COLOR = { player: '#eef5ff', mod: '#c77dff', admin: '#ff9f43' };
 const FEATURED = ['START', 'BUILD', 'SHOP', 'PARKOUR', 'HOME', 'TRADE'];
 const FISHING_ROD = 510;
+const SLOTS = 8, FIXED = 2; // the quick bar: Fist, Wrench and six places of your own
 const $ = (id) => document.getElementById(id);
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
 const visible = (id) => !$(id).classList.contains('hidden');
+const remember = (key) => { try { localStorage.setItem(key, '1'); } catch { /* private mode */ } };
+const remembered = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const worldName = (text) => text.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 export class HUD {
@@ -22,7 +25,7 @@ export class HUD {
     this.cb = cb;
     this.profile = { name: '', role: 'player', gems: 0, xp: 0, level: 1, inventory: {}, equipped: {} };
     this.world = { name: '', owner: null };
-    this.bar = []; this.selectedId = FIST;
+    this.bar = [FIST, WRENCH]; this.selectedId = FIST; this.barOwner = null;
     this.drawerOpen = false; this.invSel = null; this.invGroup = 'all';
     this.panel = null; this.shopCat = 'blocks'; this.shopSel = null; this.shopQty = 1; this.craftTab = 'craft'; this.wearSlot = 'all'; this.lookLeft = false;
     this.authMode = 'login';
@@ -53,7 +56,6 @@ export class HUD {
     button($('btn-inv'), art(121, 42), () => this.toggleDrawer());
     for (const b of document.querySelectorAll('#bottombar [data-panel]')) button(b, art(b.dataset.panel === 'craft' ? WRENCH : 601, 42), () => this.togglePanel(b.dataset.panel));
     for (const b of document.querySelectorAll('#touch [data-icon]')) b.append(svg(b.dataset.icon, b.classList.contains('small') ? 22 : 30));
-    $('btn-punch').append(art(FIST, 46));
     $('btn-wall').onclick = () => { this.wallMode = !this.wallMode; $('btn-wall').setAttribute('aria-pressed', String(this.wallMode)); };
     if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
     // clicking a HUD button must not take the keyboard away from the game
@@ -75,7 +77,9 @@ export class HUD {
     $('panel').addEventListener('keydown', (e) => trapTab($('panel'), e));
     for (const size of ['(max-height: 480px)', '(max-width: 700px)']) matchMedia(size).addEventListener('change', () => { if (this.panel) this.renderPanel(true); });
     $('sign-pop').onclick = () => show('sign-pop', false);
-    this.computeBar(); this.renderBar();
+    this.renderBar();
+    $('tips-ok').onclick = () => { show('tips', false); remember('cw_tips'); };
+    if (!remembered('cw_known')) this.setAuthMode('register'); // a first visit
   }
 
   // ---------- login ----------
@@ -112,6 +116,7 @@ export class HUD {
 
   // ---------- world menu ----------
   showWorldMenu(notice = '') {
+    remember('cw_known');
     this.closePanel(); this.closeDrawer(); show('sign-pop', false);
     show('login-overlay', false); show('hud', false); show('world-menu', true);
     $('wm-enter').disabled = false; $('wm-enter').textContent = 'Enter World'; $('wm-input').value = '';
@@ -120,10 +125,10 @@ export class HUD {
     if (this.cb.onWorldMenu) this.cb.onWorldMenu();
   }
   get atWorldMenu() { return visible('world-menu'); }
-  enterGame() { closeDialogs(); show('world-menu', false); show('login-overlay', false); show('hud', true); if (document.activeElement) document.activeElement.blur(); }
+  enterGame() { closeDialogs(); show('world-menu', false); show('login-overlay', false); show('hud', true); show('tips', !remembered('cw_tips')); if (document.activeElement) document.activeElement.blur(); }
 
   goWorld(text) {
-    const name = worldName(text); if (!name) { $('wm-input').focus(); return; }
+    const name = worldName(text) || (this.recents.length ? '' : 'START'); if (!name) { $('wm-input').focus(); return; }
     this.addRecent(name);
     $('wm-enter').disabled = true; $('wm-enter').textContent = 'Entering…';
     this.cb.onEnterWorld(name);
@@ -133,7 +138,7 @@ export class HUD {
     const w = worldName($('wm-input').value);
     const known = [...this.lists.mine, ...this.lists.top].some((x) => x.name === w) || this.recents.includes(w);
     $('wm-notice').classList.toggle('told', !!notice);
-    $('wm-notice').textContent = notice || (!w ? 'Type a name. An unused name becomes your new world!' : known ? `${w} is open. Press Enter to go in.` : `If nobody uses ${w} yet, it becomes your new world!`);
+    $('wm-notice').textContent = notice || (!w ? (this.recents.length ? 'Type a name. An unused name becomes your new world!' : 'New here? Press Enter World to visit START, or type a name to make your own world.') : known ? `${w} is open. Press Enter to go in.` : `If nobody uses ${w} yet, it becomes your new world!`);
   }
   loadRecents() { try { const r = JSON.parse(localStorage.getItem('cw_recent')); return Array.isArray(r) ? r.filter((w) => typeof w === 'string').slice(0, 8) : []; } catch { return []; } }
   addRecent(w) {
@@ -210,35 +215,70 @@ export class HUD {
   closeChat() { $('chat').classList.remove('open'); $('chatinput').blur(); }
   get chatOpen() { return $('chat').classList.contains('open'); }
 
-  // ---------- quick bar: Fist, Wrench, then what you can use on the world ----------
-  canHold(id) { const d = getItem(id); return !!d && (['block', 'seed', 'consumable', 'bait'].includes(d.kind) || id === FISHING_ROD); }
+  // ---------- quick bar: Fist, Wrench, then six places the player fills ----------
+  canHold(id) { const d = getItem(id); return !!d && (['block', 'seed', 'consumable'].includes(d.kind) || id === FISHING_ROD); }
+  // Things you run out of leave the bar; things you get for the first time take a free place.
   computeBar() {
-    const mine = Object.keys(this.profile.inventory).map(Number).filter((id) => this.profile.inventory[id] > 0 && this.canHold(id)).sort((a, b) => a - b);
-    this.bar = [FIST, WRENCH, ...mine];
+    const { name, inventory } = this.profile, has = (id) => inventory[id] > 0 && this.canHold(id);
+    let before = this._had;
+    if (this.barOwner !== name) { // just signed in
+      this.barOwner = name; before = null;
+      let saved = null; try { saved = JSON.parse(localStorage.getItem('cw_bar_' + name)); } catch { /* start fresh */ }
+      this.bar = [FIST, WRENCH, ...Array.from({ length: SLOTS - FIXED }, (_, i) => (Array.isArray(saved) && has(saved[i]) ? saved[i] : null))];
+      if (Array.isArray(saved)) before = inventory;
+    }
+    this.bar = this.bar.map((id, i) => (i < FIXED || has(id) ? id : null));
+    for (const id of Object.keys(inventory).map(Number).sort((a, b) => a - b)) {
+      const free = this.bar.indexOf(null); if (free < 0) break;
+      if (has(id) && !(before && before[id] > 0) && !this.bar.includes(id)) this.bar[free] = id;
+    }
+    this._had = inventory;
     if (!this.bar.includes(this.selectedId)) this.selectedId = FIST;
+    this.saveBar();
+  }
+  saveBar() {
+    const own = JSON.stringify(this.bar.slice(FIXED)); if (own === this._savedBar || !this.barOwner) return;
+    this._savedBar = own; try { localStorage.setItem('cw_bar_' + this.barOwner, own); } catch { /* private mode */ }
+  }
+  // Put an item in place i, swapping if it was elsewhere on the bar.
+  setSlot(i, id) {
+    const from = this.bar.indexOf(id);
+    if (i < FIXED || i >= SLOTS || !this.canHold(id)) return;
+    if (from >= 0) this.bar[from] = this.bar[i];
+    this.bar[i] = id; this.barChanged();
+  }
+  takeOut(id) { this.bar = this.bar.map((x, i) => (i >= FIXED && x === id ? null : x)); this.barChanged(); }
+  barChanged() {
+    if (!this.bar.includes(this.selectedId)) this.selectedId = FIST;
+    this.saveBar(); this.renderBar(); if (this.drawerOpen) this.renderDrawer();
+  }
+  // Take an item in hand, making room on the bar if it isn't there yet.
+  hold(id) {
+    if (!this.bar.includes(id)) {
+      const free = this.bar.indexOf(null), current = this.bar.indexOf(this.selectedId);
+      this.setSlot(free >= 0 ? free : current >= FIXED ? current : SLOTS - 1, id);
+    }
+    this.selectItem(id);
   }
   renderBar() {
     const bar = $('invbar'), ids = this.bar.join();
-    if (ids !== this._barIds) { this._barIds = ids; bar.replaceChildren(...this.bar.map((id, i) => this.barSlot(id, i))); }
+    if (ids !== this._barIds) { this._barIds = ids; bar.replaceChildren(...Array.from({ length: SLOTS }, (_, i) => this.barSlot(this.bar[i], i))); }
     this.bar.forEach((id, i) => { // same items as before: only counts and the selection can differ
-      const s = bar.children[i], n = String(this.profile.inventory[id] || 0), on = id === this.selectedId;
-      if (s.getAttribute('aria-pressed') !== String(on)) s.setAttribute('aria-pressed', String(on));
-      if (i > 1 && s.lastChild.textContent !== n) { s.lastChild.textContent = n; s.setAttribute('aria-label', `${itemName(id)}, ${n}`); }
+      if (!id) return;
+      const s = bar.children[i], n = this.profile.inventory[id] || 0, text = n > 9999 ? `${Math.floor(n / 1000)}k` : String(n), on = String(id === this.selectedId);
+      if (s.getAttribute('aria-pressed') !== on) s.setAttribute('aria-pressed', on);
+      if (i >= FIXED && s.lastChild.textContent !== text) { s.lastChild.textContent = text; s.setAttribute('aria-label', `${itemName(id)}, ${n}`); }
     });
   }
   barSlot(id, i) {
+    const key = h('span.key', { 'aria-hidden': 'true' }, String(i + 1));
+    if (!id) return h('button.slot.free', { title: 'Free place: pick an item from your inventory', 'aria-label': `Place ${i + 1}, free`, onclick: () => this.openDrawer() }, key);
     const lock = id === WORLD_LOCK || id === DIAMOND_LOCK;
-    return h('button.slot', { title: itemName(id), 'aria-label': itemName(id), onclick: () => this.selectItem(id), ondblclick: lock ? () => this.cb.onConvert(id) : null },
-      art(id, 40), i < 10 && h('span.key', { 'aria-hidden': 'true' }, String((i + 1) % 10)), i > 1 && h('span.n'));
+    return h('button.slot', { title: itemName(id), 'aria-label': itemName(id), onclick: () => this.selectItem(id), ondblclick: lock ? () => this.cb.onConvert(id) : null }, art(id, 40), key, i >= FIXED && h('span.n'));
   }
-  selectItem(id) {
-    this.selectedId = id; this.renderBar(); this.flashHeld();
-    // scrolls the bar only; scrollIntoView could move the page
-    const bar = $('invbar'), s = bar.children[this.bar.indexOf(id)];
-    if (s) bar.scrollTo({ left: s.offsetLeft - (bar.clientWidth - s.offsetWidth) / 2, behavior: calm.matches ? 'auto' : 'smooth' });
-  }
-  selectSlot(i) { if (this.bar[i] !== undefined) this.selectItem(this.bar[i]); }
-  cycleSlot(dir) { const n = this.bar.length; this.selectItem(this.bar[(this.bar.indexOf(this.selectedId) + dir + n) % n]); }
+  selectItem(id) { this.selectedId = id; this.renderBar(); this.flashHeld(); }
+  selectSlot(i) { if (this.bar[i]) this.selectItem(this.bar[i]); }
+  cycleSlot(dir) { const full = this.bar.filter(Boolean), n = full.length; this.selectItem(full[(full.indexOf(this.selectedId) + dir + n) % n]); }
   getHeld() { return this.selectedId === WRENCH || this.profile.inventory[this.selectedId] > 0 ? this.selectedId : FIST; }
   flashHeld() {
     const id = this.getHeld(), n = this.profile.inventory[id], el = $('held-name');
@@ -300,7 +340,7 @@ export class HUD {
     packDialog(got, (id) => { if (!Object.values(this.profile.equipped).includes(id)) this.cb.onEquip(id); });
   }
   // Other features put their own buttons at the top of the game menu.
-  // icon: an item id, or the name of a line icon in kit.js.
+  // icon: an item id or an image address.
   addMenuButton(b) { this.menuButtons = [...this.menuButtons.filter((x) => x.id !== b.id), b]; }
   openMenu() {
     const inWorld = visible('hud');

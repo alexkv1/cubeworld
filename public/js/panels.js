@@ -91,7 +91,7 @@ export function renderInventory(hud, root) {
     return h('button.cw-slot', {
       'aria-pressed': String(id === hud.invSel), 'data-k': 'item-' + id, style: { '--rc': rarityColor(id) },
       title: itemName(id), 'aria-label': `${itemName(id)}, ${n}${worn ? ', equipped' : ''}`,
-      onclick: () => { hud.invSel = id; again(); }, ondblclick: () => primary(hud, id)?.run(),
+      onclick: () => { hud.invSel = id; again(); }, ondblclick: () => { if (hud.canHold(id)) { hud.hold(id); hud.closeDrawer(); } else primary(hud, id)?.run(); },
     }, art(id, 54), n > 1 && h('span.n', null, n > 9999 ? `${Math.floor(n / 1000)}k` : String(n)), worn && h('span.worn', null, svg('check', 14, { width: 3.6 })));
   };
   const jump = (panel, icon, label) => h('button.cw-btn.jump', { onclick: () => hud.openPanel(panel), 'data-k': 'go-' + panel }, art(icon, 26), label);
@@ -101,14 +101,27 @@ export function renderInventory(hud, root) {
       jump('wardrobe', 601, 'Wardrobe'), jump('craft', WRENCH, 'Craft'), closeButton(() => hud.closeDrawer(), 'Close inventory')),
     h('div.split', null,
       h('div.bag', { 'data-scroll': 'bag-' + hud.invGroup }, items.length ? items.map(slot) : empty('Your bag is empty. Break some blocks, or visit the Store.')),
-      hud.invSel !== null && itemDetail(hud, hud.invSel)));
+      hud.invSel !== null && itemDetail(hud, hud.invSel)),
+    hotbar(hud));
+}
+
+// The same 8 slots as in the world. With an item picked, a tap puts it there.
+function hotbar(hud) {
+  const id = hud.invSel, can = id !== null && hud.canHold(id);
+  return h('div.hotbar', { role: 'group', 'aria-label': 'Hotbar' }, h('p', null, can ? 'Tap a slot to put it there' : 'Your hotbar'),
+    hud.bar.map((at, i) => h('button.slot' + (at ? '' : '.free'), {
+      'aria-pressed': String(!!at && at === id), 'data-k': 'place-' + i, disabled: i < 2 || (!can && !at),
+      'aria-label': `Slot ${i + 1}: ${at ? itemName(at) : 'empty'}`, title: at ? itemName(at) : 'Empty slot',
+      onclick: () => { if (can) hud.setSlot(i, id); else { hud.invSel = at; hud.renderDrawer(); } },
+    }, at && art(at, 40), h('span.key', { 'aria-hidden': 'true' }, String(i + 1)), i > 1 && at && h('span.n', null, String(owned(hud, at))))));
 }
 
 // The green button: what you most likely want to do with this item.
 function primary(hud, id) {
   const d = getItem(id);
-  if (d.kind === 'block' || d.kind === 'seed' || id === WRENCH || hud.canHold(id)) return { label: 'Hold', run: () => { hud.selectItem(id); hud.closeDrawer(); } };
-  if (wornIn(d)) return { label: isWorn(hud, id) ? 'Take off' : 'Equip', run: () => hud.cb.onEquip(id) };
+  if (hud.canHold(id)) return hud.bar.includes(id) ? { label: 'Take out of hotbar', plain: true, run: () => hud.takeOut(id) } : { label: 'Put in hotbar', run: () => hud.hold(id) };
+  if (id === WRENCH) return null; // always in the hotbar
+  if (wornIn(d)) return { label: isWorn(hud, id) ? 'Take off' : 'Equip', plain: isWorn(hud, id), run: () => hud.cb.onEquip(id) };
   return null;
 }
 function itemDetail(hud, id) {
@@ -117,7 +130,7 @@ function itemDetail(hud, id) {
   return h('aside.detail', null, about(hud, id, 68),
     h('p.info', null, describe(id)),
     h('div.acts', null,
-      act && h('button.cw-btn' + (act.label === 'Take off' ? '' : '.go'), { onclick: act.run, 'data-k': 'act' }, act.label),
+      act && h('button.cw-btn' + (act.plain ? '' : '.go'), { onclick: act.run, 'data-k': 'act' }, act.label),
       convert && h('button.cw-btn', { onclick: () => hud.cb.onConvert(id), 'data-k': 'convert' }, convert),
       h('div.halves', null,
         h('button.cw-btn.warn', { onclick: () => hud.askDrop(id), 'data-k': 'drop' }, svg('drop', 18), 'Drop'),
