@@ -75,7 +75,7 @@ button { font: inherit; color: inherit; }
 #wm-enter { min-width: 170px; min-height: 54px; letter-spacing: .5px; }
 #wm-notice { min-height: 20px; font-size: 14px; }
 #wm-notice.told { padding: 9px 12px; border-radius: 10px; background: var(--cw-deep); color: var(--cw-gold); }
-#wm-start { display: flex; align-items: center; gap: 14px; padding: 14px; border: 2px solid var(--cw-gold); border-radius: 14px; background: var(--cw-well); } #wm-start > div { flex: 1; min-width: 0; } #wm-start h1 { font-size: 20px; font-weight: 900; line-height: 1.2; } #wm-start p { margin-top: 4px; font-size: 14px; } #wm-go { min-height: 54px; }
+#wm-open { display: flex; align-items: center; gap: 14px; padding: 14px; border: 2px solid var(--cw-gold); border-radius: 14px; background: var(--cw-well); } #wm-open > div { flex: 1; min-width: 0; } #wm-open h1 { font-size: 20px; font-weight: 900; line-height: 1.2; } #wm-open p { margin-top: 4px; font-size: 14px; } #wm-open-players { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 13px; font-weight: 800; } #wm-open-players:empty { display: none; } #wm-open-go { min-width: 116px; min-height: 54px; }
 #wm-lists { display: flex; flex-direction: column; gap: 10px; }
 .world-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .world { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 0 18px; border: 1px solid var(--cw-line); border-radius: 22px; background: var(--cw-well); font-size: 14px; font-weight: 800; letter-spacing: .5px; overflow-wrap: anywhere; cursor: pointer; }
@@ -242,7 +242,7 @@ kbd { display: inline-block; margin: 0; padding: 3px 10px; border: 2px solid var
   #btn-exit, #bottombar [data-panel] { display: none; }
   #tips, #fresh { top: 62px; padding: 10px 12px; } #tips { gap: 6px; } #tips p { min-height: 0; } body:has(#tips:not(.hidden), #fresh:not(.hidden)):has(#hud:not(.hidden)) #toasts { top: 208px; } .touch #chat.open { top: 8px; } .touch #chat.open #chatlog { max-height: 72px; } #held-name { padding: 4px 12px; font-size: 13px; }
   #title { flex-flow: row wrap; justify-content: center; align-content: center; padding: 14px; gap: 14px 40px; } .title-top { gap: 14px; max-width: 400px; } .title-top p { font-size: 15px; } .title-go { width: 260px; margin: 0 !important; } #title-play { min-height: 60px; } .title-foot { display: none; }
-  .wait.status { min-height: 0; } #going { gap: 8px; } #going img { width: 84px; height: 84px; } #going h1 { margin-top: -4px; font-size: 38px; } #wm-start { padding: 8px 12px; } #wm-start img { width: 44px; height: 44px; }
+  .wait.status { min-height: 0; } #going { gap: 8px; } #going img { width: 84px; height: 84px; } #going h1 { margin-top: -4px; font-size: 38px; } #wm-open { padding: 8px 12px; } #wm-open img { width: 44px; height: 44px; }
   #invbar { padding: 4px; gap: 4px; flex-basis: 390px; border-radius: 14px; } #bottom { bottom: 14px; }
   .touch #touch { bottom: 14px; } .touch #bottom { left: 172px; right: 92px; } .touch #btn-chat, .touch #btn-inv { position: fixed; left: 24px; bottom: 94px; } .touch #btn-inv { left: 104px; } .touch #chat { top: 66px; width: min(300px, 38vw); } .touch #chatlog { max-height: 86px; }
   #chat { bottom: 80px; } #chatlog { max-height: 100px; }
@@ -273,7 +273,7 @@ kbd { display: inline-block; margin: 0; padding: 3px 10px; border: 2px solid var
   .touch #bottom { bottom: 92px; gap: 14px; } #invbar { padding: 4px; gap: 3px; flex-basis: 367px; } .touch #btn-chat, .touch #btn-inv { position: fixed; bottom: 152px; left: 10px; width: 48px; height: 48px; } .touch #btn-inv { left: auto; right: 10px; } #held-name { max-width: calc(100% - 116px); padding: 5px 12px; font-size: 13px; } .touch .slot { max-width: 42px; }
   #tips, #fresh { top: 132px; } #fresh { flex-wrap: wrap; } #fresh > div { flex: 1 0 60%; } #fresh .go { flex: 1; } body:has(#tips:not(.hidden), #fresh:not(.hidden)):has(#hud:not(.hidden)) #toasts { top: 310px; } .touch #chat.open { top: 132px; }
   #title { padding: 78px 20px 14px; } .title-top p { font-size: 17px; } .title-go { width: min(330px, 100%); }
-  #wm-start { flex-wrap: wrap; } #wm-go { flex: 1 0 100%; }
+  #wm-open { flex-wrap: wrap; } #wm-open-go { flex: 1 0 100%; }
   #inv-drawer { height: 100%; padding: 0; background: var(--cw-panel); border: 0; border-radius: 0; } .grip { display: none; }
   .bag-inside { gap: 0; } .bag-inside header { flex-wrap: wrap; gap: 8px; padding: 8px 10px; border-bottom: 2px solid var(--cw-line); background: var(--cw-well); } .bag-inside header h1 { flex: 1; font-size: 18px; } .bag-inside header .chips { order: 9; flex: 1 0 100%; }
   .chips { flex-wrap: nowrap; justify-content: flex-start !important; overflow-x: auto; scrollbar-width: none; } .chip { min-height: 44px; } .jump { display: inline-flex; width: 44px; padding: 0; font-size: 0; gap: 0; }

@@ -4,21 +4,24 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { register } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 
+register('./browser-modules.mjs', import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'correct horse';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function makeServer(port) {
+const unpack = (text) => { const b = Buffer.from(text, 'base64'), a = []; for (let i = 0; i < b.length; i += 2) for (let n = b[i]; n--;) a.push(b[i + 1]); return a; };
+export function makeServer(port, env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cubicworld-test-')); let server;
   return {
     port, dir,
     async start() {
       server = spawn(process.execPath, ['server/index.js'], {
         cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'],
-        env: { ...process.env, PORT: port, DATA_DIR: dir, WORLDS_DIR: path.join(dir, 'worlds'), NODE_ENV: 'production', REGISTER_PER_HOUR: 100, MAX_CONN_PER_IP: 60 },
+        env: { ...process.env, PORT: port, DATA_DIR: dir, WORLDS_DIR: path.join(dir, 'worlds'), NODE_ENV: 'production', REGISTER_PER_HOUR: 100, MAX_CONN_PER_IP: 60, ...env },
       });
       await new Promise((resolve, reject) => { server.stdout.on('data', (d) => { if (String(d).includes('CubicWorld →')) resolve(); }); server.on('exit', () => reject(new Error('server exited'))); });
     },
@@ -34,9 +37,13 @@ export class Player {
     p.ws.on('message', (d) => {
       const m = JSON.parse(d); p.log.push(m);
       if (m.t === 'me') p.me = m.profile;
-      if (m.t === 'init') { p.world = m.world; p.pos = [m.spawn.x, m.spawn.y]; p.n = m.n; p.id = m.id; p.fg = Buffer.from(m.world.fg, 'base64'); p.tiles = m.world.tiles; }
+      if (m.t === 'init') { p.world = m.world; p.pos = [m.spawn.x, m.spawn.y]; p.n = m.n; p.id = m.id; p.cols = new Map(); p.seen = new Set(); if (m.at) p.pos = m.at; else p.fg = Buffer.from(m.world.fg, 'base64'); p.tiles = m.world.tiles; }
+      if (m.t === 'col') { p.cols.set(m.cx, unpack(m.fg)); for (const o of m.players) p.seen.add(o.name); }
+      if (m.t === 'coloff') p.cols.delete(m.cx);
+      if (m.t === 'join') p.seen?.add(m.name);
       if (m.t === 'teleport') { p.pos = m.pos; p.n = m.n; }
-      if (m.t === 'block' && m.layer === 'fg' && p.fg) p.fg[m.x + m.y * 100] = m.type;
+      if (m.t === 'block' && m.layer === 'fg' && p.cols?.size) p.cols.get(m.x >> 5)[(m.x & 31) + m.y * 32] = m.type;
+      else if (m.t === 'block' && m.layer === 'fg' && p.fg) p.fg[m.x + m.y * 100] = m.type;
       if (m.t === 'tile') p.tiles[`${m.x},${m.y}`] = m.d;
       if (m.t === 'dialog') p.dialog = m;
       if (m.t === 'dialog_close') p.dialog = null;
@@ -48,6 +55,24 @@ export class Player {
     return p;
   }
   send(m) { this.ws.send(JSON.stringify(m)); }
+  at(x, y) { return this.cols.get(x >> 5)?.[(x & 31) + y * 32]; } // in the Open World
+  // Walk to x with the browser's own physics, jumping over what is in the way.
+  async walk(to) {
+    const { LocalPlayer } = await import('../public/js/player.js');
+    const has = (x) => this.cols.has(x >> 5), body = new LocalPlayer({ w: 1e6, minX: -1e6, maxX: 1e6, h: 160, has, get: (x, y) => (y < 0 ? 0 : this.at(x, y) ?? 16), doorAt: () => null });
+    body.canPass = this.canPass || (() => false); body.teleport(this.pos); body.simT = this.simT;
+    const dir = Math.sign(to - this.pos[0]), started = this.n; let last = performance.now(), stuck = 0;
+    for (let i = 0; (to - body.x) * dir > 0.1; i++) {
+      await sleep(16); const now = performance.now(), before = body.x;
+      if (stuck > 2) body.onJump();
+      body.advance((now - last) / 1000, { left: dir < 0, right: dir > 0, jumpHeld: true }); last = now;
+      stuck = Math.abs(body.x - before) < 0.01 ? stuck + 1 : 0; assert.ok(stuck < 200, `stuck at ${body.x}, ${body.y}`);
+      this.pos = [body.x, body.y]; this.simT = body.simT;
+      if (i % 4 === 3) this.send({ t: 'move', pos: this.pos, facing: dir, ts: this.simT, n: this.n, held: 0, anim: {} });
+      assert.equal(this.n, started, 'an honest walk was corrected');
+    }
+    this.send({ t: 'move', pos: this.pos, facing: dir, ts: this.simT, n: this.n, held: 0, anim: {} }); await this.quiet(60);
+  }
   async wait(type, from = 0, ms = 3000) {
     const match = typeof type === 'function' ? type : (m) => m.t === type;
     for (const end = Date.now() + ms; Date.now() < end; await sleep(5)) { const m = this.log.slice(from).find(match); if (m) return m; }
