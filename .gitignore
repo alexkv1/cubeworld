@@ -3,3 +3,5 @@ worlds/
 data/
 *.log
 .DS_Store
+.env
+backups/
