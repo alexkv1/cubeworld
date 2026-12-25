@@ -53,7 +53,9 @@ world name.
   sunken ships and islands in the sky hide treasure chests. Signs at the edge of the screen
   lead to your base and your friends. Day and night take 20 minutes, the same for everyone. The earth stays behind
   whatever you dig; walls can be built over it. The further from the Main Door, the richer the ores and chests (`shared/wild.js`).
-  Anyone can build and break there. World Locks don't work in it; up to five Small, Big or
+  The 60 blocks around the Main Door, in every direction, are the lobby: only mods and admins
+  can change anything in it, and no lock may reach closer than 10 blocks to its edge.
+  Anyone can build and break in the rest. World Locks don't work in it; up to five Small, Big or
   Huge Locks per player protect a base (`/base` takes you to the last one). You come back to
   where you left, until you use `/respawn` or die, which takes you to the Main Door.
 - **Browsers** — played in Chromium, Firefox and WebKitGTK (the engine family behind Safari), at computer and

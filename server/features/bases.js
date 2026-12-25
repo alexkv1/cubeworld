@@ -32,14 +32,15 @@ export function makeBases(g) {
     if (n < (special ? MAX_THINGS : MAX_TREES)) return null;
     return special ? 'There are too many signs, doors and machines around here. Put this one further away.' : 'There are too many trees around here. Plant this one further away.';
   }
-  // Why a block can't be placed here, or null. `keepOff`: too close to the door for a lock.
-  function refuse(ws, x, y, special, keepOff) {
+  // Why a block can't be placed here, or null. `keepOff`: this lock is too close
+  // to the door, and how far it has to be. `lobby`: a staff member builds the lobby.
+  function refuse(ws, x, y, special, { keepOff, lobby } = {}) {
     if (WHOLE_WORLD.has(special)) return 'That only works in a world of your own.';
     const w = ws.roomRef.world;
-    if (NEED_LOCK.has(special) && !(lockAt(w.locks, x, y) && allowedAt(w, w.locks, ws.profile.name, x, y))) return 'Lock this spot first. Here, machines need to stand inside your lock.';
+    if (NEED_LOCK.has(special) && !lobby && !(lockAt(w.locks, x, y) && allowedAt(w, w.locks, ws.profile.name, x, y))) return 'Lock this spot first. Here, machines need to stand inside your lock.';
     if (special !== 'lock') return null;
     if (g.stars.near(x, y)) return 'A fallen star lies here. It is for everyone, so lock this spot later.';
-    if (keepOff) return `Everyone arrives here. Walk at least ${keepOff} blocks from the Main Door to lock a base.`;
+    if (keepOff) return `Everyone arrives here, so the way out of the lobby stays free. Place this lock at least ${keepOff} blocks from the Main Door.`;
     if (mine(ws).length >= MAX_LOCKS) return `You already have ${MAX_LOCKS} locks in the wilderness. Remove one first.`;
     return null;
   }

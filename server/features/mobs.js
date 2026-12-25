@@ -7,6 +7,7 @@ import { isSolid, getBlockDef } from '../../shared/blocks.js';
 import { getItem, GEL } from '../../shared/items.js';
 import { MOBS, PLAYER_HP, SWING_MS, SWING_REACH, NATURAL_WALLS, MAX_LEVEL, stronger, attackPower } from '../../shared/mobs.js';
 import { lockAt } from '../../shared/access.js';
+import { inLobby } from '../start.js';
 import { tierAt, isNight } from '../../shared/wild.js';
 import { columnOf, biomeAt } from '../openworld.js';
 import { regionAt } from '../../shared/terrain.js';
@@ -14,7 +15,6 @@ import { addItem, addGems, removeItem, canHold } from '../profiles.js';
 
 const GRAVITY = 30, FALL = 13, OUTDOORS = 5;       // rows below the surface that still count as outdoors
 const TRY_EVERY = 2200, NEAR = 8, FAR = 19;         // how often, and how far from players, they appear
-const DOOR = 10;                                    // none appear this close to the Main Door
 const SIGHT = 11, FORGET = 26, SAFE_MS = 900, REST_MS = 6000, BOSS_MS = 300000;
 const cap = (players) => Math.min(14, 4 + players * 2);
 // Near the Main Door, new players meet few monsters, and none right after a knock-out.
@@ -25,7 +25,9 @@ export function makeMobs(g) {
   let nextId = 1;
   const allowed = (w) => (w.meta.monsters === undefined ? !w.owner : !!w.meta.monsters);
   const solid = (w, x, y) => (x < w.minX || x >= w.maxX ? true : y < 0 ? false : isSolid(w.get(x, y, 'fg')));
-  function hits(w, x, y, k) { // does a body standing at x, y touch a solid tile?
+  // Does a body standing at x, y touch a solid tile? The lobby is closed to monsters.
+  function hits(w, x, y, k) {
+    const no = w.lobby; if (no && x + k.w > no.x0 && x - k.w < no.x1 + 1 && y > no.y0 && y - k.h < no.y1 + 1) return true;
     for (let ty = Math.floor(y - k.h + 0.02); ty <= Math.floor(y - 0.02); ty++) for (let tx = Math.floor(x - k.w + 0.02); tx <= Math.floor(x + k.w - 0.02); tx++) if (solid(w, tx, ty)) return true;
     return false;
   }
@@ -82,7 +84,7 @@ export function makeMobs(g) {
       if (near >= (fresh ? 1 + people.length : cap(people.length) * (w.open && night && tierAt(px) ? 1.5 : 1)) || (fresh && Date.now() < (c.quietUntil || 0))) continue;
       for (let i = 0; i < 12; i++) {
         const x = Math.floor(px + rnd(-FAR, FAR)), y = Math.floor(py + rnd(-9, 9)), depth = y - w.surfaceAt(x), out = depth < OUTDOORS;
-        if (x < w.minX + 1 || x >= w.maxX - 1 || y < 2 || y >= w.h - 2 || (out && !night && !(w.open && tierAt(x))) || calm(w, x, y) || Math.hypot(x - w.spawn.x, y - w.spawn.y) < DOOR) continue;
+        if (x < w.minX + 1 || x >= w.maxX - 1 || y < 2 || y >= w.h - 2 || (out && !night && !(w.open && tierAt(x))) || calm(w, x, y)) continue;
         const wall = w.get(x, y, 'bg');
         if (!(NATURAL_WALLS.has(wall) || getBlockDef(wall).clings || (w.open && w.isEarth(x, y))) || w.get(x, y, 'fg')) continue;
         const kind = w.open ? wildKind(x, depth, out, night) : out ? 'slime' : kindFor(depth), k = MOBS[kind];
@@ -98,7 +100,7 @@ export function makeMobs(g) {
     if (!allowed(w)) return g.say(ws, g.rules(ws) ? 'Turn monsters on in your World Lock first.' : 'The owner of this world keeps monsters out.');
     if (w.owner && !g.canBuildAt(ws, Math.floor(px), Math.floor(py))) return g.say(ws, 'You need access to this world for that.');
     if (w.name === 'START') return g.say(ws, 'Not here: new players arrive in START. Try another world.');
-    if (w.open && Math.abs(px - w.spawn.x) < 60) return g.say(ws, 'Not here: new players arrive at this door. Walk further away.');
+    if (inLobby(w, Math.floor(px), Math.floor(py))) return g.say(ws, 'Not here: new players arrive in the lobby. Walk out of it first.');
     if (room.mobs && [...room.mobs.values()].some((m) => m.k.boss && (!w.open || Math.abs(m.x - px) < 100))) return g.say(ws, 'One king at a time!');
     const at = place(w, px, py); if (!at) return g.say(ws, 'The Slime King needs more open space than this.');
     if (!removeItem(ws.profile, item, 1)) return;
@@ -232,6 +234,7 @@ export function makeMobs(g) {
     if (ws.profile.role !== 'admin' || !ws.roomRef) g.say(ws, 'No permission.');
     else if (!Object.hasOwn(MOBS, parts[1] || '') || parts[1] === 'star') g.say(ws, `Usage: /mob <${Object.keys(MOBS).join('|')}>`);
     else if (!allowed(ws.roomRef.world)) g.say(ws, 'Monsters are off in this world.');
+    else if (inLobby(ws.roomRef.world, ...ws.player.pos.map(Math.floor))) g.say(ws, 'No monsters in the lobby.');
     else {
       const [x, y] = ws.player.pos, at = [2, -2, 1, -1, 0].find((d) => clearLine(ws.roomRef.world, x, y - 0.5, x + d * 1.4, y - 0.5) && !hits(ws.roomRef.world, x + d, y - 0.1, MOBS[parts[1]])) || 0;
       add(ws.roomRef, parts[1], x + at, y - 0.1); g.say(ws, `A ${MOBS[parts[1]].name} appears.`);

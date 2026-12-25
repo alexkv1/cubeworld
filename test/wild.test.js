@@ -88,6 +88,14 @@ test('locks: a name, no monsters inside, and the same people at every lock', asy
   await q.close(); await pal.close();
 });
 
+test('monsters neither appear in the lobby nor walk into it', () => {
+  const x = 62.5, room = { members: new Set(), nearby: () => room.members, audience: () => [], markDirty() {} }, lobby = { x0: -60, y0: 0, x1: 60, y1: 112 };
+  const world = room.world = { open: true, name: 'T', lobby, meta: {}, locks: [], spawn: { x: 0.5, y: 52 }, minX: -1e6, maxX: 1e6, h: 160, surfaceAt: () => 52, isEarth: () => true, get: (_, y, l) => (l === 'bg' ? 3 : y > 78 && y < 88 ? 0 : 3) };
+  const ws = { player: { pos: [x, 88] }, profile: { xp: 1e6, equipped: {} }, roomRef: room, safeUntil: Infinity }; room.members.add(ws);
+  const g = { rooms: new Map([['T', room]]), broadcast() {}, send() {}, tellRoom() {}, levelFor: () => 50 }, mobs = makeMobs(g); let seen = 0;
+  for (let t = Date.now(), i = 0; i < 1500; i++) { if (i === 500) ws.player.pos = [55, 88]; mobs.tick(t += 100); for (const m of room.mobs?.values() || []) { seen++; assert.ok(m.x > 61, `${m.kind} at ${m.x}`); } }
+  assert.ok(seen > 50); assert.equal(world.lobby, lobby);
+});
 test('new players meet few monsters near the door, and none right after a knock-out', () => {
   const run = (xp, x, quiet = 0) => {
     // one long cave, 30 deep, with a natural wall
