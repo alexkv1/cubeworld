@@ -187,7 +187,7 @@ test('a full backpack loses nothing', async () => {
 });
 
 test('every splice makes something new and none repeats', () => {
-  const all = Object.values(SPLICES); assert.ok(all.length >= 121); assert.equal(new Set(all).size, all.length);
+  const all = Object.values(SPLICES); assert.ok(all.length >= 113); assert.equal(new Set(all).size, all.length);
 });
 
 test('races: the server keeps the clock, and touching the finish twice counts once', async () => {

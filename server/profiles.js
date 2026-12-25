@@ -1,5 +1,6 @@
 // Player accounts: persisted identity, inventory, gems, role and equipped
 // cosmetics/tools. Stored one JSON file per player under data/players/.
+import { oldSeedsInBag } from './oldseeds.js';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -122,6 +123,7 @@ export async function register(name, password, { firstIsAdmin = false } = {}) {
 
 function migrate(p) {
   if (!p.inventory) p.inventory = {};
+  oldSeedsInBag(p.inventory);
   if (typeof p.gems !== 'number') p.gems = 0;
   if (!p.equipped) p.equipped = {};
   for (const s of ['tool', 'hat', 'face', 'back', 'hand', 'feet', 'body']) if (!(s in p.equipped)) p.equipped[s] = null;

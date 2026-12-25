@@ -6,6 +6,7 @@
 // signs, doors and machines of all loaded columns sit together in the usual
 // places. A tile of a column that isn't loaded reads as bedrock, and only
 // `load` loads one, so no message can make the server read far-away places.
+import { withoutOreTrees, oldSeedsInTiles, oldSeedsOnGround } from './oldseeds.js';
 import fs from 'fs';
 import path from 'path';
 import { hash2, noise1D } from './world.js';
@@ -197,11 +198,11 @@ export class OpenWorld {
       // walls dug away before the earth stayed behind them
       for (let col = 0; col < COL; col++) for (let y = surfaceAt(cx * COL + col) + 1, top = y - 1; y < H; y++) c.bg[col + y * COL] ||= naturalWall(y - top);
       const { trees = [], locks = [], signs = {}, doors = {}, tiles = {}, drops = [] } = saved.extras || {};
-      for (const t of trees) this.trees.push({ id: this.nextEntityId++, ...t });
+      for (const t of withoutOreTrees(trees)) this.trees.push({ id: this.nextEntityId++, ...t });
       for (const l of locks) this.locks.push({ id: this.nextEntityId++, ...l });
-      Object.assign(this.signs, signs); Object.assign(this.doors, doors); Object.assign(this.tiles, tiles);
+      Object.assign(this.signs, signs); Object.assign(this.doors, doors); Object.assign(this.tiles, oldSeedsInTiles(tiles));
       c.extras = saved.extras ? JSON.stringify(saved.extras) : EMPTY;
-      this.columns.set(cx, c); onDrops(drops); return c;
+      this.columns.set(cx, c); onDrops(oldSeedsOnGround(drops)); return c;
     }
     this.columns.set(cx, c); return c;
   }
