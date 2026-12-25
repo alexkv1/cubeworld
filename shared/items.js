@@ -1,6 +1,8 @@
 // Unified item registry: every block is an item (id == block id), plus seeds,
 // tools and cosmetics. Shared by server and browser.
-import { BLOCKS, getBlockDef, blockHardness, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, DIAMOND_LOCK, SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, PORTAL, GATE } from './blocks.js';
+import { BLOCKS, getBlockDef, blockHardness, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, DIAMOND_LOCK, SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, PORTAL, GATE,
+  VENDING, DISPLAY, STORAGE, DONATION, MAILBOX, BULLETIN, DICE, MUSIC, JAMMER, PASSDOOR, CHICKEN, COW, GEMMACHINE,
+  WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE } from './blocks.js';
 export { DIAMOND_LOCK };
 export const WORLD_LOCK = 38;
 
@@ -9,6 +11,7 @@ export const WORLD_LOCK = 38;
 //   1000+id   seed of block `id`
 //   501..599  tools
 //   601..699  cosmetics
+//   800..899  consumables, bait, fish and food
 export const SEED_BASE = 1000;
 export const seedIdFor = (blockId) => SEED_BASE + blockId;
 export const blockIdOfSeed = (seedId) => seedId - SEED_BASE;
@@ -52,6 +55,41 @@ reg({ id: 502, name: 'Stone Pickaxe',   kind: 'tool', power: 3, stack: 1, tile: 
 reg({ id: 503, name: 'Iron Pickaxe',    kind: 'tool', power: 5, stack: 1, tile: 'tool_iron' });
 reg({ id: 504, name: 'Diamond Pickaxe', kind: 'tool', power: 8, stack: 1, tile: 'tool_diamond' });
 reg({ id: 505, name: 'Wrench',          kind: 'tool', power: 1, stack: 1, tile: 'tool_wrench', util: 'wrench' });
+
+export const WRENCH = 505;   // everyone always has one: it sits beside the Fist
+export const ROD = 510;
+reg({ id: ROD, name: 'Fishing Rod',     kind: 'tool', power: 1, stack: 1, tile: 'tool_rod', util: 'rod' });
+
+// --- consumables: hold one and click to use it (server/features/items.js) ---
+function use(id, name, tile, action, extra = {}) { reg({ id, name, kind: 'consumable', use: action, stack: 200, tile, ...extra }); }
+export const SPRAY = 801, SUPER_SPRAY = 802, DOOR_MOVER = 803, FIREWORK = 804, CONFETTI = 805, MEGAPHONE = 806;
+use(SPRAY, 'Growth Spray', 'use_spray', 'spray', { seconds: 600, info: 'Use on a tree: it grows 10 minutes at once.' });
+use(SUPER_SPRAY, 'Ultra Growth Spray', 'use_superspray', 'spray', { seconds: 7200, rarity: 3, info: 'Use on a tree: it grows 2 hours at once.' });
+use(DOOR_MOVER, 'Door Mover', 'use_doormover', 'doormover', { rarity: 3, info: 'World owners only: moves the Main Door to an empty spot.' });
+use(FIREWORK, 'Firework', 'use_firework', 'firework', { info: 'Lights up the sky for everyone here.' });
+use(CONFETTI, 'Party Popper', 'use_confetti', 'confetti', { info: 'A burst of confetti.' });
+use(MEGAPHONE, 'Megaphone', 'use_megaphone', 'megaphone', { rarity: 2, info: 'Sends one message to everyone online.' });
+export const EGG = 830, MILK = 831, OMELETTE = 832, CAKE = 833;
+use(EGG, 'Egg', 'food_egg', 'eat', { xp: 2, info: 'Eat for 2 XP, or cook with it.' });
+use(MILK, 'Milk', 'food_milk', 'eat', { xp: 2, info: 'Drink for 2 XP, or cook with it.' });
+use(OMELETTE, 'Omelette', 'food_omelette', 'eat', { xp: 15, info: 'Eat for 15 XP.' });
+use(CAKE, 'Cake', 'food_cake', 'eat', { xp: 50, rarity: 2, info: 'Eat for 50 XP.' });
+
+// --- fishing: hold the rod, click water, click again when it bites ----------
+export const WORM = 811, LURE = 812;
+reg({ id: WORM, name: 'Worm', kind: 'bait', luck: 0, stack: 200, tile: 'bait_worm' });
+reg({ id: LURE, name: 'Shiny Lure', kind: 'bait', luck: 1, stack: 200, tile: 'bait_lure', rarity: 2 });
+// `weight` is the chance to bite; `gems` is what recycling one pays.
+export const FISH = [
+  { id: 820, name: 'Old Boot',      weight: 10, gems: 1,   rarity: 1, color: '#7a5a3a' },
+  { id: 821, name: 'Minnow',        weight: 40, gems: 6,   rarity: 1, color: '#9fb4c8' },
+  { id: 822, name: 'Perch',         weight: 26, gems: 12,  rarity: 2, color: '#7fae4a' },
+  { id: 823, name: 'Clownfish',     weight: 14, gems: 25,  rarity: 3, color: '#ff8a2a' },
+  { id: 824, name: 'Pufferfish',    weight: 7,  gems: 45,  rarity: 4, color: '#f2d05a' },
+  { id: 825, name: 'Swordfish',     weight: 3,  gems: 110, rarity: 5, color: '#4a78c8' },
+  { id: 826, name: 'Golden Koi',    weight: 0.8, gems: 500, rarity: 6, color: '#ffc02e' },
+];
+for (const f of FISH) reg({ ...f, kind: 'fish', stack: 200, tile: 'fish' });
 
 // --- cosmetics: worn on the avatar across body slots ---------------------
 // slots: hat | face | back | hand | feet | body
@@ -173,7 +211,8 @@ export function hitsToBreak(blockId, toolPower = 1) {
 export function seedGrowSeconds(seedId) {
   const d = getItem(seedId);
   const rarity = d ? (d.rarity || 1) : 1;
-  return 10 + rarity * 8; // 18s (common) .. 50s (rarest)
+  if (d && d.growSecs) return d.growSecs; // set by recipes.js from the splice tree
+  return 10 + rarity * 8;
 }
 export function formatDuration(secs) {
   secs = Math.round(secs);
@@ -198,13 +237,24 @@ export const SHOP = [
   { id: seedIdFor(1), price: 5, cat: 'seeds' }, { id: seedIdFor(7), price: 6, cat: 'seeds' },
   // tools
   { id: 501, price: 50, cat: 'tools' }, { id: 502, price: 200, cat: 'tools' }, { id: 503, price: 800, cat: 'tools' },
-  { id: 504, price: 3000, cat: 'tools' }, { id: 505, price: 150, cat: 'tools' },
+  { id: 504, price: 3000, cat: 'tools' }, { id: ROD, price: 300, cat: 'tools' },
+  { id: WORM, price: 4, cat: 'tools' }, { id: LURE, price: 20, cat: 'tools' },
+  { id: SPRAY, price: 30, cat: 'tools' }, { id: SUPER_SPRAY, price: 250, cat: 'tools' }, { id: DOOR_MOVER, price: 1500, cat: 'tools' },
+  { id: MEGAPHONE, price: 200, cat: 'tools' }, { id: FIREWORK, price: 25, cat: 'tools' }, { id: CONFETTI, price: 15, cat: 'tools' },
   // world / locks
   { id: 36, price: 100, cat: 'world' }, { id: 38, price: 2000, cat: 'world' }, { id: 39, price: 60, cat: 'world' },
   { id: 40, price: 20, cat: 'world' }, { id: SMALL_LOCK, price: 50, cat: 'world' }, { id: BIG_LOCK, price: 500, cat: 'world' }, { id: HUGE_LOCK, price: 2000, cat: 'world' },
   // mechanisms — interactive / hazard blocks (Growtopia-style)
   { id: SPIKES, price: 25, cat: 'mech' }, { id: DEATH_SPIKES, price: 150, cat: 'mech' }, { id: CHECKPOINT, price: 40, cat: 'mech' },
   { id: PLATFORM, price: 8, cat: 'mech' }, { id: PORTAL, price: 120, cat: 'mech' }, { id: GATE, price: 80, cat: 'mech' },
+  // machines and community blocks
+  { id: VENDING, price: 1500, cat: 'machines' }, { id: DISPLAY, price: 200, cat: 'machines' }, { id: STORAGE, price: 800, cat: 'machines' },
+  { id: DONATION, price: 150, cat: 'machines' }, { id: MAILBOX, price: 100, cat: 'machines' }, { id: BULLETIN, price: 100, cat: 'machines' },
+  { id: PASSDOOR, price: 250, cat: 'machines' }, { id: DICE, price: 200, cat: 'machines' }, { id: MUSIC, price: 5, cat: 'machines' },
+  { id: JAMMER, price: 400, cat: 'machines' }, { id: CHICKEN, price: 600, cat: 'machines' }, { id: COW, price: 600, cat: 'machines' },
+  { id: GEMMACHINE, price: 3000, cat: 'machines' }, { id: WEATHER_NIGHT, price: 1000, cat: 'machines' }, { id: WEATHER_RAIN, price: 1000, cat: 'machines' },
+  { id: WEATHER_SNOW, price: 1000, cat: 'machines' }, { id: WEATHER_SUNSET, price: 1000, cat: 'machines' }, { id: WEATHER_SPACE, price: 2500, cat: 'machines' },
+  { id: 15, price: 15, cat: 'blocks' },
   // packs (the main way to get colours, rare clothes & rare wings)
   { id: 705, price: 120, cat: 'packs' }, { id: 706, price: 300, cat: 'packs' }, { id: 703, price: 40, cat: 'packs' },
   { id: 704, price: 1000, cat: 'packs' }, { id: 701, price: 50, cat: 'packs' }, { id: 702, price: 600, cat: 'packs' },
@@ -223,6 +273,25 @@ export const SHOP_PRICE = {};
 for (const s of SHOP) SHOP_PRICE[s.id] = s.price;
 export const SHOP_CAT = {};
 for (const s of SHOP) SHOP_CAT[s.id] = s.cat;
+
+// --- what may change hands -------------------------------------------------
+export function isTradeable(id) { const d = getItem(id); return !!d && d.kind !== 'fist' && d.kind !== 'pack' && id !== WRENCH; }
+
+// --- token store: tokens come from daily quests and achievements ------------
+export const TOKEN_SHOP = [
+  { id: SUPER_SPRAY, price: 1 }, { id: MEGAPHONE, price: 1 }, { id: 603, price: 5 }, { id: 614, price: 12 },
+  { id: 639, price: 20 }, { id: 635, price: 35 }, { id: 638, price: 60 }, { id: 647, price: 80 }, { id: 637, price: 100 },
+];
+
+// --- backpack ----------------------------------------------------------------
+export const BASE_SLOTS = 40, SLOT_STEP = 10, MAX_SLOTS = 400;
+export function slotUpgradePrice(slots) { const n = Math.max(0, Math.round((slots - BASE_SLOTS) / SLOT_STEP)); return 100 + 100 * n * n; }
+
+// --- skin tones (free to change) ----------------------------------------------
+export const SKIN_TONES = [
+  ['Peach', '#ffcb9b'], ['Fair', '#ffe0c4'], ['Tan', '#e0a070'], ['Brown', '#a86a42'], ['Deep', '#6e4430'],
+  ['Mint', '#8fe0b0'], ['Sky', '#8cc8ff'], ['Lilac', '#c8a4f4'], ['Rose', '#ff9ab8'], ['Stone', '#a8b0c0'],
+];
 
 // Starter inventory handed to brand-new players.
 export const STARTER_INVENTORY = {

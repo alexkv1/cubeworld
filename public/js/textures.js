@@ -6,6 +6,7 @@ import { U, LONE, LIGHT, rng, hashStr, glow, spark } from '/js/art/core.js';
 import { paintBlock, joinKey, ANIM, OBJECTS, TALL, ART } from '/js/art/blocks.js';
 import { ICONS, cutGem, crack, tree, dropFrame } from '/js/art/items.js';
 import { wearableIcon } from '/js/art/wearables.js';
+import '/js/art/extras.js'; // adds machines, hand items and dialog icons
 
 export const TILE = 16;
 export { dropFrame };
@@ -34,7 +35,7 @@ export function itemIconCanvas(id, size = 40, t) {
   if (d.kind === 'cosmetic') { const c = make(size); wearableIcon(c.getContext('2d'), d, size, t); return c; }
   if (d.kind === 'pack') return iconCanvas('pack', size, id);
   if (d.kind === 'block') return iconCanvas(nameOf(d.blockId), size);
-  return iconCanvas(d.tile || 'dirt', size);
+  return iconCanvas(d.tile || 'dirt', size, d.color);
 }
 // drawn at twice the size it is shown, so icons stay sharp on dense screens
 const _url = new Map();

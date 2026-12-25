@@ -21,6 +21,7 @@ for (let changed = true; changed;) {
 export function recycleValue(id) {
   const def = getItem(id);
   if (!def || def.kind === 'fist' || blockSpecial(id) === 'worldlock') return 0;
+  if (def.kind === 'fish') return def.gems; // fish can't be bought
   const base = def.kind === 'block' ? Math.max(1, Math.ceil((def.hardness || 2) / 2)) : def.kind === 'seed' ? 2 : 3;
   return Math.min(base + (def.rarity || 1) * 2, Math.floor((cost[id] ?? Infinity) + 1e-9));
 }

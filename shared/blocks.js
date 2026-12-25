@@ -193,6 +193,34 @@ export const GATE        = pushB('Entrance',     { all: 'gate' },        { speci
 
 export const DOOR = 39, SIGN = 40;
 
+// --- Machines and community blocks -------------------------------------------
+// Walk-through blocks that open a dialog (Up or wrench) or react to a punch.
+// Their behaviour lives in server/features/; each tile's data in world.tiles.
+const machine = (name, tile, special, opts = {}) => pushB(name, { all: tile }, { special, solid: false, opaque: false, hardness: 5, growable: false, ...opts });
+export const VENDING    = machine('Vending Machine', 'vending', 'vending', { light: true });
+export const DISPLAY    = machine('Display Block', 'display', 'display');
+export const STORAGE    = machine('Storage Box', 'storage', 'storage');
+export const DONATION   = machine('Donation Box', 'donation', 'donation');
+export const MAILBOX    = machine('Mailbox', 'mailbox', 'mailbox');
+export const BULLETIN   = machine('Bulletin Board', 'bulletin', 'bulletin');
+export const DICE       = machine('Dice Block', 'dice', 'dice', { solid: true });
+export const MUSIC      = machine('Music Note', 'musicnote', 'music', { hardness: 2 });
+export const JAMMER     = machine('Signal Jammer', 'jammer', 'jammer', { light: true });
+export const PASSDOOR   = machine('Password Door', 'passdoor', 'passdoor');
+export const CHICKEN    = machine('Chicken Coop', 'chicken', 'provider');
+export const COW        = machine('Dairy Cow', 'cow', 'provider');
+export const GEMMACHINE = machine('Gem Machine', 'gemmachine', 'provider', { light: true });
+export const WEATHER_NIGHT  = machine('Weather Machine: Night', 'weather_night', 'weather');
+export const WEATHER_RAIN   = machine('Weather Machine: Rain', 'weather_rain', 'weather');
+export const WEATHER_SNOW   = machine('Weather Machine: Snow', 'weather_snow', 'weather');
+export const WEATHER_SUNSET = machine('Weather Machine: Sunset', 'weather_sunset', 'weather');
+export const WEATHER_SPACE  = machine('Weather Machine: Space', 'weather_space', 'weather');
+export const WEATHER_KIND = {
+  [WEATHER_NIGHT]: 'night', [WEATHER_RAIN]: 'rain', [WEATHER_SNOW]: 'snow', [WEATHER_SUNSET]: 'sunset', [WEATHER_SPACE]: 'space',
+};
+// Specials whose dialog opens when you press Up in front of them.
+export const DIALOG_SPECIALS = new Set(['vending', 'display', 'storage', 'donation', 'mailbox', 'bulletin', 'passdoor']);
+
 export const MAX_BLOCK_ID = BLOCKS.length - 1;
 
 // Default growable: anything not explicitly set and not special/unbreakable.

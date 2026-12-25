@@ -38,8 +38,21 @@ const SOUNDS = {
   place: () => { tone('triangle', 190, 260, 0.07, 0.6); hiss(1400, 0.04, 0.3); },
   item: () => { tone('sine', 620, 640, 0.07, 0.35); tone('sine', 930, 940, 0.1, 0.3, 0.05); },
   gem: () => { tone('sine', 1180, 1190, 0.07, 0.3); tone('sine', 1760, 1770, 0.16, 0.26, 0.06); },
+  dice: () => [0, 0.09, 0.2, 0.34].forEach((d) => tone('triangle', 240, 150, 0.05, 0.5, d)),
+  splash: () => { hiss(1100, 0.22, 0.7); tone('sine', 420, 160, 0.16, 0.3); },
+  bite: () => [0, 0.12].forEach((d) => tone('square', 740, 760, 0.08, 0.2, d)),
+  message: () => { tone('sine', 780, 785, 0.09, 0.3); tone('sine', 1170, 1175, 0.14, 0.26, 0.08); },
+  pop: () => { hiss(1500, 0.1, 0.9); tone('sine', 300, 900, 0.09, 0.4); },
+  launch: () => tone('sine', 300, 1500, 0.7, 0.14),
+  boom: () => { hiss(260, 0.4, 1); tone('sine', 120, 40, 0.35, 0.7); },
   level: () => [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f * 1.01, 0.18, 0.16, i * 0.09)),
 };
+const NOTES = [ // one voice per instrument of a Music Note block
+  (f) => tone('triangle', f, f, 0.5, 0.5), (f) => tone('square', f, f, 0.22, 0.16), (f) => tone('sine', f / 4, f / 4, 0.45, 0.8),
+  (f) => { tone('sine', f * 2, f * 2, 0.8, 0.3); tone('sine', f * 5.4, f * 5.4, 0.25, 0.08); }, (f) => { hiss(f * 3, 0.09, 0.7); tone('sine', f / 2, f / 5, 0.12, 0.7); },
+];
+// semitones above C4, played by instrument number
+export function note(n, instrument) { if (!muted && !document.hidden && ready()) (NOTES[instrument] || NOTES[0])(261.63 * 2 ** (n / 12)); }
 const last = {};
 export function play(name) {
   if (muted || document.hidden) return;
