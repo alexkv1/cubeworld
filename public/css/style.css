@@ -42,7 +42,7 @@ button { font: inherit; color: inherit; }
 @keyframes spin { to { transform: rotate(1turn); } }
 
 /* ---------- title ---------- */
-#title { background: rgba(6,20,30,.12); flex-direction: column; align-items: center; justify-content: space-between; padding: 34px 20px 14px; gap: 18px; text-align: center; } #title > * { margin: 0; }
+#title { overflow-x: hidden; background: rgba(6,20,30,.12); flex-direction: column; align-items: center; justify-content: space-between; padding: 34px 20px 14px; gap: 18px; text-align: center; } #title > * { margin: 0; }
 .title-top { display: flex; flex-direction: column; align-items: center; gap: 24px; } .title-top p, .title-foot { padding: 7px 20px; border-radius: 12px; background: rgba(12,36,48,.88); font-size: 19px; } .title-foot { font-size: 14px; }
 #title h1 { --s: min(100px, 17vw, 14vh); display: flex; flex-direction: column; gap: 8px; } #title h1 span { display: flex; justify-content: center; gap: 6px; }
 #title h1 b { width: var(--s); height: var(--s); display: flex; align-items: center; justify-content: center; border: max(2px, calc(var(--s) * .04)) solid var(--cw-deep); border-radius: calc(var(--s) * .16); color: var(--cw-deep); font-size: calc(var(--s) * .66); font-weight: 900; line-height: 1; transform: rotate(-3deg);
