@@ -103,13 +103,13 @@ export class Tips {
 // ---------- what to do next, after the tips ----------
 // goal: { at, have: [so far, needed] } or null. It folds to one line, and
 // is folded to begin with on phones.
-let way = { left: 0, side: 'right' };
-const wayText = () => (way.left ? `${way.left} block${way.left === 1 ? '' : 's'} ${way.side}` : 'You are out!');
+let way = { left: 0, side: 'right', wild: true };
+const wayText = () => (way.left ? `${way.left} block${way.left === 1 ? '' : 's'} ${way.side}` : way.wild ? 'You are out!' : 'In the Wilderness');
 // How far it is out of the lobby, kept up to date on the tip and the goal card.
 export function showWay(next) {
-  if (next.left === way.left && next.side === way.side) return;
+  if (next.left === way.left && next.side === way.side && next.wild === way.wild) return;
   way = next; for (const e of document.querySelectorAll('.way')) e.textContent = wayText();
-  $('goal').classList.toggle('inside', way.left > 0);
+  $('goal').classList.toggle('in-lobby', way.left > 0);
 }
 let shownGoal = '', shownAt = -1, folded = false;
 export function showGoal(goal, onOpen) {

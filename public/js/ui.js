@@ -248,7 +248,7 @@ export class HUD {
   setGoal(goal) { this.goal = goal; this.showGoal(); }
   showGoal() { showGoal(this.goal && !this.tips.on && this.world.open ? this.goal : null, (panel) => { if (panel === 'shop') this.shopCat = 'world'; this.openPanel(panel); }); }
   // Every frame: is the player out of the area nobody can change?
-  walked(x, y, safe) { const way = wayOut(safe, x, y); showWay(way); this.tips.walked(x, way.left); }
+  walked(x, y, safe) { const way = wayOut(safe, x, y); showWay({ ...way, wild: !!safe }); this.tips.walked(x, way.left); }
   // While hurt, the level bar in the player card shows health instead.
   showHealth(hp) {
     if (hp === this._hp) return;

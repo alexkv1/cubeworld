@@ -60,7 +60,7 @@ world name.
   phone sizes. Every menu works with the keyboard alone; digging and building need a mouse or a finger.
 - **Music** — quiet original tunes for day, night and underground, made in code. Music and effects
   have their own sliders in the menu, and **M** turns all sound off or on.
-- **First goals** — after the tips, a new player is led from the first log to a pickaxe, a
+- **First goals** — after the tips, a new player is led out of the lobby, then from the first log to a pickaxe, a
   Furnace, iron gear and a locked base, with gems for each step (`shared/goals.js`).
 - **Worlds of your own** — 100×52 side-view worlds you enter **by name**, with separate
   **foreground** (solid) and **background** (walk-through wallpaper) layers. Terrain is
