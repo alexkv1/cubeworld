@@ -65,7 +65,6 @@ export function regionAt(x, depth) {
 const WALLS = { stone: 3, moss: MOSSY_STONE, ice: FROST_ROCK, sand: SANDSTONE, fungus: MUD, crystal: VIOLET_ROCK, ember: SCORCHED_ROCK };
 // The earth behind the ground: dirt, then the rock of the region. It is always
 // there: where a wall is broken or dug away, this is what remains. 0 in the open air.
-export function earthAt(x, y) {
-  const depth = y - surfaceAt(x);
-  return depth <= 0 ? 0 : depth < TOP ? 2 : WALLS[regionAt(x, depth)];
-}
+export const wallOf = (region, depth) => (depth <= 0 ? 0 : region ? WALLS[region] : 2);
+export const hasRegion = (depth) => depth >= TOP;
+export function earthAt(x, y) { const depth = y - surfaceAt(x); return wallOf(hasRegion(depth) && regionAt(x, depth), depth); }

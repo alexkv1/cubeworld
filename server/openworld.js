@@ -11,7 +11,7 @@ import fs from 'fs';
 import path from 'path';
 import { getBlockDef, isSolid, isUnbreakable, MAIN_DOOR, BIRCH_LOG, PINE_LEAVES, GOLDEN_LEAVES, BLOSSOM_LEAVES, POPPY, BLUEBELL, DAISY, TALL_GRASS, BERRY_BUSH, DEAD_BUSH,
   VINES, GLOW_SHROOM, LILY_PAD, KELP, ICICLE, FROST_ROCK, VIOLET_ROCK, SCORCHED_ROCK } from '../shared/blocks.js';
-import { SEED, SEA, PLAIN, hash2, noise1D, noise2D, surfaceAt, biomeAt, regionAt, earthAt } from '../shared/terrain.js';
+import { SEED, SEA, PLAIN, hash2, noise1D, noise2D, surfaceAt, biomeAt, regionAt, earthAt, wallOf, hasRegion } from '../shared/terrain.js';
 import { tierAt } from '../shared/wild.js';
 import { build } from './ruins.js';
 import { WORLDS_DIR, readJson, writeFileSoon } from './storage.js';
@@ -94,7 +94,7 @@ function floraAt(x, biome) {
 
 // --- rock --------------------------------------------------------------------------
 // The rock of a region. `r` is a tile's own chance, `deep` its depth with a ragged edge.
-function rockAt(region, x, y, r, deep, depth) {
+function rockAt(region, x, y, r, deep) {
   const grain = noise2D(x / 6, y / 5, SEED ^ 921);
   if (region === 'moss') return grain > 0.58 ? MOSSY : deep > 42 ? SLATE : STONE;
   if (region === 'ice') return grain > 0.7 ? ICE : grain < 0.2 ? SNOW : FROST_ROCK;
@@ -120,9 +120,9 @@ function generate(cx) {
     for (let y = SEA; lake && y < surf; y++) fg[col + y * COL] = biome === 'snow' && y === SEA ? ICE : WATER;
     for (let y = surf; y < H; y++) {
       const i = col + y * COL, depth = y - surf, r = hash2(x, y, SEED ^ 401);
-      bg[i] = earthAt(x, y);
+      const region = hasRegion(depth) && regionAt(x, depth); bg[i] = wallOf(region, depth);
       if (y >= H - 2) { fg[i] = BEDROCK; continue; }
-      if (!(lake && depth < 5) && isCave(x, y, depth)) { if (y >= H - 9) fg[i] = LAVA; else if (depth > 5) caves.push(i); continue; }
+      if (!(lake && depth < 5) && isCave(x, y, depth)) { if (y >= H - 9) fg[i] = LAVA; else if (region) caves.push(i); continue; }
       const soil = 3 + Math.floor(hash2(x, 3, SEED ^ 402) * 3);
       if (edge && depth > 0) biome = depth < 24 ? biomeAt(x + Math.round((noise1D(y / 4, SEED ^ 406) - 0.5) * 12)) : here; // landscapes meet in a ragged line
       if (depth <= soil) {
@@ -133,7 +133,7 @@ function generate(cx) {
       }
       if (biome === 'badlands' && depth <= soil + 14) { const band = (y + Math.floor(noise1D(x / 24, SEED ^ 405) * 4)) % 7; fg[i] = band < 3 ? RED_SANDSTONE : band < 5 ? TERRACOTTA : band < 6 ? ORANGE : SANDSTONE; continue; }
       const deep = depth + (noise1D(x / 9, SEED ^ 403) - 0.5) * 10;
-      fg[i] = oreAt(x, y, depth, tier) || (r < 0.005 + tier * 0.0015 ? GEM_ROCK : rockAt(regionAt(x, depth), x, y, r, deep, depth));
+      fg[i] = oreAt(x, y, depth, tier) || (r < 0.005 + tier * 0.0015 ? GEM_ROCK : rockAt(region, x, y, r, deep));
     }
   }
   furnish(fg, x0, caves);
