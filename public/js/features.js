@@ -65,6 +65,7 @@ export class Features {
     return this.mobs.onMessage(m);
   }
   enter(world) { this.reset(); this.meta = world.meta || {}; for (const k in world.tiles || {}) { const [x, y] = k.split(',').map(Number); this.setTile(x, y, world.tiles[k]); } }
+  clearColumns(x0, x1) { for (const [k, t] of this.tiles) if (t.x >= x0 && t.x < x1) this.tiles.delete(k); }
   setTile(x, y, d) {
     const k = `${x},${y}`, old = this.tiles.get(k); this.columns = null;
     if (d) this.tiles.set(k, { x, y, roll: old && old.roll, ...d }); else this.tiles.delete(k);

@@ -13,9 +13,9 @@ import { drawBackdrop } from '/js/backdrop.js';
 import { Net, savedSession } from '/js/net.js';
 import { HUD } from '/js/ui.js';
 import { Features } from '/js/features.js';
-import { hitsToBreak, getItem, isSeedId, FIST } from '/shared/items.js';
-import { isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
-import { allowedAt, barredFrom, wallsFor, inside } from '/shared/access.js';
+import { hitsToBreak, getItem, isSeedId, FIST, WRENCH } from '/shared/items.js';
+import { getBlockDef, isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
+import { allowedAt, barredFrom, wallsFor, inside, lockArea, lockInWay } from '/shared/access.js';
 
 let TILE = 50; // tile size in CSS pixels; smaller on phones, see resize()
 const REACH = 5;
@@ -276,7 +276,7 @@ class Game {
     else if (d.kind === 'block') { this.net.send({ t: 'place', x: tx, y: ty, item: held, layer: this.layerMod() }); this.player.punch(a, dist); }
   }
 
-  // The part around START's door that nobody can change.
+  // The part around a shared world's door that nobody can change.
   isSafe(x, y) { const a = this.safe; return !!a && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1; }
   // Is this tile free for the held block? A solid block can't go where you stand.
   canPlace(tx, ty, d) {
@@ -418,12 +418,12 @@ class Game {
         this.world.load(m.world);
         this.locks = m.locks || []; this.safe = m.safe;
         this.remotes.clear(); this.entities.clear();
-        this.player.spawn(m.spawn); this.moveN = m.n; this.spawnPoint = [m.spawn.x, m.spawn.y];
+        this.player.spawn(m.spawn); if (m.at) this.player.teleport(m.at); this.moveN = m.n; this.spawnPoint = [m.spawn.x, m.spawn.y];
         for (const p of m.players) this.remotes.add(p);
         for (const d of m.drops) this.entities.addDrop(d);
         for (const tr of m.trees) this.entities.addTree(tr);
-        this.population = m.players.length + 1;
-        this.hud.setWorld({ name: m.world.name, owner: m.world.owner, isPublic: m.world.isPublic, fresh: m.fresh, population: this.population });
+        this.population = m.population;
+        this.hud.setWorld({ name: m.world.name, open: m.world.open, owner: m.world.owner, isPublic: m.world.isPublic, fresh: m.fresh, population: this.population });
         this.player.setOwnerFlag(m.world.owner === this.myName);
         this.player.onInteract = (x, y) => this.net.send({ t: 'interact', x, y });
         this.player.onCheckpoint = () => this.hud.addSystem('Checkpoint set.');
@@ -433,8 +433,26 @@ class Game {
         this.inGame = true;
         break;
       }
-      case 'join': if (m.id !== this.myId) { this.remotes.add(m); this.population++; this.hud.setPopulation(this.population); } break;
-      case 'leave': this.remotes.remove(m.id); this.population = Math.max(1, this.population - 1); this.hud.setPopulation(this.population); break;
+      // the Open World: a part of it comes into reach, or goes out of it
+      case 'col':
+        this.world.addColumn(m); this.locks.push(...m.locks);
+        for (const d of m.drops) this.entities.addDrop(d);
+        for (const tr of m.trees) this.entities.addTree(tr);
+        for (const p of m.players) this.remotes.add(p);
+        for (const k in m.tiles) { const [x, y] = k.split(',').map(Number); this.features.setTile(x, y, m.tiles[k]); }
+        for (const mob of m.mobs) this.features.onMessage({ t: 'mob', ...mob });
+        break;
+      case 'coloff': {
+        const from = m.cx * 32, to = from + 32;
+        this.world.dropColumn(m.cx); this.entities.clearColumns(from, to); this.features.clearColumns(from, to);
+        this.locks = this.locks.filter((l) => l.x < from || l.x >= to);
+        for (const id of m.players) this.remotes.remove(id);
+        for (const id of m.mobs) this.features.onMessage({ t: 'mobgone', id });
+        break;
+      }
+      case 'pop': this.population = m.n; this.hud.setPopulation(m.n); break;
+      case 'join': if (this.world.columns) { this.remotes.add(m); break; } if (m.id !== this.myId) { this.remotes.add(m); this.population++; this.hud.setPopulation(this.population); } break;
+      case 'leave': this.remotes.remove(m.id); if (this.world.columns) break; this.population = Math.max(1, this.population - 1); this.hud.setPopulation(this.population); break;
       case 'moves':
         for (const [id, x, y, facing, punch, pa, pd] of m.p) if (id !== this.myId) this.remotes.move(id, [x, y], facing, punch ? { punch, pa, pd } : null);
         break;
@@ -520,6 +538,7 @@ class Game {
       this.player.advance(dt, input);
       this.hud.tips.walked(this.player.x, this.safe);
       if (this.hud.signOpen && Math.hypot(this.player.x - this.reading[0] - 0.5, this.player.y - this.reading[1] - 1) > 3) this.hud.hideSign(); // walked away
+      if (this.world.columns) this.hud.showDistance(this.player.x - this.spawnPoint[0]);
       this.updateCamera();
       this.updateAim();
       this.updatePrimary(dt);
@@ -548,8 +567,9 @@ class Game {
     cam.w = this.vw; cam.h = this.vh; cam.TILE = TILE;
     const t = this.player.cameraTarget();
     const halfW = cam.w / 2 / TILE, halfH = cam.h / 2 / TILE;
-    cam.x = this.world.w <= halfW * 2 ? this.world.w / 2 : Math.max(halfW, Math.min(this.world.w - halfW, t.x));
-    cam.y = this.world.h <= halfH * 2 ? this.world.h / 2 : Math.max(halfH, Math.min(this.world.h - halfH, t.y));
+    const { w, h, minX, maxX } = this.world;
+    cam.x = w <= halfW * 2 ? (minX + maxX) / 2 : Math.max(minX + halfW, Math.min(maxX - halfW, t.x));
+    cam.y = h <= halfH * 2 ? h / 2 : Math.max(halfH, Math.min(h - halfH, t.y));
   }
 
   // wing trails: emit effect particles behind flying players (local + remotes)
@@ -583,8 +603,8 @@ class Game {
     }
     this.backdropShown = false;
     // the sky darkens underground
-    const depth = Math.max(0, Math.min(1, (cam.y / this.world.h - 0.44) * 2));
-    const horizon = (this.world.h * 0.32 - cam.y) * TILE + cam.h / 2;
+    const ground = this.world.groundAt(cam.x), depth = Math.max(0, Math.min(1, (cam.y - ground - 6.24) / 26));
+    const horizon = (ground - cam.y) * TILE + cam.h / 2;
     const time = calm.matches ? 0 : performance.now() / 1000;
     const sky = () => { drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, time, depth); if (depth < 0.5) this.features.drawSky(ctx, this.vw, this.vh, time); };
     this.world.prepare(cam, this.dpr);
@@ -628,28 +648,39 @@ class Game {
     }
   }
 
+  // Every lock shows its border and owner. The squares inside, and those a held
+  // lock would protect, only show while you hold a lock or the Wrench.
   drawLocks(ctx, cam) {
-    if (!this.locks.length) return;
+    const held = getItem(this.hud.getHeld()), lock = held && held.kind === 'block' && blockSpecial(held.blockId) === 'lock' ? getBlockDef(held.blockId) : null;
+    const grid = !!lock || this.hud.getHeld() === WRENCH;
     ctx.font = 'bold 12px system-ui, sans-serif';
     for (const l of this.locks) {
-      const own = l.owner === this.myName;
-      const sx = Math.round((l.x0 - cam.x) * TILE + cam.w / 2);
-      const sy = Math.round((l.y0 - cam.y) * TILE + cam.h / 2);
-      const cols = l.x1 - l.x0 + 1, rows = l.y1 - l.y0 + 1; // always a square
-      const w = cols * TILE, h = rows * TILE;
-      const rgb = own ? '88,206,120' : '255,120,90';
+      const own = l.owner === this.myName, may = own || l.isPublic || (l.access || []).includes(this.myName);
+      if (this.drawArea(ctx, cam, l, may ? '88,206,120' : '255,120,90', grid)) {
+        ctx.fillStyle = may ? '#7CFC6B' : '#ff9f43';
+        ctx.fillText(barredFrom(l, this.myName) ? `⛔ ${l.owner} keeps you out` : `🔒 ${l.title ? `${l.title} (${l.owner})` : l.owner}`, Math.round((l.x0 - cam.x) * TILE + cam.w / 2) + 5, Math.round((l.y0 - cam.y) * TILE + cam.h / 2) - 5);
+      }
+    }
+    if (!lock || !this.aim || !this.aim.inReach) return;
+    const { tx, ty } = this.aim, area = lockArea(tx, ty, lock.lockR), w = this.world;
+    const ok = this.canPlace(tx, ty, held) && !lockInWay(w, this.locks, this.myName, area) && !(w.open && Math.abs(tx - this.spawnPoint[0]) < w.noLocks);
+    this.drawArea(ctx, cam, area, ok ? '255,214,64' : '255,60,60', true, [8, 6]);
+  }
+  // -> was any of it on the screen?
+  drawArea(ctx, cam, a, rgb, grid, dash = []) {
+    const sx = Math.round((a.x0 - cam.x) * TILE + cam.w / 2), sy = Math.round((a.y0 - cam.y) * TILE + cam.h / 2);
+    const cols = a.x1 - a.x0 + 1, rows = a.y1 - a.y0 + 1, w = cols * TILE, h = rows * TILE;
+    if (sx > cam.w || sy - 20 > cam.h || sx + w < 0 || sy + h < 0) return false;
+    if (grid) {
       ctx.fillStyle = `rgba(${rgb},0.08)`; ctx.fillRect(sx, sy, w, h);
-      // per-tile grid (Growtopia shows the square grid of protected tiles)
       ctx.strokeStyle = `rgba(${rgb},0.2)`; ctx.lineWidth = 1; ctx.beginPath();
       for (let gx = 0; gx <= cols; gx++) { const x = Math.round(sx + gx * TILE) + 0.5; ctx.moveTo(x, sy); ctx.lineTo(x, sy + h); }
       for (let gy = 0; gy <= rows; gy++) { const y = Math.round(sy + gy * TILE) + 0.5; ctx.moveTo(sx, y); ctx.lineTo(sx + w, y); }
       ctx.stroke();
-      // bright square boundary where the lock ends
-      ctx.strokeStyle = `rgba(${rgb},0.95)`; ctx.lineWidth = 2.5;
-      ctx.strokeRect(sx + 1.5, sy + 1.5, w - 3, h - 3);
-      ctx.fillStyle = own ? '#7CFC6B' : '#ff9f43';
-      ctx.fillText(barredFrom(l, this.myName) ? `⛔ ${l.owner} keeps you out` : '🔒 ' + l.owner, sx + 5, sy - 5);
     }
+    ctx.strokeStyle = `rgba(${rgb},${grid ? 0.95 : 0.5})`; ctx.lineWidth = grid ? 2.5 : 2; ctx.setLineDash(dash);
+    ctx.strokeRect(sx + 1.5, sy + 1.5, w - 3, h - 3); ctx.setLineDash([]);
+    return true;
   }
 
   drawAim(ctx, cam) {

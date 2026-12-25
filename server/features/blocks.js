@@ -37,7 +37,7 @@ export function makeBlocks(g) {
       default: return { k: d.k };
     }
   }
-  function publicTiles(w) { const out = {}; for (const k in w.tiles) out[k] = publicTile(w.tiles[k]); return out; }
+  function publicTiles(tiles) { const out = {}; for (const k in tiles) out[k] = publicTile(tiles[k]); return out; }
   function changed(ws, x, y) { const r = ws.roomRef; g.broadcast(r, { t: 'tile', x, y, d: publicTile(data(r.world, x, y)) }); r.markDirty(); }
 
   // --- placing and breaking ---------------------------------------------------
@@ -146,7 +146,7 @@ export function makeBlocks(g) {
           if (cmd === 'empty') { if (!canHold(p, d.item)) g.say(ws, 'Your backpack is full.'); else { addItem(p, d.item, d.stock); d.stock = 0; d.item = null; d.price = 0; } }
         }
         if (cmd === 'earn' && d.earned) { if (!canHold(p, WORLD_LOCK)) g.say(ws, 'Your backpack is full.'); else { addItem(p, WORLD_LOCK, d.earned); d.earned = 0; } }
-        g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef);
+        g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef, ws);
         if (cmd !== 'ok') again(vending, ws, x, y, d);
         return;
       }
@@ -157,8 +157,8 @@ export function makeBlocks(g) {
       if (!payLocks(ws, cost)) return g.say(ws, `You need ${cost} World Locks for that.`);
       const name = getItem(d.item).name;
       d.stock -= count; d.earned += cost; addItem(p, d.item, count);
-      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef); g.track(ws, 'vend', 1);
-      g.tellRoom(ws.roomRef, `${p.name} bought ${count} ${name} for ${cost} World Lock${cost === 1 ? '' : 's'}.`);
+      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef, ws); g.track(ws, 'vend', 1);
+      g.tellRoom(ws.roomRef, `${p.name} bought ${count} ${name} for ${cost} World Lock${cost === 1 ? '' : 's'}.`, ws);
       const o = g.find(d.owner); if (o && o.roomRef !== ws.roomRef) g.say(o, `${p.name} bought ${count} ${name} from your machine in ${ws.roomRef.world.name}.`);
     }));
     function cmdFill() { const n = Math.min(p.inventory[d.item] || 0, MAX_STOCK - d.stock); if (n > 0 && removeItem(p, d.item, n)) d.stock += n; }
@@ -172,7 +172,7 @@ export function makeBlocks(g) {
       const [cmd, arg] = b.split(':'), id = Number(arg);
       if (cmd === 'put' && !d.item && isTradeable(id) && removeItem(ws.profile, id, 1)) d.item = id;
       else if (cmd === 'take' && d.item) { if (!canHold(ws.profile, d.item)) return g.say(ws, 'Your backpack is full.'); addItem(ws.profile, d.item, 1); d.item = null; } else return;
-      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef);
+      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef, ws);
     }));
   }
 
@@ -186,7 +186,7 @@ export function makeBlocks(g) {
       const [cmd, arg] = b.split(':'), id = Number(arg), it = getItem(id);
       if (cmd === 'on' && it && it.kind === 'cosmetic' && it.slot !== 'pet') { if (d.wear[it.slot]) g.say(ws, 'Take the old one off first.'); else if (removeItem(p, id, 1)) d.wear[it.slot] = id; }
       else if (cmd === 'off' && it && d.wear[it.slot] === id) { if (!canHold(p, id)) g.say(ws, 'Your backpack is full.'); else { delete d.wear[it.slot]; addItem(p, id, 1); } }
-      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef); again(mannequin, ws, x, y, d);
+      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef, ws); again(mannequin, ws, x, y, d);
     }));
   }
   // Pulls in one kind of dropped item. Only works in the owner's own world, so
@@ -204,7 +204,7 @@ export function makeBlocks(g) {
       if (cmd === 'pick' && !d.item && isTradeable(id) && hasItem(p, id)) d.item = id;
       else if (cmd === 'take' && d.n) { if (!canHold(p, d.item)) g.say(ws, 'Your backpack is full.'); else { addItem(p, d.item, d.n); d.n = 0; } }
       else if (cmd === 'reset' && !d.n) d.item = null;
-      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef); again(collector, ws, x, y, d);
+      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef, ws); again(collector, ws, x, y, d);
     }));
   }
   let pulled = 0;
@@ -212,7 +212,7 @@ export function makeBlocks(g) {
     if (now - pulled < 1500) return;
     pulled = now;
     for (const room of g.rooms.values()) {
-      if (!room.drops.size) continue;
+      if (!room.drops.size || !room.world.owner) continue;
       for (const [k, d] of Object.entries(room.world.tiles)) {
         if (d.k !== 'collector' || !d.item || d.n >= MAGNET_MAX || room.world.owner !== d.owner) continue;
         const [x, y] = k.split(',').map(Number);
@@ -242,7 +242,7 @@ export function makeBlocks(g) {
         const n = Math.min(d.items[id], step || Infinity);
         if (!canHold(p, id)) g.say(ws, 'Your backpack is full.'); else { addItem(p, id, n); if (!(d.items[id] -= n)) delete d.items[id]; }
       }
-      g.refresh(ws); ws.roomRef.markDirty(); g.saveRoom(ws.roomRef); again(storage, ws, x, y, d);
+      g.refresh(ws); ws.roomRef.markDirty(); g.saveRoom(ws.roomRef, ws); again(storage, ws, x, y, d);
     }));
   }
 
@@ -259,7 +259,7 @@ export function makeBlocks(g) {
         const n = Math.min(f.int('n', 1, 9999), p.inventory[id] || 0); if (!removeItem(p, id, n)) return;
         d.list.push({ from: p.name, id, n, note: g.cleanChat(f.str('note', 80)) }); g.say(ws, `You donated ${n} ${getItem(id).name}. Thank you!`);
       } else return;
-      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef);
+      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef, ws);
     }));
   }
 

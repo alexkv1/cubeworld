@@ -43,7 +43,7 @@ const W = MAP[0].length, H = MAP.length, T = 64;
 function paint() {
   const id = (name) => { const b = BLOCKS.find((d) => d && d.name === name); return b ? b.id : 0; };
   const world = new ClientWorld();
-  world.w = W; world.h = H; world.fg = new Uint8Array(W * H); world.bg = new Uint8Array(W * H);
+  world.w = world.maxX = W; world.h = H; world.fg = new Uint8Array(W * H); world.bg = new Uint8Array(W * H);
   MAP.forEach((row, y) => [...row].forEach((c, x) => {
     if (LETTERS[c]) world.set(x, y, id(LETTERS[c]));
     if (y >= 3 && y <= 8 && x >= 17 && x <= 25) world.set(x, y, id('Planks'), 'bg'); // the house's back wall

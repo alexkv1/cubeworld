@@ -2,6 +2,8 @@
 // "my worlds", and the list of busy worlds for the world menu.
 import { isSolid } from '../../shared/blocks.js';
 import { lockAt, inside } from '../../shared/access.js';
+import { OPEN } from '../openworld.js';
+
 const MAX_ACCESS = 26, RESERVED = new Set(['EXIT', 'ADMIN', 'SYSTEM']);
 const lower = (s) => String(s || '').toLowerCase();
 
@@ -91,14 +93,14 @@ export function makeWorlds(g) {
     ...(list.length ? list.map((n) => ({ t: 'player', name: n, on: !!g.find(n), sub: g.find(n) ? 'Online' : 'Offline', btns: [[`rem:${n}`, 'Remove', 'red']] })) : [{ t: 'note', text: 'Only you.' }]),
   ];
   function addRow(ws, list, owner) {
-    const names = [...ws.roomRef.members].map((c) => c.profile.name).filter((n) => n !== owner && !list.includes(n));
-    return list.length >= MAX_ACCESS ? [{ t: 'note', text: 'The list is full.' }] : names.length ? [{ t: 'heading', text: 'Add someone in this world' }, { t: 'buttons', items: names.slice(0, 12).map((n) => [`add:${n}`, '+ ' + n]) }] : [{ t: 'note', text: 'Players in this world can be added here.' }];
+    const names = [...ws.roomRef.nearby(ws.player.pos[0])].map((c) => c.profile.name).filter((n) => n !== owner && !list.includes(n));
+    return list.length >= MAX_ACCESS ? [{ t: 'note', text: 'The list is full.' }] : names.length ? [{ t: 'heading', text: 'Add someone who is here' }, { t: 'buttons', items: names.slice(0, 12).map((n) => [`add:${n}`, '+ ' + n]) }] : [{ t: 'note', text: 'Players who are near you can be added here.' }];
   }
   function edit(list, button, ws) { // -> true if the access list changed
     const [cmd, name] = button.split(':');
     if (cmd === 'rem' && list.includes(name)) { list.splice(list.indexOf(name), 1); return true; }
     if (cmd === 'add' && list.length < MAX_ACCESS && !list.includes(name) && [...ws.roomRef.members].some((c) => c.profile.name === name)) {
-      list.push(name); const o = g.find(name); if (o) g.say(o, `${ws.profile.name} gave you access in ${ws.roomRef.world.name}.`); return true;
+      list.push(name); const o = g.find(name); if (o) g.say(o, `${ws.profile.name} gave you access in ${ws.roomRef.world.open ? 'their base' : ws.roomRef.world.name}.`); return true;
     }
     return false;
   }
@@ -135,24 +137,28 @@ export function makeWorlds(g) {
     if (L.owner !== me && !g.isStaff(ws.profile)) return lockInfo(ws, 'Area lock', L.owner, !!L.isPublic, (L.access || []).includes(me));
     L.access ||= [];
     g.dialogs.open(ws, { key: 'arealock', title: 'Edit area lock', icon: 'lock', rows: [
+      { t: 'input', name: 'title', label: 'Name of this place', value: L.title || '', max: 24, ph: 'Shown above the lock' },
       { t: 'note', text: `Protects ${L.x1 - L.x0 + 1} by ${L.y1 - L.y0 + 1} blocks, with the lock in the middle.` },
       { t: 'check', name: 'public', label: 'Let anyone build and break in this area', value: !!L.isPublic },
       { t: 'check', name: 'air', label: 'Protect blocks only, not empty space', value: !!L.air },
+      { t: 'check', name: 'calm', label: 'Keep monsters out', value: !!L.calm },
       ...accessRows(L.access), ...addRow(ws, L.access, L.owner),
+      ...(room.world.open && L.owner === me && (ws.profile.bases || []).length > 1 ? [{ t: 'buttons', items: [['share', 'Same people at all my locks']] }] : []),
       { t: 'heading', text: 'Blacklist' },
       ...((L.banned || []).length ? L.banned.map((n) => ({ t: 'player', name: n, sub: 'Can’t enter this area', btns: [[`allow:${n}`, 'Allow again']] })) : [{ t: 'note', text: 'Nobody. Use the Wrench on a player in this area to blacklist them.' }]),
     ], ok: 'Save', cancel: 'Close' }, (b, f) => {
       if (ws.roomRef !== room || !room.world.locks.includes(L) || (L.owner !== me && !g.isStaff(ws.profile))) return;
-      L.isPublic = f.bool('public'); L.air = f.bool('air'); edit(L.access, b, ws);
+      L.isPublic = f.bool('public'); L.air = f.bool('air'); L.calm = f.bool('calm'); L.title = g.cleanChat(f.str('title', 24)) || undefined; edit(L.access, b, ws);
       const [cmd, name] = b.split(':'); if (cmd === 'allow' || cmd === 'add') L.banned = (L.banned || []).filter((n) => n !== name);
+      if (b === 'share' && room.world.open && L.owner === me) g.say(ws, `✔ ${g.bases.share(ws, L)} other locks now have the same people and blacklist.`);
       room.markDirty(); g.broadcast(room, { t: 'lock_update', lock: L }); // who may pass its doors
       if (b === 'ok') g.say(ws, '✔ Lock saved.'); else areaLock(ws, x, y);
     });
   }
 
   // --- lists for the world menu ------------------------------------------------------------
-  function top() { return [...g.rooms.values()].filter((r) => r.members.size && !r.world.meta.jammed).sort((a, b) => b.members.size - a.members.size).slice(0, 12).map((r) => ({ name: r.world.name, players: r.members.size })); }
-  function sendList(ws) { g.send(ws, { t: 'worldlist', top: top(), mine: (ws.profile.worlds || []).slice(-24).reverse().map((name) => ({ name, players: g.rooms.has(name) ? g.rooms.get(name).members.size : 0 })), home: ws.profile.home || null, online: g.online().length }); }
+  function top() { return [...g.rooms.values()].filter((r) => r.members.size && !r.world.open && !r.world.meta.jammed).sort((a, b) => b.members.size - a.members.size).slice(0, 12).map((r) => ({ name: r.world.name, players: r.members.size })); }
+  function sendList(ws) { g.send(ws, { t: 'worldlist', top: top(), mine: (ws.profile.worlds || []).slice(-24).reverse().map((name) => ({ name, players: g.rooms.has(name) ? g.rooms.get(name).members.size : 0 })), home: ws.profile.home || null, open: g.rooms.has(OPEN) ? g.rooms.get(OPEN).members.size : 0, online: g.online().length }); }
   const publicMeta = (w) => ({ weather: w.meta.weather || null, bpm: w.meta.bpm || 100, noMusic: !!w.meta.noMusic, jammed: !!w.meta.jammed });
 
   function command(ws, cmd, parts) {

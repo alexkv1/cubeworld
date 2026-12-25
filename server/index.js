@@ -12,18 +12,20 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-import { World, WIDTH, HEIGHT } from './world.js';
+import { World } from './world.js';
+import { OPEN } from './openworld.js';
+import { makeOpenRoom } from './openroom.js';
 import {
   register, loadProfile, passwordMatches, passwordProblem, setPassword, BusyError,
   createSession, sessionValid, endSession, safeName, save as saveProfile, addItem, removeItem, hasItem,
   addGems, spendGems, roleRank, ROLES, canHold, slotsOf,
 } from './profiles.js';
 import { countryName } from './geo/country.js';
-import { lockAt, allowedAt, barredFrom, wallsFor } from '../shared/access.js';
-import { START, safeArea, isSafe } from './start.js';
+import { lockAt, allowedAt, barredFrom, wallsFor, lockArea, lockInWay, LOCK_GAP } from '../shared/access.js';
+import { START, safeArea, isSafe, tooCloseForLocks, NO_LOCKS } from './start.js';
 import { WORLDS_DIR, DATA_DIR, readJson, writeFileSafe } from './storage.js';
 import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
-import { createMotion, resetMotion, checkMove, canReach, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
+import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
 import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre } from '../shared/blocks.js';
 import { recycleValue } from '../shared/economy.js';
@@ -74,12 +76,13 @@ let nextPlayerId = 1;
 /** Signed-in players: lower-case name -> connection. One connection per account. */
 const online = new Map();
 
+const NICKNAMES = new Set(['WILDERNESS', 'THEWILDERNESS']); // of the Open World, as players call it
 function sanitizeWorldName(raw) {
   const n = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
-  return n || START;
+  return !n || (NICKNAMES.has(n) && !fs.existsSync(worldFile(n))) ? OPEN : n;
 }
 // Nobody has ever changed anything in this world, and nobody is in it.
-const isUnused = (name) => name !== START && !rooms.has(name) && !fs.existsSync(worldFile(name));
+const isUnused = (name) => name !== START && name !== OPEN && !rooms.has(name) && !fs.existsSync(worldFile(name));
 function worldFile(name) { return path.join(WORLDS_DIR, name + '.json'); }
 
 function loadOrCreateWorld(name) {
@@ -95,12 +98,31 @@ function loadOrCreateWorld(name) {
   }
 }
 
+// Finds the dropped things on a tile without going through all of them.
+class Drops extends Map {
+  constructor() { super(); this.cells = new Map(); }
+  set(id, d) {
+    const k = `${Math.floor(d.x)},${Math.floor(d.y)}`;
+    if (!this.cells.has(k)) this.cells.set(k, new Map());
+    this.cells.get(k).set(id, d); return super.set(id, d);
+  }
+  delete(id) {
+    const d = this.get(id); if (!d) return false;
+    const k = `${Math.floor(d.x)},${Math.floor(d.y)}`, cell = this.cells.get(k);
+    cell.delete(id); if (!cell.size) this.cells.delete(k);
+    return super.delete(id);
+  }
+  on(tx, ty) { const cell = this.cells.get(`${tx},${ty}`); return cell ? cell.values() : []; }
+}
+
+// The Open World has its own kind of room, see openroom.js.
 class Room {
   constructor({ world, drops }) {
     this.world = world;
     this.members = new Set();
-    this.drops = new Map();     // dropId -> { id, kind, item, count, x, y, z, born }
+    this.drops = new Drops();   // dropId -> { id, kind, item, count, x, y, z, born }
     this.nextDropId = 1;
+    this.maxDrops = MAX_DROPS;
     this.cracks = new Map();    // "x,y,layer" -> { blockId, hits, needed, last } (shared break progress)
     this.dirty = false;
     this.saveTimer = null;
@@ -119,11 +141,17 @@ class Room {
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => { this.saveTimer = null; if (this.dirty) this.save(); }, 4000);
   }
+  // Who hears a message, who is around x, and groups of [players, who sees them move].
+  audience() { return this.members; }
+  nearby() { return this.members; }
+  crowds() { return [[this.members, this.members]]; }
+  place() {}
+  tick() {}
 }
 
 function getRoom(name) {
   let room = rooms.get(name);
-  if (!room) { room = new Room(loadOrCreateWorld(name)); rooms.set(name, room); console.log(`[world] loaded ${name}`); }
+  if (!room) { room = name === OPEN ? new OpenRoom() : new Room(loadOrCreateWorld(name)); rooms.set(name, room); console.log(`[world] loaded ${name}`); }
   return room;
 }
 
@@ -154,9 +182,11 @@ function sendRaw(ws, data) {
   ws.send(data);
 }
 function send(ws, obj) { sendRaw(ws, JSON.stringify(obj)); }
-function broadcast(room, obj, except = null) {
+// `at`: the player or x where it happens. Only the Open World needs it, for
+// messages that don't hold an x or a player's id themselves.
+function broadcast(room, obj, except = null, at = null) {
   const data = JSON.stringify(obj);
-  for (const c of room.members) if (c !== except) sendRaw(c, data);
+  for (const c of room.audience(obj, at)) if (c !== except) sendRaw(c, data);
 }
 function sys(ws, text) { send(ws, { t: 'system', text }); }
 // For refusals that a held mouse button would repeat many times a second.
@@ -201,7 +231,6 @@ function gainXp(ws, n) {
 
 // --- permissions ---------------------------------------------------------
 function isStaff(profile) { return roleRank(profile.role) >= ROLES.mod; }
-function rectsOverlap(a, b) { return a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0; }
 // Can this player build/break at a specific tile? Area locks override the world.
 function canBuildAt(ws, x, y) {
   const w = ws.roomRef.world, p = ws.profile;
@@ -232,6 +261,7 @@ function barredAt(ws, x, y) {
 // then its position updates still describe the old place and are ignored.
 function teleport(ws, pos, options) {
   ws.player.pos = pos; ws.player.moved = true;
+  if (ws.roomRef) ws.roomRef.place(ws);
   resetMotion(ws.player.motion, pos, options);
   send(ws, { t: 'teleport', pos, n: ws.player.motion.n });
 }
@@ -243,9 +273,9 @@ function leaveRoom(ws) {
   features.left(ws);
   ws.roomRef = null;
   room.members.delete(ws);
-  broadcast(room, { t: 'leave', id: ws.player.id });
+  if (room.world.open) room.leave(ws); else broadcast(room, { t: 'leave', id: ws.player.id });
   if (room.members.size === 0) {
-    if (room.dirty || room.drops.size) room.save();
+    if (room.dirty || room.drops.size || room.world.open) room.save();
     clearTimeout(room.saveTimer);
     rooms.delete(room.world.name);
     console.log(`[world] unloaded ${room.world.name}`);
@@ -260,13 +290,14 @@ function refuseEntry(ws, reason, details = {}) {
 function enterWorld(ws, rawWorld) {
   const name = sanitizeWorldName(rawWorld);
   if (ws.roomRef && ws.roomRef.world.name === name) return;
-  if (rooms.has(name) && rooms.get(name).members.size >= MAX_PER_WORLD && !isStaff(ws.profile)) { refuseEntry(ws, `${name} is full right now. Try again in a moment.`, { full: true, world: name }); return; }
+  if (rooms.has(name) && rooms.get(name).members.size >= (name === OPEN ? MAX_PLAYERS : MAX_PER_WORLD) && !isStaff(ws.profile)) { refuseEntry(ws, `${name} is full right now. Try again in a moment.`, { full: true, world: name }); return; }
   const fresh = isUnused(name), room = getRoom(name);
   const no = features.refuseEntry(ws, name, room.world);
   if (no) { if (!room.members.size) rooms.delete(name); refuseEntry(ws, no); return; }
   leaveRoom(ws);
   ws.roomRef = room;
   const spawn = room.world.spawn;
+  if (room.world.open) { enterOpenWorld(ws, room); return; }
   ws.player.pos = [spawn.x, spawn.y];
   ws.player.facing = 1; ws.player.moved = false; ws.player.arrivedAt = null;
   resetMotion(ws.player.motion, ws.player.pos);
@@ -294,11 +325,37 @@ function enterWorld(ws, rawWorld) {
   features.entered(ws);
 }
 
+// Back to where the player left it, or to the Main Door. The columns follow the
+// 'init' message, as they will whenever the player moves on.
+function enterOpenWorld(ws, room) {
+  const w = room.world, spawn = w.spawn, last = ws.profile.openAt, pl = ws.player;
+  let resumed = false; pl.pos = [spawn.x, spawn.y];
+  if (Array.isArray(last) && last.every(Number.isFinite) && w.inBounds(...last)) {
+    room.load(last[0]);
+    // somebody may have built there since: look for room above
+    for (let up = 0; up < 12; up++) if (!bodyCollides(w, last[0], last[1] - up, { canPass: (x, y) => hasAccess(ws, x, y), walls: w.locks.filter((l) => barredFrom(l, ws.profile.name)) })) { pl.pos = [last[0], last[1] - up]; resumed = true; break; }
+  }
+  pl.facing = 1; pl.moved = false; pl.arrivedAt = null;
+  resetMotion(pl.motion, pl.pos);
+  pl.motion.checkpoints = [];
+  room.members.add(ws);
+  send(ws, {
+    t: 'init', fresh: false, id: pl.id, n: pl.motion.n,
+    world: { name: w.name, open: true, noLocks: isStaff(ws.profile) ? 0 : NO_LOCKS, minX: w.minX, maxX: w.maxX, h: w.h, owner: null, access: [], isPublic: true, signs: {}, doors: {}, ...features.initFields(room), tiles: {} },
+    spawn, at: pl.pos, resumed, safe: isStaff(ws.profile) ? null : safeArea(w),
+    players: [], drops: [], trees: [], locks: [], population: room.members.size,
+  });
+  room.enter(ws);
+  console.log(`[join] ${ws.profile.name} -> the wilderness (pop ${room.members.size})`);
+  features.entered(ws);
+}
+
 // --- block actions (2D: x, y + fg/bg layer) ------------------------------
 const MAX_STACK = 200; // Growtopia: a dropped stack holds up to 200
 const MAX_DROPS = 2000; // per world; the oldest make way
+function removeDrop(room, id) { const d = room.drops.get(id); if (d && room.drops.delete(id)) broadcast(room, { t: 'drop_despawn', id }, null, d.x); }
 function createDrop(room, kind, item, count, x, y) {
-  if (room.drops.size >= MAX_DROPS) { const oldest = room.drops.keys().next().value; room.drops.delete(oldest); broadcast(room, { t: 'drop_despawn', id: oldest }); }
+  if (room.drops.size >= room.maxDrops) removeDrop(room, room.drops.keys().next().value);
   const id = room.nextDropId++;
   const drop = { id, kind, item, count, x, y, born: Date.now() };
   room.drops.set(id, drop);
@@ -306,18 +363,15 @@ function createDrop(room, kind, item, count, x, y) {
 }
 // find a same-item stack on this tile that still has room
 function dropStackAt(room, item, tx, ty) {
-  for (const d of room.drops.values())
-    if (d.kind === 'item' && d.item === item && Math.floor(d.x) === tx && Math.floor(d.y) === ty && d.count < MAX_STACK) return d;
+  for (const d of room.drops.on(tx, ty)) if (d.kind === 'item' && d.item === item && d.count < MAX_STACK) return d;
   return null;
 }
 function spawnDrop(room, kind, item, count, x, y) {
   const tx = Math.floor(x), ty = Math.floor(y);
   if (kind === 'gem') {
     // gems all merge into one pile per tile (Growtopia: pile colour/size by amount)
-    for (const d of room.drops.values()) {
-      if (d.kind === 'gem' && Math.floor(d.x) === tx && Math.floor(d.y) === ty) {
-        d.count += count; broadcast(room, { t: 'drop_update', id: d.id, count: d.count }); return;
-      }
+    for (const d of room.drops.on(tx, ty)) {
+      if (d.kind === 'gem') { d.count += count; broadcast(room, { t: 'drop_update', id: d.id, count: d.count }, null, x); return; }
     }
     broadcast(room, { t: 'drop_spawn', e: createDrop(room, 'gem', null, count, tx + 0.5, ty + 0.5) }); return;
   }
@@ -326,7 +380,7 @@ function spawnDrop(room, kind, item, count, x, y) {
   const existing = dropStackAt(room, item, tx, ty);
   if (existing) {
     const add = Math.min(MAX_STACK - existing.count, count); existing.count += add; count -= add;
-    broadcast(room, { t: 'drop_update', id: existing.id, count: existing.count });
+    broadcast(room, { t: 'drop_update', id: existing.id, count: existing.count }, null, x);
   }
   while (count > 0) { const n = Math.min(MAX_STACK, count); count -= n; broadcast(room, { t: 'drop_spawn', e: createDrop(room, 'item', item, n, tx + 0.5, ty + 0.5) }); }
 }
@@ -337,7 +391,7 @@ function protectedBlock(cur) { return isUnbreakable(cur) || ['maindoor', 'worldl
 function bulkSet(room, ws, cells, layer) {
   const w = room.world, changed = [];
   for (const [x, y, type] of cells) {
-    if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) continue;
+    if (!w.inBounds(x, y)) continue;
     if (protectedBlock(w.get(x, y, layer)) || (layer === 'fg' && w.tiles[`${x},${y}`])) continue;
     w.set(x, y, type, layer);
     changed.push([x, y, type]);
@@ -358,6 +412,8 @@ function canBreakAt(ws, x, y, layer, cur) {
   if (special === 'lock') {
     const L = w.locks.find((l) => l.x === x && l.y === y);
     if (L && L.owner !== ws.profile.name && !isStaff(ws.profile)) return { ok: false, msg: `Only ${L.owner} can remove this lock.` };
+    const full = w.open && L && features.bases.full(w, L);
+    if (full) return { ok: false, msg: full };
     return { ok: true };
   }
   if (!canBuildAt(ws, x, y)) return { ok: false, msg: lockedText(ws, x, y) };
@@ -378,7 +434,7 @@ function applyBreak(ws, x, y, layer) {
     broadcast(room, { t: 'system', text: `${ws.profile.name} removed the World Lock. The world is open!` });
   } else if (special === 'lock') {
     const i = w.locks.findIndex((L) => L.x === x && L.y === y);
-    if (i >= 0) { const L = w.locks[i]; w.locks.splice(i, 1); broadcast(room, { t: 'lock_remove', id: L.id }); broadcast(room, { t: 'system', text: `${ws.profile.name} removed a ${getItem(cur).name}.` }); }
+    if (i >= 0) { const L = w.locks[i]; w.locks.splice(i, 1); if (w.open) features.bases.remove(L); broadcast(room, { t: 'lock_remove', id: L.id }, null, x); broadcast(room, { t: 'system', text: `${ws.profile.name} removed a ${getItem(cur).name}.` }, null, x); }
   }
   // clean up per-tile metadata
   const mk = `${x},${y}`;
@@ -413,7 +469,7 @@ function applyBreak(ws, x, y, layer) {
 // (Blocks only ever break through handleHit, one punch at a time.)
 function handleBreak(ws, x, y) {
   const room = ws.roomRef; if (!room) return;
-  if (blockSpecial(room.world.get(x, y, 'fg')) === 'maindoor' && inReach(ws, x, y)) { leaveRoom(ws); send(ws, { t: 'exited' }); }
+  if (inReach(ws, x, y) && blockSpecial(room.world.get(x, y, 'fg')) === 'maindoor') { leaveRoom(ws); send(ws, { t: 'exited' }); }
 }
 
 // A held punch: shared, server-authoritative crack. Everyone's hits add up and
@@ -422,10 +478,10 @@ function handleHit(ws, x, y, layer) {
   const room = ws.roomRef; if (!room) return;
   layer = layer === 'bg' ? 'bg' : 'fg';
   const w = room.world;
+  if (!inReach(ws, x, y)) return;
   const cur = w.get(x, y, layer);
   if (cur === 0) return;
   if (layer === 'fg' && blockSpecial(cur) === 'maindoor') return; // exit is a click, not a punch
-  if (!inReach(ws, x, y)) return;
   // dice, weather machines and the like react once per punch, not to a held button
   const at = `${x},${y}`, last = ws.lastHit, nowMs = Date.now();
   if (layer === 'fg' && (!last || last.at !== at || nowMs - last.t > 700)) features.punched(ws, x, y, cur);
@@ -452,19 +508,24 @@ function handlePlace(ws, x, y, item, layer) {
   const def = getItem(item);
   if (!def || def.kind !== 'block') return;
   if (!hasItem(ws.profile, item, 1)) { send(ws, { t: 'system', text: "You don't have that block." }); return; }
-  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT || !inReach(ws, x, y)) return;
+  if (!w.inBounds(x, y) || !inReach(ws, x, y)) return;
   if (w.get(x, y, layer) !== 0) return; // occupied
   if (layer === 'bg' && blockSpecial(item)) { notice(ws, `${def.name} can't go in the background.`); return; }
   if (layer === 'fg') {
     if (w.trees.some((t) => t.x === x && t.y === y)) { notice(ws, 'A tree is growing there.'); return; }
     if (isSolid(item)) {
       if (x === Math.floor(w.spawn.x) && y < w.spawn.y && y >= w.spawn.y - 2) { notice(ws, 'Keep the space above the Main Door clear.'); return; }
-      for (const c of room.members) if (!c.player.ghost && bodyOverlapsTile(c.player.pos, x, y)) { if (c !== ws) notice(ws, 'Someone is standing there.'); return; }
+      for (const c of room.nearby(x)) if (!c.player.ghost && bodyOverlapsTile(c.player.pos, x, y)) { if (c !== ws) notice(ws, 'Someone is standing there.'); return; }
     }
   }
 
   const special = layer === 'fg' ? blockSpecial(item) : null;
   if ((special === 'worldlock' || special === 'lock') && w.name === START && !isStaff(ws.profile)) { notice(ws, 'START belongs to everyone, so locks don’t work here.'); return; }
+  if (w.open && layer === 'fg') {
+    const no = special === 'worldlock' ? 'The wilderness belongs to everyone. Use a Small, Big or Huge Lock here, or make a world of your own.'
+      : features.bases.refuse(ws, x, y, special, isStaff(ws.profile) ? false : tooCloseForLocks(w, x));
+    if (no) { notice(ws, no); return; }
+  }
   if (special === 'worldlock') {
     // Growtopia rule: only ONE World Lock per world.
     if (w.owner) {
@@ -476,14 +537,12 @@ function handlePlace(ws, x, y, item, layer) {
     broadcast(room, { t: 'system', text: `${ws.profile.name} locked the world! It's now theirs.` });
   } else if (special === 'lock') {
     if (!canBuildAt(ws, x, y)) { send(ws, { t: 'system', text: 'You can’t place a lock here.' }); return; }
-    const r = getBlockDef(item).lockR || 2;
-    // keep a true (2r+1)×(2r+1) square even at world edges (Growtopia-style)
-    const bounds = { x0: x - r, y0: y - r, x1: x + r, y1: y + r };
-    for (const L of w.locks) if (rectsOverlap(bounds, L)) { send(ws, { t: 'system', text: `That overlaps ${L.owner}'s lock.` }); return; }
+    const bounds = lockArea(x, y, getBlockDef(item).lockR || 2), near = lockInWay(w, w.locks, ws.profile.name, bounds);
+    if (near) { notice(ws, near.owner === ws.profile.name ? 'That overlaps your other lock. They can stand side by side.' : `That is too close to ${near.owner}’s lock.${w.open ? ` Leave ${LOCK_GAP} blocks between them.` : ''}`); return; }
     const lock = { id: w.nextEntityId++, type: getBlockDef(item).lockType, owner: ws.profile.name, x, y, ...bounds, access: [] };
-    w.locks.push(lock);
+    w.locks.push(lock); if (w.open) features.bases.add(ws, lock);
     broadcast(room, { t: 'lock_add', lock });
-    broadcast(room, { t: 'system', text: `${ws.profile.name} placed a ${def.name} — area protected.` });
+    broadcast(room, { t: 'system', text: `${ws.profile.name} placed a ${def.name} — area protected.` }, null, x);
   } else if (!canBuildAt(ws, x, y)) {
     notice(ws, lockedText(ws, x, y)); return;
   }
@@ -502,7 +561,7 @@ function handlePlant(ws, x, y, seed) {
   const room = ws.roomRef; if (!room) return;
   const w = room.world;
   if (!isSeedId(seed) || !getItem(seed)) return;
-  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT || !inReach(ws, x, y)) return;
+  if (!w.inBounds(x, y) || !inReach(ws, x, y)) return;
   if (!canBuildAt(ws, x, y)) { notice(ws, lockedText(ws, x, y)); return; }
   if (!hasItem(ws.profile, seed, 1)) return;
   if (w.get(x, y, 'fg') !== 0) return; // trees occupy an empty foreground tile
@@ -521,7 +580,7 @@ function handlePlant(ws, x, y, seed) {
       existing.planted = Date.now();
       existing.growSeconds = growSecondsFor(newBlock);
       broadcast(room, { t: 'tree_update', ...treeView(existing) });
-      broadcast(room, { t: 'system', text: `✦ ${ws.profile.name} spliced ${getItem(existingSeed).name} + ${getItem(seed).name} → ${getItem(result).name}!` });
+      broadcast(room, { t: 'system', text: `✦ ${ws.profile.name} spliced ${getItem(existingSeed).name} + ${getItem(seed).name} → ${getItem(result).name}!` }, null, x);
       room.markDirty(); sendMe(ws); gainXp(ws, 15); features.track(ws, 'splice');
     } else {
       send(ws, { t: 'system', text: "Those seeds can't be spliced. (seed returned)" });
@@ -551,7 +610,7 @@ function handleHarvest(ws, entityId) {
   if (progress < 1) { send(ws, { t: 'system', text: 'That tree is still growing.' }); return; }
 
   w.trees.splice(i, 1);
-  broadcast(room, { t: 'tree_remove', id: entityId });
+  broadcast(room, { t: 'tree_remove', id: entityId }, null, tree.x);
 
   const seed = getItem(seedIdFor(tree.blockId));
   const rarity = seed ? seed.rarity : 1;
@@ -611,7 +670,10 @@ function travel(ws, x, y, to) {
 // Puts a player in the first door with this label that `ok` accepts.
 function arriveAt(ws, label, ok) {
   const w = ws.roomRef.world;
-  for (const [k, d] of Object.entries(w.doors)) {
+  const far = (k) => Math.abs(parseInt(k, 10) - ws.player.pos[0]);
+  let doors = Object.entries(w.doors); // the nearest one in the Open World, as strangers may use the same label
+  if (w.open) doors = doors.filter(([k]) => far(k) <= 60).sort((a, b) => far(a[0]) - far(b[0]));
+  for (const [k, d] of doors) {
     if (!d.label || d.label.toLowerCase() !== label.trim().toLowerCase() || !ok(k, d)) continue;
     const [dx, dy] = k.split(',').map(Number);
     if (barredAt(ws, dx, dy)) { sys(ws, 'You are not welcome in that area.'); return true; }
@@ -675,7 +737,7 @@ function handleDrop(ws, item, count) {
   const have = ws.profile.inventory[item] || 0;
   count = Math.max(1, Math.min(have, count | 0 || 1));
   const x = ws.player.pos[0] + ws.player.facing * 0.6, y = ws.player.pos[1] - 0.3;
-  if (x < 0 || x >= WIDTH || isSolid(room.world.get(Math.floor(x), Math.floor(y), 'fg'))) { notice(ws, "There's no room to drop that here."); return; }
+  if (!room.world.inBounds(Math.floor(x), 0) || isSolid(room.world.get(Math.floor(x), Math.floor(y), 'fg'))) { notice(ws, "There's no room to drop that here."); return; }
   if (count <= 0 || !removeItem(ws.profile, item, count)) return;
   spawnDrop(room, 'item', item, count, x, y);
   room.markDirty();
@@ -751,7 +813,7 @@ function handleChat(ws, text) {
   const isOwner = w.owner === ws.profile.name;
   text = features.cleanChat(text); if (!text) return;
   const line = { t: 'chat', id: ws.player.id, name: ws.profile.name, role: ws.profile.role, owner: isOwner, text };
-  for (const c of room.members) if (features.hears(c, ws.profile.name)) send(c, line);
+  for (const c of room.audience(line, ws)) if (features.hears(c, ws.profile.name)) send(c, line);
 }
 
 function handleCommand(ws, line) {
@@ -769,7 +831,7 @@ function handleCommand(ws, line) {
   if (features.command(ws, cmd, parts, line.trim().slice(cmd.length).trim())) return;
   switch (cmd) {
     case 'help': {
-      let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /access /msg <name> <text> /r <text> /friends /trade <name> /guild /g <text> /home /top /respawn /emotes /event';
+      let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /access /msg <name> <text> /r <text> /friends /trade <name> /guild /g <text> /home /top /respawn /base /emotes /event';
       if (room && room.world.owner && canBuildAt(ws, 0, 0)) h += ' | WORLD: /kick /pull /ban /uba <name>';
       if (roleRank(p.role) >= ROLES.mod) h += ' | MOD: /kick /mute <name> [sec] /unmute <name> /tp <name> /bring <name> /ghost /ban <name> [hours] [reason] /unban <name>';
       if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /give /grant /setrole /resetpw <name> /broadcast /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
@@ -778,12 +840,13 @@ function handleCommand(ws, line) {
     }
     case 'who': {
       if (!room) break;
-      const names = [...room.members].map((c) => c.profile.name + (c.profile.role !== 'player' ? `(${c.profile.role})` : ''));
-      sys(`In ${room.world.name} (${names.length}): ${names.join(', ')}`);
+      const around = room.world.open ? [...room.audience({}, ws)] : [...room.members];
+      const names = around.map((c) => c.profile.name + (c.profile.role !== 'player' ? `(${c.profile.role})` : ''));
+      sys(room.world.open ? `Near you (${names.length} of ${room.members.size} in the wilderness): ${names.join(', ')}` : `In ${room.world.name} (${names.length}): ${names.join(', ')}`);
       break;
     }
     case 'gems': sys(`You have ${p.gems} gems. (Level ${levelFor(p.xp || 0)})`); break;
-    case 'where': sys(room ? `You are in ${room.world.name}${room.world.owner ? ', owned by ' + room.world.owner : ' (unclaimed)'}.` : 'Nowhere.'); break;
+    case 'where': sys(room && room.world.open ? `You are in the wilderness, ${features.bases.where(ws.player.pos[0])}.` : room ? `You are in ${room.world.name}${room.world.owner ? ', owned by ' + room.world.owner : ' (unclaimed)'}.` : 'Nowhere.'); break;
     case 'warp': case 'world': { if (parts[1]) enterWorld(ws, parts[1]); else sys('Usage: /warp <WORLD>'); break; }
     case 'access': {
       if (!room) break;
@@ -807,7 +870,7 @@ function handleCommand(ws, line) {
       }
       break;
     }
-    case 'me': { if (getMute(p.name)) { sys('You are muted.'); break; } if (room && parts.length > 1) broadcast(room, { t: 'system', text: `* ${p.name} ${parts.slice(1).join(' ')}` }); break; }
+    case 'me': { if (getMute(p.name)) { sys('You are muted.'); break; } if (room && parts.length > 1) broadcast(room, { t: 'system', text: `* ${p.name} ${parts.slice(1).join(' ')}` }, null, ws); break; }
     case 'ghost': {
       if (roleRank(p.role) < ROLES.mod) { sys('No permission.'); break; }
       setGhost(ws, !ws.player.ghost);
@@ -839,8 +902,7 @@ function handleCommand(ws, line) {
       const target = findByName(parts[1]);
       if (!target) { sys('Player not found.'); break; }
       if (!outranks(target.profile)) break;
-      send(target, { t: 'system', text: `You were kicked by ${p.name}.` });
-      if (target.roomRef) enterWorld(target, 'START');
+      leaveRoom(target); send(target, { t: 'exited', reason: `You were kicked by ${p.name}.` });
       sys(`Kicked ${target.profile.name}.`);
       break;
     }
@@ -990,10 +1052,10 @@ function handleCommand(ws, line) {
       const drops = [];
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
         const x = px + dx, y = py + dy;
-        if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) continue;
+        if (!w.inBounds(x, y)) continue;
         drops.push(createDrop(room, 'item', id, per, x + 0.5, y + 0.5)); // one stack per tile
       }
-      if (drops.length) broadcast(room, { t: 'drop_bulk', drops });
+      if (drops.length) broadcast(room, { t: 'drop_bulk', drops }, null, ws);
       sys(`Dropped ${getItem(id).name} ×${per} on ${drops.length} tiles in a ${r * 2 + 1}×${r * 2 + 1} grid.`);
       break;
     }
@@ -1146,7 +1208,7 @@ function handleMove(ws, m) {
 
   const facing = m.facing < 0 ? -1 : 1;
   if (to[0] !== pl.pos[0] || to[1] !== pl.pos[1] || facing !== pl.facing) pl.moved = true;
-  pl.pos = to; pl.facing = facing; features.moved(ws); pl.held = m.held | 0;
+  pl.pos = to; pl.facing = facing; room.place(ws); features.moved(ws); pl.held = m.held | 0;
   if (m.anim && m.anim.punch) { pl.punch = [finite(m.anim.pa, -10, 10, 0), finite(m.anim.pd, 0, REACH, 1)]; pl.moved = true; }
   if (pl.arrivedAt) { const [ax, ay] = pl.arrivedAt.split(',').map(Number); if (!bodyOverlapsTile(to, ax, ay)) pl.arrivedAt = null; }
 }
@@ -1171,9 +1233,9 @@ const stats = { corrections: 0 };
 // Everyone's movement goes out together, 15 times a second, instead of one
 // message per player per step: with n players that is n messages, not n².
 function sendMoves() {
-  for (const room of rooms.values()) {
+  for (const room of rooms.values()) for (const [movers, viewers] of room.crowds()) {
     const p = [];
-    for (const c of room.members) {
+    for (const c of movers) {
       const pl = c.player;
       if (!pl.moved && !pl.wasMoving) continue; // one extra update after stopping, so walking animations end
       const row = [pl.id, Math.round(pl.pos[0] * 1000) / 1000, Math.round(pl.pos[1] * 1000) / 1000, pl.facing];
@@ -1181,15 +1243,18 @@ function sendMoves() {
       p.push(row);
       pl.wasMoving = pl.moved; pl.moved = false; pl.punch = null;
     }
-    if (p.length && room.members.size > 1) broadcast(room, { t: 'moves', p });
+    if (!p.length || viewers.size < 2) continue;
+    const data = JSON.stringify({ t: 'moves', p }); for (const c of viewers) sendRaw(c, data);
   }
 }
 
 // --- features (server/features/) -------------------------------------------
 const features = makeFeatures({
   send, broadcast, find: findByName, findProfile, online: () => [...online.values()], rooms, enterWorld, leaveRoom, teleport, travel, knock: (ws) => knock(ws.player.motion, ws.player.pos),
-  near: inReach, barredAt, canBuildAt, outranks: (a, b) => roleRank(a.role) > roleRank(b.role), country: (ws) => countryName(ws.ip), bulkSet, despawnDrop: (room, id) => { if (room.drops.delete(id)) broadcast(room, { t: 'drop_despawn', id }); }, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
+  near: inReach, barredAt, canBuildAt, outranks: (a, b) => roleRank(a.role) > roleRank(b.role), country: (ws) => countryName(ws.ip), bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
 });
+
+const OpenRoom = makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot: playerSnapshot, treeView, tilesIn: features.publicTiles, mobsIn: features.mobsIn });
 
 // --- connection ----------------------------------------------------------
 const HANDLERS = {
@@ -1269,16 +1334,17 @@ every(300, 'world', () => {
   const now = Date.now();
   features.tick(now);
   for (const room of rooms.values()) {
+    room.tick(now);
     // drops: pickup on contact, despawn after 180s
     for (const [id, d] of room.drops) {
-      if (now - d.born > 180000) { room.drops.delete(id); broadcast(room, { t: 'drop_despawn', id }); continue; }
+      if (now - d.born > 180000) { removeDrop(room, id); continue; }
       if (now - d.born < 400) continue; // brief grace so the dropper doesn't instantly grab
       // buried under a solid foreground block -> can't be collected (Growtopia)
       if (isSolid(room.world.get(Math.floor(d.x), Math.floor(d.y), 'fg'))) continue;
       // drop cell AABB (centered on its tile)
       const dL = d.x - DROP_HALF, dR = d.x + DROP_HALF, dT = d.y - DROP_HALF, dB = d.y + DROP_HALF;
       let picker = null, best = Infinity;
-      for (const c of room.members) {
+      for (const c of room.nearby(d.x)) {
         if (c.player.ghost) continue; // ghosts can't pick things up
         const px = c.player.pos[0], py = c.player.pos[1]; // py = feet; body spans [py-P_H, py]
         // must actually touch: player hitbox overlaps the drop's cell
@@ -1292,7 +1358,7 @@ every(300, 'world', () => {
         room.drops.delete(id);
         if (d.kind === 'gem') { addGems(picker.profile, d.count); }
         else { addItem(picker.profile, d.item, d.count); }
-        broadcast(room, { t: 'drop_pickup', id, by: picker.player.id });
+        broadcast(room, { t: 'drop_pickup', id, by: picker.player.id }, null, d.x);
         room.markDirty();
         sendMe(picker);
       }

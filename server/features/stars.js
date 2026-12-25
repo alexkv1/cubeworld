@@ -9,7 +9,6 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 
 export function makeStars(g, now = Date.now) {
   let due = now() + FIRST, star = null; // star: { room, mob, x }
-  const place = (x) => { const n = Math.round(Math.abs(x)); return `${n.toLocaleString('en')} blocks ${x < 0 ? 'left' : 'right'} of the Main Door`; };
   const tell = (room, to = null) => { const m = { t: 'star', at: star ? star.x : null }; if (to) g.send(to, m); else for (const c of room.members) g.send(c, m); };
 
   // The open ground at column x, or null if someone has locked or roofed it.
@@ -17,7 +16,7 @@ export function makeStars(g, now = Date.now) {
     let y = w.surfaceAt(x) - 1;
     for (let i = 0; i < 12 && isSolid(w.get(x, y, 'fg')); i++) y--;
     for (let i = 0; i < 12 && !isSolid(w.get(x, y + 1, 'fg')); i++) y++;
-    if (isSolid(w.get(x, y, 'fg')) || !isSolid(w.get(x, y + 1, 'fg')) || lockAt(w.locks, x, y)) return null;
+    if (w.get(x, y, 'fg') || !isSolid(w.get(x, y + 1, 'fg')) || lockAt(w.locks, x, y)) return null;
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [-1, -1], [1, -1]]) if (isSolid(w.get(x + dx, y + dy, 'fg'))) return null;
     return y;
   }
@@ -29,7 +28,7 @@ export function makeStars(g, now = Date.now) {
       room.load(x, 0); const y = ground(w, x); if (y === null) continue;
       const mob = g.mobs.add(room, 'star', x + 0.5, y + 1, g.mobs.levelAt(w, x, 0)); mob.until = now() + STAYS;
       star = { room, mob, x: x + 0.5 }; tell(room);
-      for (const c of room.members) g.say(c, `🌠 A star fell ${place(x)}! Break it together and share the treasure.`);
+      for (const c of room.members) g.say(c, `🌠 A star fell ${g.bases.where(x + 0.5)}! Break it together and share the treasure.`);
       return true;
     }
     return false;
@@ -37,7 +36,7 @@ export function makeStars(g, now = Date.now) {
   function tick(t) {
     if (star) {
       const { room, mob } = star;
-      if (!room.mobs || !room.mobs.has(mob.id)) { star = null; due = t + EVERY + Math.random() * SPREAD; tell(room); return; }
+      if (g.rooms.get(room.world.name) !== room || !room.mobs || !room.mobs.has(mob.id)) { star = null; due = t + EVERY + Math.random() * SPREAD; tell(room); return; }
       if (!mob.guarded) { // the guards wake when somebody gets close
         const c = g.mobs.targets(room.nearby(mob.x)).find((o) => Math.hypot(o.player.pos[0] - mob.x, o.player.pos[1] - mob.y) < 12);
         if (c) { mob.guarded = true; for (const dx of [-1.6, 1.6, 0]) g.mobs.add(room, dx ? 'slime' : 'bat', mob.x + dx, mob.y - (dx ? 0.1 : 1.8), mob.lv + 1); }
@@ -51,7 +50,8 @@ export function makeStars(g, now = Date.now) {
     }
   }
   return {
-    tick, entered: (ws) => { if (ws.roomRef.world.open) tell(ws.roomRef, ws); },
+    tick, near: (x, y) => !!star && Math.hypot(star.x - x, star.mob.y - y) < 24, // nobody may lock it away
+    entered: (ws) => { if (ws.roomRef.world.open) tell(ws.roomRef, ws); },
     command(ws, cmd) { // admins can call one down to try it out
       if (cmd !== 'star') return false;
       if (ws.profile.role !== 'admin') g.say(ws, 'No permission.');

@@ -1,0 +1,85 @@
+// What happens in the wilderness: ore, the Furnace, fallen stars, and locks that suit a base.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { makeServer, Player, sleep } from './harness.js';
+import { SMALL_LOCK, FURNACE, ORE } from '../shared/blocks.js';
+import { getItem, IRON_BAR, IRON_SWORD, STAR_SHARD, STAR_SWORD, DIAMOND_SWORD } from '../shared/items.js';
+import { MOBS, attackPower } from '../shared/mobs.js';
+import { SMELTING } from '../shared/recipes.js';
+
+const ADMIN = 'wilderness-admin';
+const server = makeServer(31000 + (process.pid % 9000), { ADMIN_CODE: ADMIN });
+before(() => server.start());
+after(() => server.end());
+process.env.WORLDS_DIR = process.env.DATA_DIR = fs.mkdtempSync('/tmp/cw-wild-');
+const { surfaceAt, OpenWorld } = await import('../server/openworld.js');
+after(() => fs.rmSync(process.env.WORLDS_DIR, { recursive: true, force: true }));
+
+const land = new OpenWorld();
+const file = (name) => path.join(server.dir, 'players', name.toLowerCase() + '.json');
+async function settler(name, x, items = {}) {
+  const first = await Player.join(server, name); await first.close(); await sleep(60);
+  const p = JSON.parse(fs.readFileSync(file(name))); Object.assign(p.inventory, items); p.openAt = [x + 0.5, surfaceAt(x) - 0.001];
+  fs.writeFileSync(file(name), JSON.stringify(p)); return Player.join(server, name, 'OPENWORLD');
+}
+function flatNear(from) {
+  const ok = (x, y) => { land.loadAround(x, 1, () => {}); return surfaceAt(x) === y && [1, 2, 3, 4, 5, 6].every((up) => !land.get(x, y - up) && !land.get(x, y - up, 'bg')) && !land.trees.some((t) => t.x === x); };
+  for (let x = from; ; x++) if (Array.from({ length: 9 }, (_, i) => ok(x - 4 + i, surfaceAt(x))).every(Boolean)) return x;
+}
+async function put(p, x, y, item) { p.send({ t: 'place', x, y, item, layer: 'fg' }); await p.quiet(120); }
+async function wrench(p, x, y) { const from = p.log.length; p.send({ t: 'wrench', x, y }); return p.wait((m) => m.t === 'dialog', from); }
+async function press(p, d, button, fields = {}) { const from = p.log.length; p.send({ t: 'dialog', id: d.id, button, fields }); await p.quiet(120); return p.log.slice(from).filter((m) => m.t === 'dialog').at(-1); }
+
+test('every forged thing can be made, and each needs more than the last', () => {
+  for (const r of SMELTING) { assert.ok(getItem(r.output[0])); for (const [id, n] of r.inputs) assert.ok(getItem(id) && n > 0); }
+  assert.ok(attackPower({ hand: STAR_SWORD }, getItem) > attackPower({ hand: DIAMOND_SWORD }, getItem));
+  assert.ok(attackPower({ hand: DIAMOND_SWORD }, getItem) > attackPower({ hand: IRON_SWORD }, getItem));
+});
+
+test('the Furnace takes ore and gives bars, and nothing for free', async () => {
+  const x = flatNear(500), y = surfaceAt(x) - 1, p = await settler('Smith', x, { [FURNACE]: 1, [ORE.iron]: 11, [ORE.coal]: 5, 6: 4 });
+  await put(p, x + 1, y, FURNACE); let d = await wrench(p, x + 1, y); assert.equal(d.key, 'furnace');
+  d = await press(p, d, 'times:5'); d = await press(p, d, 'make:0');
+  assert.equal(p.me.inventory[IRON_BAR], 5); assert.equal(p.me.inventory[ORE.iron], 1); assert.equal(p.me.inventory[ORE.coal] || 0, 0);
+  const old = d; d = await press(p, d, 'make:0'); assert.equal(p.me.inventory[IRON_BAR], 5, 'not without ore');
+  await press(p, old, 'make:0'); assert.equal(p.me.inventory[IRON_BAR], 5, 'an old dialog does nothing');
+  d = await wrench(p, x + 1, y); for (const bad of ['make:4', 'make:99', 'make:-1', 'make:x', 'times:1000', 'tab:none']) { await press(p, d, bad); d = await wrench(p, x + 1, y); }
+  assert.equal(p.me.inventory[IRON_BAR], 5); assert.ok(!p.me.inventory[IRON_SWORD]); assert.equal(p.me.stats?.smelt ?? 5, 5);
+  await p.close();
+});
+
+test('a star falls for everybody, nobody can lock it away, and helpers share it', async () => {
+  const x = flatNear(700), a = await settler('Gazer', x, { [SMALL_LOCK]: 1 }), b = await settler('Friend', x);
+  assert.match((await b.chat('/star')).text, /No permission/);
+  a.send({ t: 'chat', text: `/admin ${ADMIN}` }); await a.quiet(150);
+  let from = b.log.length; a.send({ t: 'chat', text: '/star' });
+  const at = (await b.wait((m) => m.t === 'star' && m.at !== null, from)).at; assert.ok(Math.abs(at - x) > 45 && Math.abs(at - x) < 135);
+  const late = await Player.join(server, 'Late', 'OPENWORLD'); assert.equal(late.log.find((m) => m.t === 'star').at, at, 'told on arrival');
+  // go there and break it
+  const gx = Math.floor(at), side = 1; await a.close(); await sleep(80);
+  const p = JSON.parse(fs.readFileSync(file('Gazer'))); p.openAt = [gx + side + 0.5, surfaceAt(gx + side) - 0.001]; p.equipped.hand = 647; p.inventory[647] = 1; fs.writeFileSync(file('Gazer'), JSON.stringify(p));
+  const g = await Player.join(server, 'Gazer', 'OPENWORLD'); const star = (await g.wait((m) => m.t === 'col' && m.mobs.some((k) => k.k === 'star'), 0)).mobs.find((k) => k.k === 'star');
+  assert.ok(star.max >= MOBS.star.hp); from = g.log.length;
+  await put(g, gx + side, surfaceAt(gx + side) - 1, SMALL_LOCK); assert.ok(!g.log.slice(from).some((m) => m.t === 'lock_add'));
+  for (let i = 0; i < 60 && !g.log.some((m) => m.t === 'mobgone' && m.id === star.id); i++) { g.send({ t: 'strike', mob: star.id }); await sleep(420); }
+  assert.ok(g.log.some((m) => m.t === 'mobgone' && m.id === star.id && m.dead)); await g.quiet(200);
+  assert.ok(g.me.inventory[STAR_SHARD] >= 1); assert.equal(late.me.inventory[STAR_SHARD] || 0, 0, 'only those who helped');
+  await late.wait((m) => m.t === 'star' && m.at === null, 0);
+  for (const q of [g, b, late]) await q.close();
+});
+
+test('locks: a name, no monsters inside, and the same people at every lock', async () => {
+  const x = flatNear(1300), y = surfaceAt(x) - 1, far = flatNear(x + 40), o = await settler('Baser', x, { [SMALL_LOCK]: 2, 3: 3 });
+  await put(o, x + 1, y, SMALL_LOCK); await o.close(); await sleep(80);
+  const p = JSON.parse(fs.readFileSync(file('Baser'))); p.openAt = [far + 0.5, surfaceAt(far) - 0.001]; fs.writeFileSync(file('Baser'), JSON.stringify(p));
+  const q = await Player.join(server, 'Baser', 'OPENWORLD'), pal = await settler('Pal', far); await put(q, far + 1, surfaceAt(far) - 1, SMALL_LOCK);
+  let d = await wrench(q, far + 1, surfaceAt(far) - 1); d = await press(q, d, 'add:Pal', { title: 'Sunny Hill', calm: true }); const from = q.log.length; await press(q, d, 'share', { title: 'Sunny Hill', calm: true });
+  const got = q.log.slice(from).filter((m) => m.t === 'lock_update').map((m) => m.lock);
+  assert.ok(got.some((l) => l.x === far + 1 && l.title === 'Sunny Hill' && l.calm)); assert.ok(q.log.slice(from).some((m) => m.t === 'system' && /1 other lock/.test(m.text)));
+  await put(q, far - 2, surfaceAt(far) - 1, 3); // so that it can only appear inside
+  await q.chat(`/admin ${ADMIN}`); const before = q.log.length; q.send({ t: 'chat', text: '/mob slime' }); await q.quiet(400);
+  const born = q.log.find((m, i) => i >= before && m.t === 'mob' && m.k === 'slime' && Math.abs(m.x - far) < 3); assert.ok(born && q.log.some((m) => m.t === 'mobgone' && m.id === born.id), 'no monster stays inside');
+  await q.close(); await pal.close();
+});
