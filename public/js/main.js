@@ -8,6 +8,8 @@ import { Particles } from '/js/particles.js';
 import { drawSky } from '/js/art/sky.js';
 import { setTileScale, blockCanvas } from '/js/textures.js';
 import { play } from '/js/sound.js';
+import { settings, calm } from '/js/settings.js';
+import { drawBackdrop } from '/js/backdrop.js';
 import { Net, savedSession } from '/js/net.js';
 import { HUD } from '/js/ui.js';
 import { Features } from '/js/features.js';
@@ -18,6 +20,7 @@ let TILE = 50; // tile size in CSS pixels; smaller on phones, see resize()
 const REACH = 5;
 const HIT_INTERVAL = 0.18;
 const MOVE_HZ = 15;
+const SIGNED_IN_ELSEWHERE = 4001; // close code
 
 class Game {
   constructor() {
@@ -44,18 +47,21 @@ class Game {
       onEquip: (id) => this.net.send({ t: 'equip', item: id }),
       onDrop: (id, count) => this.net.send({ t: 'drop', item: id, count }),
       onConvert: (id) => this.net.send({ t: 'convert', item: id }),
-      onRecycle: (id) => this.net.send({ t: 'recycle', item: id }),
-      onEnterWorld: (w) => { this.hud.hideWorldMenu(); this.net.send({ t: 'enter', world: w }); },
-      onExit: () => { this.inGame = false; this.net.send({ t: 'exit' }); this.hud.showWorldMenu(); },
+      onRecycle: (id, count) => this.net.send({ t: 'recycle', item: id, count }),
+      onEnterWorld: (w) => this.net.send({ t: 'enter', world: w }),
+      onExit: () => { this.leaveWorld(); this.net.send({ t: 'exit' }); },
+      onWorldMenu: () => this.net.send({ t: 'worldlist' }),
+      onSpawn: () => this.player.teleport(this.spawnPoint),
+      onConnection: (action, kind, about) => this.onConnection(action, kind, about),
     });
 
     this.features = new Features(this);
-    this.calm = matchMedia('(prefers-reduced-motion: reduce)'); // stops idle animation of tiles and sky
     this.keys = new Set();
     this.mouse = { x: 0, y: 0 };
     this.leftDown = false;
     this.inGame = false;
     this.authed = false; this.offline = false; this.kicked = null;
+    this.spawnPoint = [0, 0]; // where this world's Main Door is
     this.credentials = null; this.session = null;
     this.moveN = 0; // number of the last teleport, echoed in every move
     this.myId = 0; this.myName = ''; this.population = 1;
@@ -87,11 +93,12 @@ class Game {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);           // 1 unit = 1 CSS px, device-res output
     this.ctx.imageSmoothingEnabled = true;                 // smooth, polished look
     setTileScale(dpr);                                     // tile sprites baked at device resolution
+    this.backdropShown = false;                            // resizing cleared the canvas
   }
 
   // ---------- account + connection ----------
   login(mode, name, password) {
-    this.hud.loginError('Connecting…');
+    this.hud.loginError('Connecting…', true);
     this.credentials = { mode, name, password };
     this.connect();
   }
@@ -100,7 +107,7 @@ class Game {
     this.session = savedSession.get();
     if (!this.session) return;
     this.credentials = null;
-    this.hud.loginError('Signing you in…');
+    this.hud.loginError('Signing you in…', true);
     this.connect();
   }
   connect() {
@@ -129,25 +136,41 @@ class Game {
     if (back && this.inGame) this.net.send({ t: 'enter', world: this.hud.world.name }); // pick up where we left off
     else this.hud.showWorldMenu();
   }
-  onDisconnect() {
-    if (this.kicked) { const why = this.kicked; this.kicked = null; this.signedOut(why); return; }
-    if (this.authed) { this.setOffline(true); this.net.retry(); return; }
-    if (this.session && !this.credentials) { this.hud.loginError('Can’t reach the server. Trying again…'); this.net.retry(); return; }
+  onDisconnect(code) {
+    if (this.kicked) {
+      const why = this.kicked, elsewhere = code === SIGNED_IN_ELSEWHERE; this.kicked = null;
+      this.signedOut(elsewhere ? '' : why);
+      if (elsewhere) this.hud.showConnection('elsewhere');
+      return;
+    }
+    if (this.authed) { this.net.retry(); this.setOffline(true); return; }
+    if (this.session && !this.credentials) { this.hud.loginError('Can’t reach the server. Trying again…', true); this.net.retry(); return; }
     if (this.credentials) this.hud.loginError('Can’t reach the server. Check your connection and try again.');
   }
   // The world stays on screen but frozen until the connection is back.
-  setOffline(on) { this.offline = on; this.hud.setOffline(on); if (on) { this.stopPrimary(); this.keys.clear(); } }
+  setOffline(on) {
+    this.offline = on;
+    if (on) { this.stopPrimary(); this.keys.clear(); this.hud.showConnection('lost', { attempt: this.net.attempt }); } else this.hud.hideConnection();
+  }
+  // A button on one of the connection messages.
+  onConnection(action, kind, about) {
+    if (action === 'logout') this.logout();
+    else if (action === 'worlds') { if (this.inGame) this.leaveWorld(); if (this.offline) { this.hud.hideConnection(); this.setOffline(true); } }
+    else if (kind === 'lost') { if (!this.net.connecting) this.net.connect(); }
+    else if (kind === 'elsewhere') this.resume();
+    else this.hud.goWorld(about.world);
+  }
+  leaveWorld(reason) { this.inGame = false; this.stopPrimary(); this.keys.clear(); this.hud.showWorldMenu(reason); }
   signedOut(message = '') {
     this.authed = false; this.inGame = false; this.credentials = null; this.session = null;
     this.setOffline(false);
-    this.hud.closePanel(); this.hud.closeModal(); this.hud.closeDrawer();
     this.hud.showLogin();
     this.hud.loginError(message);
   }
   logout() {
     this.net.send({ t: 'logout' });
     this.net.close();
-    this.session = null; savedSession.clear();
+    savedSession.clear();
     this.signedOut();
   }
 
@@ -172,6 +195,7 @@ class Game {
     });
     this.canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse') document.body.classList.add('touch');
+      if (this.hud.drawerIsOpen) { this.hud.closeDrawer(); return; }
       if (!this.inGame || this.busy() || e.button !== 0 || this.pointer !== undefined) return;
       this.pointer = e.pointerId; try { this.canvas.setPointerCapture(e.pointerId); } catch {}
       this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.updateAim(); // a finger has not hovered here first
@@ -194,28 +218,27 @@ class Game {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
   }
 
+  // A menu, the chat or the inventory has the player's attention.
   busy() { return this.hud.chatOpen || this.hud.panelOpen || this.hud.drawerIsOpen || this.features.dialogs.isOpen; }
 
   onKeyDown(e) {
     if (this.features.dialogs.isOpen) { this.features.dialogs.onKey(e); return; }
-    if (this.hud.chatOpen) return;
-    const ae = document.activeElement;
-    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) { if (e.code === 'Escape') { this.hud.closeModal(); ae.blur(); } return; }
-    const c = e.code;
-    if (c.startsWith('Digit')) { this.hud.selectSlot((parseInt(c.slice(5), 10) + 9) % 10); return; }
-    if (c === 'KeyB' || c === 'KeyE') { this.hud.toggleDrawer(); return; }
-    if (c === 'KeyQ') { const held = this.hud.getHeld(); if (held && held !== FIST) this.net.send({ t: 'drop', item: held, count: e.shiftKey ? 100 : 1 }); return; } // drop held (Shift = 100)
-    if (c === 'KeyP') { this.hud.togglePanel('shop'); return; }
-    if (c === 'KeyC') { this.hud.togglePanel('craft'); return; }
-    if (c === 'KeyG') { this.hud.togglePanel('wardrobe'); return; }
-    if (c === 'Escape') { this.hud.closeModal(); if (this.hud.panel) this.hud.closePanel(); else if (this.hud.drawerIsOpen) this.hud.closeDrawer(); return; }
-    if (c === 'Enter') { if (this.inGame && !this.hud.panelOpen) this.hud.openChat(); return; }
-    if ((c === 'Space' || c === 'KeyW' || c === 'ArrowUp')) {
-      e.preventDefault();
-      if (!e.repeat && this.inGame && !this.hud.panelOpen) {
-        this.pressUp(c !== 'Space'); // W/Up enters a door; Space always jumps
-      }
-    }
+    if (!this.inGame || this.offline || e.ctrlKey || e.metaKey || e.altKey) return;
+    const c = e.code, hud = this.hud, on = document.activeElement;
+    if (c === 'Escape') { if (!hud.closeTop()) hud.openMenu(); return; }
+    if (on && (on.tagName === 'INPUT' || on.tagName === 'TEXTAREA')) return;
+    if (hud.panelOpen && !hud.panel) return; // a small window is open
+    if (c === 'KeyB' || c === 'KeyE') { if (!hud.panel) hud.toggleDrawer(); return; }
+    if (c === 'KeyP') { hud.togglePanel('shop'); return; }
+    if (c === 'KeyC') { hud.togglePanel('craft'); return; }
+    if (c === 'KeyG') { hud.togglePanel('wardrobe'); return; }
+    if (hud.drawerIsOpen && c.startsWith('Digit')) { hud.setSlot(parseInt(c.slice(5), 10) - 1, hud.invSel); return; } // put it in that hotbar slot
+    if (this.busy()) return;
+    if (c.startsWith('Digit')) { hud.selectSlot(parseInt(c.slice(5), 10) - 1); return; }
+    if (c === 'KeyQ') { const held = hud.getHeld(); if (hud.profile.inventory[held] > 0) this.net.send({ t: 'drop', item: held, count: e.shiftKey ? 100 : 1 }); return; } // drop held (Shift = 100)
+    if (c === 'Enter') { e.preventDefault(); hud.openChat(); return; }
+    if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); // no scrolling, no pressing the last button again
+    if (!e.repeat && (c === 'Space' || c === 'KeyW' || c === 'ArrowUp')) this.pressUp(c !== 'Space'); // W/Up enters a door; Space always jumps
     this.keys.add(c);
   }
 
@@ -292,7 +315,7 @@ class Game {
     // punch the Main Door -> exit to the World Menu
     const mode = this.heldMode();
     if (mode === 'fist' && this.aim.inReach && !this.player.ghost && blockSpecial(this.world.get(this.aim.tx, this.aim.ty, 'fg')) === 'maindoor') {
-      this.inGame = false; this.net.send({ t: 'break', x: this.aim.tx, y: this.aim.ty, layer: 'fg' }); this.hud.showWorldMenu(); return;
+      this.net.send({ t: 'break', x: this.aim.tx, y: this.aim.ty, layer: 'fg' }); this.leaveWorld(); return;
     }
     if (mode === 'fist') {
       if (this.aim.tree && this.entities.treeReady(this.aim.tree)) { this.net.send({ t: 'harvest', id: this.aim.tree }); return; }
@@ -371,7 +394,13 @@ class Game {
         if (m.ok) { this.session.token = m.token; savedSession.set(this.session); }
         this.hud.passwordResult(m);
         break;
-      case 'exited': this.inGame = false; this.hud.showWorldMenu(m.reason); break;
+      case 'exited':
+        // already back at the World Menu when the player chose to leave
+        if (this.inGame || m.reason || m.kicked || !this.hud.atWorldMenu) this.leaveWorld(m.full || m.kicked ? '' : m.reason);
+        if (m.full) this.hud.showConnection('full', { world: m.world });
+        if (m.kicked) this.hud.showConnection('kicked', { text: [m.by ? `${m.by} removed you from ${m.world}.` : '', m.by && /^You were kicked/.test(m.reason || '') ? '' : m.reason].filter(Boolean).join(' ') || `You were removed from ${m.world}.` });
+        break;
+      case 'pack': this.hud.showPack(m); break;
       case 'me': {
         if (this._level && m.profile.level > this._level) play('level');
         this._level = m.profile.level;
@@ -386,7 +415,7 @@ class Game {
         this.world.load(m.world);
         this.locks = m.locks || [];
         this.remotes.clear(); this.entities.clear();
-        this.player.spawn(m.spawn); this.moveN = m.n;
+        this.player.spawn(m.spawn); this.moveN = m.n; this.spawnPoint = [m.spawn.x, m.spawn.y];
         for (const p of m.players) this.remotes.add(p);
         for (const d of m.drops) this.entities.addDrop(d);
         for (const tr of m.trees) this.entities.addTree(tr);
@@ -395,7 +424,7 @@ class Game {
         this.player.setOwnerFlag(m.world.owner === this.myName);
         this.player.canAccess = this.world.hasAccess(this.myName);
         this.player.onInteract = (x, y) => this.net.send({ t: 'interact', x, y });
-        this.player.onCheckpoint = () => this.hud.addSystem('✓ Checkpoint set.');
+        this.player.onCheckpoint = () => this.hud.addSystem('Checkpoint set.');
         this.remotes.setOwner(m.world.owner);
         this.features.enter(m.world);
         this.hud.enterGame();
@@ -540,16 +569,16 @@ class Game {
 
   render() {
     const ctx = this.ctx, cam = this.cam;
-    // sky gradient (darkens underground)
-    const depth = this.inGame ? Math.max(0, Math.min(1, (cam.y / this.world.h - 0.44) * 2)) : 0;
-    const horizon = this.inGame ? (this.world.h * 0.32 - cam.y) * TILE + cam.h / 2 : this.vh * 0.8;
-    const time = this.calm.matches ? 0 : performance.now() / 1000;
-    const sky = () => { drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, time, depth); if (this.inGame && depth < 0.5) this.features.drawSky(ctx, this.vw, this.vh, time); };
-    if (!this.inGame) {
-      // the menus cover the sky, so a few frames a second are plenty behind them
-      if (performance.now() - (this._skyAt || 0) > 100) { this._skyAt = performance.now(); sky(); }
+    if (!this.inGame) { // behind the login screen and the World Menu
+      if (!this.backdropShown) { this.backdropShown = true; drawBackdrop(ctx, this.vw, this.vh); }
       return;
     }
+    this.backdropShown = false;
+    // the sky darkens underground
+    const depth = Math.max(0, Math.min(1, (cam.y / this.world.h - 0.44) * 2));
+    const horizon = (this.world.h * 0.32 - cam.y) * TILE + cam.h / 2;
+    const time = calm.matches ? 0 : performance.now() / 1000;
+    const sky = () => { drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, time, depth); if (depth < 0.5) this.features.drawSky(ctx, this.vw, this.vh, time); };
     this.world.prepare(cam, this.dpr);
     // only paint sky where the ground leaves gaps for it
     const rows = this.world.skyRows;
@@ -560,8 +589,8 @@ class Game {
     this.drawLocks(ctx, cam);
     this.entities.drawTrees(ctx, cam);
     this.entities.drawDrops(ctx, cam);
-    this.remotes.draw(ctx, cam);
-    this.player.draw(ctx, cam);
+    this.remotes.draw(ctx, cam, !settings.names);
+    this.player.draw(ctx, cam, !settings.names);
     this.particles.draw(ctx, cam);
     this.features.drawFront(ctx, cam, time, depth, this.dpr);
     this.drawAim(ctx, cam);
@@ -579,13 +608,13 @@ class Game {
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
     if (p.hp < 100 || p.hurt > 0) {
-      const bw = 190, bh = 15, bx = (this.vw - bw) / 2, by = 14;
+      const bw = 190, bh = 15, bx = (this.vw - bw) / 2, by = document.getElementById('hud-world').getBoundingClientRect().bottom + 9;
       ctx.fillStyle = 'rgba(8,14,24,0.72)'; roundRectPath(ctx, bx - 3, by - 3, bw + 6, bh + 6, 7); ctx.fill();
       ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRectPath(ctx, bx, by, bw, bh, 5); ctx.fill();
       const f = Math.max(0, p.hp / 100);
       const col = f > 0.5 ? '#4fd36a' : f > 0.25 ? '#e8c838' : '#e8483a';
       roundRectPath(ctx, bx, by, Math.max(4, bw * f), bh, 5); ctx.fillStyle = col; ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 10px "Century Gothic", system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff'; ctx.font = '800 11px Nunito, system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('❤ ' + Math.max(0, p.hp), bx + bw / 2, by + bh - 4); ctx.textAlign = 'left';
     }
   }

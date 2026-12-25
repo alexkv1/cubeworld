@@ -1,474 +1,359 @@
-// HUD controller (Growtopia-style): Register/Login, the World Menu (enter
-// worlds by name + recents + popular), the in-game top HUD (avatar portrait,
-// level/XP, gems, world name), a scrollable inventory bar, chat, and the
-// Backpack / Store / Craft / Wardrobe panels.
-import { itemIconURL } from '/js/textures.js';
-import { drawCharacter } from '/js/avatar.js';
-import { isMuted, setMuted } from '/js/sound.js';
-import {
-  getItem, itemName, isSeedId, SHOP, COSMETIC_SLOTS,
-  seedGrowSeconds, formatDuration, FIST, rarityOf, rarityInfo, WORLD_LOCK, DIAMOND_LOCK,
-} from '/shared/items.js';
-import { CRAFTING, SPLICE_LIST } from '/shared/recipes.js';
+// HUD controller: login, the World Menu, everything on screen inside a world
+// (player and world cards, gems, chat, quick bar) and opening the big screens
+// (panels.js) and small windows (dialogs.js). Talks to the game through `cb`.
+import { h, svg, art, craftArt, gem, note, dialogOpen, dismissDialog, closeDialogs, trapTab } from '/js/kit.js';
+import { drawPortrait } from '/js/portrait.js';
+import { calm } from '/js/settings.js';
+import { renderInventory, renderPanel, WRENCH } from '/js/panels.js';
+import { dropDialog, recycleDialog, packDialog, signDialog, doorDialog, passwordDialog, menuDialog, connectionDialog } from '/js/dialogs.js';
+import { getItem, itemName, isSeedId, seedGrowSeconds, formatDuration, FIST, WORLD_LOCK, DIAMOND_LOCK } from '/shared/items.js';
+import { MAIN_DOOR } from '/shared/blocks.js';
 
 const ROLE_COLOR = { player: '#eef5ff', mod: '#c77dff', admin: '#ff9f43' };
 const FEATURED = ['START', 'BUILD', 'SHOP', 'PARKOUR', 'HOME', 'TRADE'];
+const SLOTS = 8, FIXED = 2; // the quick bar: Fist, Wrench and six places of your own
 const $ = (id) => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle('hidden', !on);
+const visible = (id) => !$(id).classList.contains('hidden');
+const remember = (key) => { try { localStorage.setItem(key, '1'); } catch { /* private mode */ } };
+const remembered = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const worldName = (text) => text.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 export class HUD {
   constructor(cb) {
     this.cb = cb;
-    this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.profile = { name: '', role: 'player', gems: 0, xp: 0, level: 1, inventory: {}, equipped: {} };
     this.world = { name: '', owner: null };
-    this.bar = [];
-    this.selectedId = null;
-    this.drawerOpen = false;
-    this.invSel = null;
-    this.panel = null;
-    this.shopCat = 'blocks';
-    this.craftTab = 'craft';
+    this.bar = [FIST, WRENCH]; this.selectedId = FIST; this.barOwner = null;
+    this.drawerOpen = false; this.invSel = null; this.invGroup = 'all';
+    this.panel = null; this.shopCat = 'blocks'; this.shopSel = null; this.shopQty = 1; this.craftTab = 'craft'; this.wearSlot = 'all'; this.lookLeft = false;
     this.authMode = 'login';
+    this.wallMode = false; // touch only: place and break the background, like holding Shift
+    this.menuButtons = [];
+    this.lists = { mine: [], top: FEATURED.map((name) => ({ name })) };
     this.recents = this.loadRecents();
     this.wire();
   }
 
   wire() {
+    // login
     $('tab-login').onclick = () => this.setAuthMode('login');
     $('tab-register').onclick = () => this.setAuthMode('register');
-    $('btn-play').onclick = () => this.doLogin();
-    $('in-pass').onkeydown = (e) => { if (e.key === 'Enter') this.doLogin(); };
-    $('in-pass2').onkeydown = (e) => { if (e.key === 'Enter') this.doLogin(); };
+    $('login-form').onsubmit = (e) => { e.preventDefault(); this.doLogin(); };
     // world menu
-    $('wm-enter').onclick = () => this.goWorld();
-    $('wm-input').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') this.goWorld(); };
-    $('wm-logout').onclick = () => this.cb.onLogout();
-    $('wm-password').onclick = () => this.openPasswordChange();
-    // hud
-    $('panel-close').onclick = () => this.closePanel();
-    $('btn-store').onclick = () => this.togglePanel('shop');
-    $('hud-gems').onclick = (e) => { if (e.target.id !== 'btn-store') this.togglePanel('shop'); }; // Growtopia: tap the gem to open Store
-    $('btn-exit').onclick = () => this.cb.onExit();
-    for (const b of document.querySelectorAll('#bottombar button[data-panel]')) b.onclick = () => this.togglePanel(b.dataset.panel);
-    // inventory drawer: drag the handle / grip to open & close
-    $('inv-handle').addEventListener('pointerdown', (e) => this.startDrawerDrag(e, false));
-    $('inv-grip').addEventListener('pointerdown', (e) => this.startDrawerDrag(e, true));
-    for (const b of document.querySelectorAll('#inv-actions button')) b.onclick = () => this.invAction(b.dataset.act);
-    $('btn-chat').onclick = () => { if (this.chatOpen) this.closeChat(); else this.openChat(); };
-    const snd = $('btn-sound'), showSound = () => { snd.textContent = isMuted() ? '🔇' : '🔊'; snd.setAttribute('aria-pressed', String(isMuted())); };
-    snd.onclick = () => { setMuted(!isMuted()); showSound(); snd.blur(); }; showSound();
-    this.wallMode = false; // touch only: place and break the background, like holding Shift
-    $('btn-wall').onclick = () => { this.wallMode = !this.wallMode; $('btn-wall').classList.toggle('on', this.wallMode); };
+    $('wm-door').append(art(MAIN_DOOR, 64));
+    $('wm-menu').append(svg('menu')); $('wm-menu').onclick = () => this.openMenu();
+    $('wm-logout').append(svg('logout')); $('wm-logout').onclick = () => this.cb.onLogout();
+    $('wm-form').onsubmit = (e) => { e.preventDefault(); this.goWorld($('wm-input').value); };
+    $('wm-input').oninput = () => this.worldHint();
+    // world
+    const button = (el, icon, onclick) => { el.append(icon); el.onclick = onclick; };
+    $('btn-store').prepend(gem(26)); $('btn-store').onclick = () => this.togglePanel('shop');
+    button($('btn-menu'), svg('menu'), () => this.openMenu());
+    button($('btn-exit'), art(MAIN_DOOR, 42), () => this.cb.onExit());
+    button($('btn-chat'), svg('chat'), () => (this.chatOpen ? this.closeChat() : this.openChat()));
+    button($('btn-inv'), art(121, 42), () => this.toggleDrawer());
+    for (const b of document.querySelectorAll('#bottombar [data-panel]')) button(b, b.dataset.panel === 'craft' ? craftArt(42) : art(601, 42), () => this.togglePanel(b.dataset.panel));
+    for (const b of document.querySelectorAll('#touch [data-icon]')) b.append(svg(b.dataset.icon, b.classList.contains('small') ? 22 : 30));
+    $('btn-wall').onclick = () => { this.wallMode = !this.wallMode; $('btn-wall').setAttribute('aria-pressed', String(this.wallMode)); };
     if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+    // clicking a HUD button must not take the keyboard away from the game
+    $('hud').addEventListener('mousedown', (e) => { if (e.target !== $('chatinput')) e.preventDefault(); });
+    // chat
     const ci = $('chatinput');
+    ci.onfocus = () => $('chat').classList.add('open');
+    ci.onblur = () => $('chat').classList.remove('open');
     ci.onkeydown = (e) => {
       e.stopPropagation();
-      if (e.key === 'Enter') { const v = ci.value.trim(); if (v) this.cb.onChat(v); ci.value = ''; this.closeChat(); }
+      if (e.key === 'Enter' && !e.isComposing) { const text = ci.value.trim(); if (text) this.cb.onChat(text); ci.value = ''; this.closeChat(); }
       else if (e.key === 'Escape') { ci.value = ''; this.closeChat(); }
     };
+    // inventory drawer: the grip at its top edge drags it down to close
+    this.bag = h('div.bag-inside', { tabIndex: -1 });
+    $('inv-drawer').append(h('div.grip', { 'aria-hidden': 'true', onpointerdown: (e) => this.dragDrawer(e) }, h('span')), this.bag);
+    // panels
+    $('panel').onpointerdown = (e) => { if (e.target === $('panel')) this.closePanel(); };
+    $('panel').addEventListener('keydown', (e) => trapTab($('panel'), e));
+    for (const size of ['(max-height: 480px)', '(max-width: 700px)']) matchMedia(size).addEventListener('change', () => { if (this.panel) this.renderPanel(true); });
+    $('sign-pop').onclick = () => show('sign-pop', false);
     this.renderBar();
-    this.renderFeatured();
+    $('tips-ok').onclick = () => { show('tips', false); remember('cw_tips'); };
+    if (!remembered('cw_known')) this.setAuthMode('register'); // a first visit
   }
 
-  // ---------- auth ----------
+  // ---------- login ----------
   setAuthMode(mode) {
-    this.authMode = mode;
-    $('tab-login').classList.toggle('active', mode === 'login');
-    $('tab-register').classList.toggle('active', mode === 'register');
-    $('confirm-row').classList.toggle('hidden', mode !== 'register');
-    $('in-pass').autocomplete = mode === 'register' ? 'new-password' : 'current-password';
-    $('btn-play').textContent = mode === 'register' ? 'CREATE ACCOUNT' : 'LOG IN';
+    const register = mode === 'register'; this.authMode = mode;
+    $('tab-login').setAttribute('aria-pressed', String(!register));
+    $('tab-register').setAttribute('aria-pressed', String(register));
+    show('confirm-row', register);
+    $('in-pass').autocomplete = register ? 'new-password' : 'current-password';
+    $('in-pass').placeholder = register ? 'At least 8 characters' : 'Protects your account';
     this.loginError('');
   }
   doLogin() {
-    const name = $('in-name').value.trim();
-    const pass = $('in-pass').value;
-    if (!/^\w{2,16}$/.test(name)) { this.loginError('Names are 2–16 letters, numbers or underscores.'); return; }
-    if (!pass) { this.loginError('Enter your password.'); return; }
+    const name = $('in-name').value.trim(), pass = $('in-pass').value;
+    if (!/^\w{2,16}$/.test(name)) { this.loginError('Names are 2–16 letters, numbers or underscores.'); $('in-name').focus(); return; }
+    if (!pass) { this.loginError('Enter your password.'); $('in-pass').focus(); return; }
     if (this.authMode === 'register') {
-      if (pass.length < 8) { this.loginError('Choose a password of at least 8 characters.'); return; }
-      if (pass !== $('in-pass2').value) { this.loginError('Passwords do not match.'); return; }
+      if (pass.length < 8) { this.loginError('Choose a password of at least 8 characters.'); $('in-pass').focus(); return; }
+      if (pass !== $('in-pass2').value) { this.loginError('The passwords do not match.'); $('in-pass2').focus(); return; }
     }
     this.cb.onLogin(this.authMode, name, pass);
   }
-  loginError(msg) { $('login-error').textContent = msg; }
-  setOffline(on) { $('net-status').classList.toggle('hidden', !on); }
-  openPasswordChange() {
-    const field = (id, label, auto) => `<label class="mfield">${label} <input id="${id}" type="password" maxlength="128" autocomplete="${auto}"></label>`;
-    this.openModal('Change password', field('m-old', 'Current password', 'current-password') + field('m-new', 'New password (at least 8 characters)', 'new-password')
-      + field('m-new2', 'New password again', 'new-password') + '<div id="m-error" class="error" role="alert"></div>', () => {
-      const say = (text) => { $('m-error').textContent = text; return false; };
-      if ($('m-new').value.length < 8) return say('Choose a password of at least 8 characters.');
-      if ($('m-new').value !== $('m-new2').value) return say('The new passwords do not match.');
-      this.cb.onPassword($('m-old').value, $('m-new').value);
-      return say('Saving…'); // stays open until the server answers
-    });
-  }
-  passwordResult({ ok, text }) {
-    if (ok) { this.closeModal(); $('wm-notice').textContent = text; }
-    else if ($('m-error')) $('m-error').textContent = text;
+  // busy: not an error but progress, such as "Connecting…"
+  loginError(text, busy = false) {
+    $('login-error').replaceChildren(...(text ? [busy ? h('div.cw-note', null, h('i.spin'), text) : note('danger', text)] : []));
+    $('btn-play').disabled = busy;
+    $('btn-play').textContent = this.authMode === 'register' ? 'CREATE ACCOUNT' : 'LOG IN';
   }
   showLogin() {
+    closeDialogs(); this.closePanel(); this.closeDrawer();
     $('in-pass').value = ''; $('in-pass2').value = '';
-    $('login-overlay').classList.remove('hidden'); $('world-menu').classList.add('hidden'); $('hud').classList.add('hidden');
+    show('login-overlay', true); show('world-menu', false); show('hud', false);
   }
 
   // ---------- world menu ----------
   showWorldMenu(notice = '') {
-    $('wm-notice').textContent = notice;
-    $('login-overlay').classList.add('hidden');
-    $('hud').classList.add('hidden');
-    $('world-menu').classList.remove('hidden');
-    $('wm-name').textContent = this.profile.name;
-    $('wm-gems').textContent = this.profile.gems;
-    $('wm-level').textContent = 'Lv ' + (this.profile.level || 1);
-    this.drawPortrait($('wm-portrait'));
-    this.renderRecents();
-    setTimeout(() => $('wm-input').focus(), 60);
+    remember('cw_known');
+    this.closePanel(); this.closeDrawer(); show('sign-pop', false);
+    show('login-overlay', false); show('hud', false); show('world-menu', true);
+    $('wm-enter').disabled = false; $('wm-enter').textContent = 'Enter World'; $('wm-input').value = '';
+    this.showProfile(); this.renderWorlds(); this.worldHint(notice);
+    if (!document.body.classList.contains('touch')) $('wm-input').focus();
+    if (this.cb.onWorldMenu) this.cb.onWorldMenu();
   }
-  hideWorldMenu() { $('world-menu').classList.add('hidden'); }
-  enterGame() { this.hideWorldMenu(); $('login-overlay').classList.add('hidden'); $('hud').classList.remove('hidden'); }
+  get atWorldMenu() { return visible('world-menu'); }
+  enterGame() { closeDialogs(); show('world-menu', false); show('login-overlay', false); show('hud', true); show('tips', !remembered('cw_tips')); if (document.activeElement) document.activeElement.blur(); }
 
-  goWorld() {
-    const w = $('wm-input').value.trim();
-    if (!w) return;
-    this.addRecent(w.toUpperCase());
-    this.cb.onEnterWorld(w);
+  goWorld(text) {
+    const name = worldName(text) || (this.recents.length ? '' : 'START'); if (!name) { $('wm-input').focus(); return; }
+    this.addRecent(name);
+    $('wm-enter').disabled = true; $('wm-enter').textContent = 'Entering…';
+    this.cb.onEnterWorld(name);
   }
-  loadRecents() { try { return JSON.parse(localStorage.getItem('cw_recent') || '[]'); } catch { return []; } }
+  // The line under the name: what will happen, or why you are back here.
+  worldHint(notice = '') {
+    const w = worldName($('wm-input').value);
+    const known = [...this.lists.mine, ...this.lists.top].some((x) => x.name === w) || this.recents.includes(w);
+    $('wm-notice').classList.toggle('told', !!notice);
+    $('wm-notice').textContent = notice || (!w ? (this.recents.length ? 'Type a name. An unused name becomes your new world!' : 'New here? Press Enter World to visit START, or type a name to make your own world.') : known ? `${w} is open. Press Enter to go in.` : `If nobody uses ${w} yet, it becomes your new world!`);
+  }
+  loadRecents() { try { const r = JSON.parse(localStorage.getItem('cw_recent')); return Array.isArray(r) ? r.filter((w) => typeof w === 'string').slice(0, 8) : []; } catch { return []; } }
   addRecent(w) {
     this.recents = [w, ...this.recents.filter((x) => x !== w)].slice(0, 8);
-    try { localStorage.setItem('cw_recent', JSON.stringify(this.recents)); } catch {}
+    try { localStorage.setItem('cw_recent', JSON.stringify(this.recents)); } catch { /* private mode */ }
   }
-  renderRecents() {
-    const el = $('wm-recent'); el.innerHTML = '';
-    if (!this.recents.length) { el.innerHTML = '<span class="empty">None yet — type a name and GO!</span>'; return; }
-    for (const w of this.recents) { const b = document.createElement('button'); b.textContent = w; b.onclick = () => { this.addRecent(w); this.cb.onEnterWorld(w); }; el.appendChild(b); }
+  // Live lists from the server: worlds you own and busy worlds, [{ name, players }].
+  setWorldLists({ mine = [], top = [], online }) {
+    this.lists = { mine, top: top.length ? top : FEATURED.map((name) => ({ name })) };
+    $('wm-online').textContent = online ? ` · ${online} online` : '';
+    if (visible('world-menu')) this.renderWorlds();
   }
-  renderFeatured() {
-    const el = $('wm-featured'); el.innerHTML = '';
-    for (const w of FEATURED) { const b = document.createElement('button'); b.textContent = w; b.onclick = () => { this.addRecent(w); this.cb.onEnterWorld(w); }; el.appendChild(b); }
-  }
-
-  drawPortrait(canvas) {
-    // the canvas keeps its size on the page and gets the screen's own resolution
-    const w = canvas.cssW ??= canvas.width, h = canvas.cssH ??= canvas.height, k = Math.min(2, devicePixelRatio || 1);
-    if (canvas.width !== Math.round(w * k)) { canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; }
-    const ctx = canvas.getContext('2d'); ctx.setTransform(k, 0, 0, k, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    const T = h / 1.55;
-    drawCharacter(ctx, w / 2, h - 6, T, {
-      time: this.calm.matches ? 1 : undefined,
-      facing: 1, walkPhase: 0, moving: false, punchT: 0, cosmetics: this.profile.equipped,
-      name: this.profile.name || 'x', role: this.profile.role, owner: false, noName: true,
-    });
+  renderWorlds() {
+    const { mine, top } = this.lists, players = new Map([...mine, ...top].map((w) => [w.name, w.players]));
+    const pill = (own) => ({ name, players: n }) => h('button.world' + (own ? '.own' : ''), { onclick: () => this.goWorld(name) },
+      own && svg('home', 16), name, n !== undefined && h('span.players', { 'aria-label': `${n} playing` }, svg('people', 14), String(n)));
+    const list = (title, worlds, own) => worlds.length ? [h('h2.cw-heading', null, title), h('div.world-list', null, worlds.map(pill(own)))] : [];
+    $('wm-lists').replaceChildren(...list('My Worlds', mine, true), ...list('Top Worlds', top), ...list('Recently Visited', this.recents.map((name) => ({ name, players: players.get(name) }))));
   }
 
   // Called every frame: keeps the visible portrait blinking, 12 times a second.
   tick(now) {
-    if (now - (this._portraitAt || 0) < 83 || this.calm.matches) return;
+    if (now - (this._portraitAt || 0) < 83) return;
     this._portraitAt = now;
-    if (!$('world-menu').classList.contains('hidden')) this.drawPortrait($('wm-portrait'));
-    else if (!$('hud').classList.contains('hidden')) this.drawPortrait($('portrait'));
+    const canvas = this.panel === 'wardrobe' ? $('hero') : this.panel ? null : visible('world-menu') ? $('wm-portrait') : visible('hud') ? $('portrait') : null;
+    if (!canvas) return;
+    const facing = canvas.id === 'hero' && this.lookLeft ? -1 : 1, still = calm.matches;
+    if (still && canvas.stillFor === this.profile && canvas.stillFacing === facing && canvas.scene?.width === Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1))) return;
+    canvas.stillFor = still ? this.profile : null; canvas.stillFacing = facing;
+    drawPortrait(canvas, this.profile, { facing, time: still ? 1 : undefined });
   }
 
   // ---------- state ----------
   setProfile(me) {
     this.profile = me;
-    $('stat-gems').textContent = me.gems;
-    $('hp-name').textContent = me.name;
-    $('hp-level').textContent = 'Lv ' + (me.level || 1);
-    // xp bar within the current level
-    const lv = me.level || 1, cur = 40 * (lv - 1) * (lv - 1), next = 40 * lv * lv;
-    const pct = Math.max(0, Math.min(100, ((me.xp - cur) / (next - cur)) * 100));
-    $('hp-xpfill').style.width = pct + '%';
-    this.drawPortrait($('portrait'));
-    if (!$('world-menu').classList.contains('hidden')) { $('wm-gems').textContent = me.gems; $('wm-level').textContent = 'Lv ' + lv; this.drawPortrait($('wm-portrait')); }
-    this.computeBar();
-    this.renderBar();
-    // rebuilding a list is slow and loses its place, so only do it for a change it shows
+    this.showProfile(); this.computeBar(); this.renderBar();
+    // rebuilding a list is slow, so only do it for a change it shows
     const shown = JSON.stringify([me.gems, me.inventory, me.equipped]);
     if (shown === this._shown) return;
     this._shown = shown;
     if (this.panel) this.renderPanel(true);
     if (this.drawerOpen) this.renderDrawer();
   }
+  showProfile() {
+    const me = this.profile, lv = me.level || 1, gems = me.gems.toLocaleString('en');
+    $('stat-gems').textContent = gems; $('btn-store').setAttribute('aria-label', `${gems} gems, open the Store`);
+    $('hp-name').textContent = $('wm-name').textContent = me.name;
+    $('hp-level').textContent = $('wm-level').textContent = `Lv ${lv}`;
+    const from = 40 * (lv - 1) ** 2, to = 40 * lv ** 2, part = Math.max(0, Math.min(100, Math.round(((me.xp - from) / (to - from)) * 100)));
+    $('hp-xpfill').style.width = part + '%'; $('hp-xp').setAttribute('aria-label', `Level ${lv}, ${part} percent to level ${lv + 1}`);
+    $('wm-gems').replaceChildren(gem(26), gems);
+  }
   setWorld(info) {
     this.world = info;
     $('world-name').textContent = info.name;
-    const o = $('world-owner');
-    if (info.owner) { o.textContent = '🔒 ' + info.owner; }
-    else { o.textContent = '🔓 unlocked'; }
-    if (info.population !== undefined) $('pop').textContent = '· 👥 ' + info.population;
+    $('world-icon').replaceChildren(art(info.owner ? WORLD_LOCK : MAIN_DOOR, 30));
+    $('world-owner').textContent = info.owner ? (info.owner === this.profile.name ? 'Your world' : `Owned by ${info.owner}`) : 'Not claimed';
+    if (info.population !== undefined) this.setPopulation(info.population);
   }
-  setPopulation(n) { $('pop').textContent = '· 👥 ' + n; }
+  setPopulation(n) { $('pop').replaceChildren(svg('people', 15), String(n)); $('pop').setAttribute('aria-label', `${n} here`); }
 
-  // ---------- chat ----------
+  // ---------- chat and messages ----------
   addChat({ name, text, role, owner }) {
-    const line = document.createElement('div'); line.className = 'line';
-    const nm = document.createElement('span'); nm.className = 'nm';
-    nm.textContent = (owner ? '🔒' : '') + name + ': ';
-    nm.style.color = owner ? '#7CFC6B' : (ROLE_COLOR[role] || '#eef5ff');
-    line.appendChild(nm); line.appendChild(document.createTextNode(text));
-    this.pushLine(line);
+    this.pushLine(h('div.line', null, h('b', { style: { color: owner ? '#7cfc6b' : ROLE_COLOR[role] || ROLE_COLOR.player } }, name + ': '), text));
   }
-  addSystem(text) { const line = document.createElement('div'); line.className = 'line sys'; line.textContent = text; this.pushLine(line); this.toast(text); }
-  pushLine(line) { const log = $('chatlog'); log.appendChild(line); while (log.children.length > 60) log.removeChild(log.firstChild); log.scrollTop = log.scrollHeight; }
-  toast(text) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = text; const all = $('toasts'); all.appendChild(t); while (all.children.length > 4) all.firstChild.remove(); setTimeout(() => t.remove(), 3200); }
-  openChat() { const ci = $('chatinput'); ci.classList.remove('hidden'); ci.focus(); }
-  closeChat() { const ci = $('chatinput'); ci.classList.add('hidden'); ci.blur(); }
-  get chatOpen() { return !$('chatinput').classList.contains('hidden'); }
+  addSystem(text) { this.pushLine(h('div.line.sys', null, text)); this.toast(text); }
+  pushLine(line) { const log = $('chatlog'); log.append(line); while (log.children.length > 60) log.firstChild.remove(); log.classList.toggle('more', log.scrollHeight > log.clientHeight); log.scrollTop = log.scrollHeight; }
+  toast(text, icon) {
+    const all = $('toasts'), t = h('div.toast', null, icon && art(icon, 28), text);
+    all.append(t); while (all.children.length > 4) all.firstChild.remove();
+    setTimeout(() => t.remove(), 3200);
+  }
+  openChat() { $('chat').classList.add('open'); $('chatinput').focus(); }
+  closeChat() { $('chat').classList.remove('open'); $('chatinput').blur(); }
+  get chatOpen() { return $('chat').classList.contains('open'); }
 
-  // ---------- inventory bar (slot 1 is always the Fist) ----------
+  // ---------- quick bar: Fist, Wrench, then six places the player fills ----------
+  canHold(id) { const d = getItem(id); return !!d && (['block', 'seed', 'consumable'].includes(d.kind) || d.util === 'rod'); }
+  // Things you run out of leave the bar; things you get for the first time take a free place.
   computeBar() {
-    const placeable = Object.keys(this.profile.inventory).map(Number)
-      .filter((id) => { const d = getItem(id); return this.profile.inventory[id] > 0 && d && (d.kind === 'block' || d.kind === 'seed'); })
-      .sort((a, b) => a - b);
-    this.bar = [FIST, ...placeable];
-    if (!this.selectedId || !this.bar.includes(this.selectedId)) this.selectedId = FIST;
+    const { name, inventory } = this.profile, has = (id) => inventory[id] > 0 && this.canHold(id);
+    let before = this._had;
+    if (this.barOwner !== name) { // just signed in
+      this.barOwner = name; before = null;
+      let saved = null; try { saved = JSON.parse(localStorage.getItem('cw_bar_' + name)); } catch { /* start fresh */ }
+      this.bar = [FIST, WRENCH, ...Array.from({ length: SLOTS - FIXED }, (_, i) => (Array.isArray(saved) && has(saved[i]) ? saved[i] : null))];
+      if (Array.isArray(saved)) before = inventory;
+    }
+    this.bar = this.bar.map((id, i) => (i < FIXED || has(id) ? id : null));
+    for (const id of Object.keys(inventory).map(Number).sort((a, b) => a - b)) {
+      const free = this.bar.indexOf(null); if (free < 0) break;
+      if (has(id) && !(before && before[id] > 0) && !this.bar.includes(id)) this.bar[free] = id;
+    }
+    this._had = inventory;
+    if (!this.bar.includes(this.selectedId)) this.selectedId = FIST;
+    this.saveBar();
+  }
+  saveBar() {
+    const own = JSON.stringify(this.bar.slice(FIXED)); if (own === this._savedBar || !this.barOwner) return;
+    this._savedBar = own; try { localStorage.setItem('cw_bar_' + this.barOwner, own); } catch { /* private mode */ }
+  }
+  // Put an item in place i, swapping if it was elsewhere on the bar.
+  setSlot(i, id) {
+    const from = this.bar.indexOf(id);
+    if (i < FIXED || i >= SLOTS || !this.canHold(id)) return;
+    if (from >= 0) this.bar[from] = this.bar[i];
+    this.bar[i] = id; this.barChanged();
+  }
+  takeOut(id) { this.bar = this.bar.map((x, i) => (i >= FIXED && x === id ? null : x)); this.barChanged(); }
+  barChanged() {
+    if (!this.bar.includes(this.selectedId)) this.selectedId = FIST;
+    this.saveBar(); this.renderBar(); if (this.drawerOpen) this.renderDrawer();
+  }
+  // Take an item in hand, making room on the bar if it isn't there yet.
+  hold(id) {
+    if (!this.bar.includes(id)) {
+      const free = this.bar.indexOf(null), current = this.bar.indexOf(this.selectedId);
+      this.setSlot(free >= 0 ? free : current >= FIXED ? current : SLOTS - 1, id);
+    }
+    this.selectItem(id);
   }
   renderBar() {
     const bar = $('invbar'), ids = this.bar.join();
-    if (ids !== this._barIds) { this._barIds = ids; bar.replaceChildren(...this.bar.map((id, i) => this.barSlot(id, i))); }
+    if (ids !== this._barIds) { this._barIds = ids; bar.replaceChildren(...Array.from({ length: SLOTS }, (_, i) => this.barSlot(this.bar[i], i))); }
     this.bar.forEach((id, i) => { // same items as before: only counts and the selection can differ
-      const s = bar.children[i], n = String(this.profile.inventory[id] || 0);
-      s.classList.toggle('sel', id === this.selectedId);
-      if (id !== FIST && s.lastChild.textContent !== n) s.lastChild.textContent = n;
+      if (!id) return;
+      const s = bar.children[i], n = this.profile.inventory[id] || 0, text = n > 9999 ? `${Math.floor(n / 1000)}k` : String(n), on = String(id === this.selectedId);
+      if (s.getAttribute('aria-pressed') !== on) s.setAttribute('aria-pressed', on);
+      if (i >= FIXED && s.lastChild.textContent !== text) { s.lastChild.textContent = text; s.setAttribute('aria-label', `${itemName(id)}, ${n}`); }
     });
   }
   barSlot(id, i) {
-    const s = document.createElement('div'); s.className = 'slot';
-    if (i < 10) { const k = document.createElement('span'); k.className = 'key'; k.textContent = (i + 1) % 10; s.appendChild(k); }
-    const img = document.createElement('img'); img.src = itemIconURL(id, 40); img.draggable = false; s.appendChild(img);
-    if (id !== FIST) { const cnt = document.createElement('span'); cnt.className = 'cnt'; s.appendChild(cnt); }
-    s.title = id === FIST ? 'Fist — hold to punch/break'
-      : id === WORLD_LOCK ? 'World Lock — double-click to combine 100 into a Diamond Lock'
-      : id === DIAMOND_LOCK ? 'Diamond Lock — double-click to shatter into 100 World Locks'
-      : itemName(id) + (isSeedId(id) ? ` — grows in ${formatDuration(seedGrowSeconds(id))}` : '');
-    s.onclick = () => this.selectItem(id);
-    if (id === WORLD_LOCK || id === DIAMOND_LOCK) s.ondblclick = () => this.cb.onConvert(id);
-    return s;
+    const key = h('span.key', { 'aria-hidden': 'true' }, String(i + 1));
+    if (!id) return h('button.slot.free', { title: 'Free place: pick an item from your inventory', 'aria-label': `Place ${i + 1}, free`, onclick: () => this.openDrawer() }, key);
+    const lock = id === WORLD_LOCK || id === DIAMOND_LOCK;
+    return h('button.slot', { title: itemName(id), 'aria-label': itemName(id), onclick: () => this.selectItem(id), ondblclick: lock ? () => this.cb.onConvert(id) : null }, art(id, 40), key, i >= FIXED && h('span.n'));
   }
-  selectItem(id) { this.selectedId = id; this.renderBar(); this.flashHeld(); const sel = $('invbar').querySelector('.slot.sel'); if (sel) sel.scrollIntoView({ inline: 'center', block: 'nearest' }); }
-  selectSlot(i) { if (this.bar[i] !== undefined) this.selectItem(this.bar[i]); }
-  cycleSlot(dir) { if (!this.bar.length) return; let i = this.bar.indexOf(this.selectedId); i = (i + dir + this.bar.length) % this.bar.length; this.selectItem(this.bar[i]); }
-  assignHotbar(id) { this.selectItem(id); }
-  getHeld() { if (this.selectedId === FIST) return FIST; return (this.selectedId && this.profile.inventory[this.selectedId] > 0) ? this.selectedId : FIST; }
-
-  // ---------- drag-up inventory drawer ----------
-  get drawerIsOpen() { return this.drawerOpen; }
-  openDrawer() { this.drawerOpen = true; this.renderDrawer(); const d = $('inv-drawer'); d.style.transform = 'translateY(0)'; $('inv-handle').style.visibility = 'hidden'; }
-  closeDrawer() { this.drawerOpen = false; const d = $('inv-drawer'); d.style.transform = 'translateY(100%)'; $('inv-handle').style.visibility = 'visible'; }
-  toggleDrawer() { this.drawerOpen ? this.closeDrawer() : this.openDrawer(); }
-  startDrawerDrag(e, fromOpen) {
-    e.preventDefault();
-    const d = $('inv-drawer'); d.style.transition = 'none';
-    const H = d.offsetHeight || innerHeight * 0.64;
-    const startY = e.clientY, startPct = fromOpen ? 0 : 100;
-    let moved = 0, pct = startPct;
-    const move = (ev) => {
-      const dy = ev.clientY - startY; moved = Math.max(moved, Math.abs(dy));
-      pct = Math.max(0, Math.min(100, startPct + (dy / H) * 100));
-      d.style.transform = `translateY(${pct}%)`;
-    };
-    const up = () => {
-      removeEventListener('pointermove', move); removeEventListener('pointerup', up);
-      d.style.transition = '';
-      if (moved < 6) { this.toggleDrawer(); return; }       // tap toggles
-      if (pct < 50) this.openDrawer(); else this.closeDrawer();
-    };
-    addEventListener('pointermove', move); addEventListener('pointerup', up);
-  }
-  renderDrawer() {
-    const grid = $('inv-grid'); grid.innerHTML = '';
-    const items = Object.keys(this.profile.inventory).map(Number).filter((id) => this.profile.inventory[id] > 0).sort((a, b) => a - b);
-    if (this.invSel && !this.profile.inventory[this.invSel]) this.invSel = null;
-    if (!items.length) { grid.innerHTML = '<div class="empty-note" style="grid-column:1/-1">Empty — punch blocks or visit the Store!</div>'; this.updateInvHead(); return; }
-    for (const id of items) {
-      const def = getItem(id); const count = this.profile.inventory[id];
-      const rar = rarityOf(id); const ri = rarityInfo(rar);
-      const slot = document.createElement('div'); slot.className = 'slot';
-      slot.style.setProperty('--rc', ri.color);
-      if (this.invSel === id) slot.classList.add('selected');
-      const eqSlot = def.kind === 'tool' ? 'tool' : (def.kind === 'cosmetic' ? def.slot : null);
-      if (eqSlot && this.profile.equipped[eqSlot] === id) slot.classList.add('equipped');
-      const img = document.createElement('img'); img.src = itemIconURL(id, 56); img.draggable = false; slot.appendChild(img);
-      if (count > 1) { const c = document.createElement('span'); c.className = 'scnt'; c.textContent = count > 999 ? (count / 1000 | 0) + 'k' : count; slot.appendChild(c); }
-      slot.onclick = () => this.selectInv(id);
-      slot.ondblclick = () => { if (id === WORLD_LOCK || id === DIAMOND_LOCK) this.cb.onConvert(id); };
-      grid.appendChild(slot);
-    }
-    this.updateInvHead();
-  }
-  selectInv(id) {
-    this.invSel = id;
-    const def = getItem(id); if (!def) return;
-    if (def.kind === 'block' || def.kind === 'seed') this.selectItem(id);       // hold to hotbar
-    else if (def.kind === 'tool' || def.kind === 'cosmetic') this.cb.onEquip(id); // equip toggle
-    this.renderDrawer();
-  }
-  updateInvHead() {
-    const el = $('inv-sel-name'); if (!el) return;
-    if (!this.invSel) { el.textContent = 'Backpack — tap an item'; return; }
-    const d = getItem(this.invSel); const ri = rarityInfo(rarityOf(this.invSel));
-    el.innerHTML = `${itemName(this.invSel)} <b style="color:${ri.color}">· ${ri.name}</b> <span style="color:var(--muted)">×${this.profile.inventory[this.invSel] || 0}</span>`;
-  }
-  invAction(act) {
-    const id = this.invSel;
-    if (act === 'store') { this.togglePanel('shop'); return; }
-    if (!id) { this.toast('Pick an item first.'); return; }
-    const d = getItem(id);
-    if (act === 'drop') this.cb.onDrop(id, 1);
-    else if (act === 'info') {
-      const ri = rarityInfo(rarityOf(id));
-      const extra = isSeedId(id) ? ` · grows in ${formatDuration(seedGrowSeconds(id))}` : (id === WORLD_LOCK || id === DIAMOND_LOCK ? ' · double-tap to combine/split' : '');
-      this.toast(`${itemName(id)} — ${ri.name} · ×${this.profile.inventory[id] || 0}${extra}`);
-    } else if (act === 'recycle') this.cb.onRecycle(id);
-  }
+  selectItem(id) { this.selectedId = id; this.renderBar(); this.flashHeld(); }
+  selectSlot(i) { if (this.bar[i]) this.selectItem(this.bar[i]); }
+  cycleSlot(dir) { const full = this.bar.filter(Boolean), n = full.length; this.selectItem(full[(full.indexOf(this.selectedId) + dir + n) % n]); }
+  getHeld() { return this.selectedId === WRENCH || this.profile.inventory[this.selectedId] > 0 ? this.selectedId : FIST; }
   flashHeld() {
-    const id = this.getHeld(); const el = $('held-name');
-    if (!id) { el.classList.remove('show'); return; }
-    const grow = isSeedId(id) ? `  ·  ⏱ grows in ${formatDuration(seedGrowSeconds(id))}` : '';
-    el.textContent = itemName(id) + ' ×' + (this.profile.inventory[id] || 0) + grow;
+    const id = this.getHeld(), n = this.profile.inventory[id], el = $('held-name');
+    el.replaceChildren(itemName(id) + (n && id !== WRENCH ? ` ×${n.toLocaleString('en')}` : ''), ...(isSeedId(id) ? [' · ', svg('clock', 16), ` grows in ${formatDuration(seedGrowSeconds(id))}`] : []));
     el.classList.add('show');
     clearTimeout(this._heldT); this._heldT = setTimeout(() => el.classList.remove('show'), 1600);
   }
 
-  // ---------- panels ----------
-  get panelOpen() { return !!this.panel || !$('modal').classList.contains('hidden'); }
-  openPanel(type) { this.panel = type; $('panel').classList.remove('hidden'); this.renderPanel(); }
-  closePanel() { this.panel = null; $('panel').classList.add('hidden'); }
+  // ---------- inventory drawer ----------
+  get drawerIsOpen() { return this.drawerOpen; }
+  openDrawer() {
+    this.drawerOpen = true; this.renderDrawer();
+    const d = $('inv-drawer'); d.inert = false; d.style.transform = ''; d.classList.add('open'); this.bag.focus({ preventScroll: true });
+  }
+  closeDrawer() { this.drawerOpen = false; const d = $('inv-drawer'); d.classList.remove('open'); d.style.transform = ''; d.inert = true; }
+  toggleDrawer() { if (this.drawerOpen) this.closeDrawer(); else this.openDrawer(); }
+  renderDrawer() { renderInventory(this, this.bag); }
+  dragDrawer(e) {
+    const d = $('inv-drawer'), from = e.clientY; let by = 0;
+    e.preventDefault(); d.style.transition = 'none';
+    const move = (ev) => { by = Math.max(0, ev.clientY - from); d.style.transform = `translateY(${by}px)`; };
+    const up = () => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      d.style.transition = '';
+      if (by < 6 || by > d.offsetHeight / 3) this.closeDrawer(); else d.style.transform = '';
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
+  askDrop(id) { dropDialog(id, this.profile.inventory[id] || 1, (n) => this.cb.onDrop(id, n)); }
+  askRecycle(id) { recycleDialog(id, this.profile.inventory[id] || 1, (n) => this.cb.onRecycle(id, n)); }
+
+  // ---------- Store / Craft / Wardrobe ----------
+  get panelOpen() { return !!this.panel || dialogOpen(); }
+  openPanel(type) { this.closeDrawer(); this.panel = type; show('panel', true); this.renderPanel(); $('panel').focus({ preventScroll: true }); }
+  closePanel() { if (!this.panel) return; this.panel = null; show('panel', false); $('panel').replaceChildren(); }
   togglePanel(type) { if (this.panel === type) this.closePanel(); else this.openPanel(type); }
+  // keepScroll: the same screen again with new numbers
+  renderPanel(keepScroll) { if (!keepScroll) $('panel').replaceChildren(); renderPanel(this, $('panel')); this._portraitAt = 0; }
 
-  // ---------- sign popup + wrench config modal ----------
+  // ---------- small windows ----------
+  closeModal() { dismissDialog(); }
+  // Escape closes the topmost thing. True if there was one.
+  closeTop() {
+    if (dialogOpen()) dismissDialog(); else if (this.panel) this.closePanel(); else if (this.drawerOpen) this.closeDrawer(); else return false;
+    return true;
+  }
   showSign(text) {
-    const el = $('sign-pop'); el.textContent = text; el.classList.remove('hidden');
-    clearTimeout(this._signT); this._signT = setTimeout(() => el.classList.add('hidden'), 4500);
-    el.onclick = () => el.classList.add('hidden');
+    $('sign-pop').textContent = text; show('sign-pop', true);
+    clearTimeout(this._signT); this._signT = setTimeout(() => show('sign-pop', false), 4500);
   }
-  closeModal() { $('modal').classList.add('hidden'); $('modal-body').innerHTML = ''; }
-  openModal(title, bodyHTML, onOk) {
-    $('modal-title').textContent = title;
-    $('modal-body').innerHTML = bodyHTML;
-    $('modal').classList.remove('hidden');
-    $('modal-cancel').onclick = () => this.closeModal();
-    $('modal-ok').onclick = () => { if (onOk() !== false) this.closeModal(); };
-    const first = $('modal-body').querySelector('input,textarea'); if (first) setTimeout(() => first.focus(), 30);
+  openDoorConfig(kind, data, cb) { doorDialog(kind, data, cb); }
+  openSignConfig(text, cb) { signDialog(text, cb); }
+  openPasswordChange() { this._password = passwordDialog((old, next) => this.cb.onPassword(old, next)); }
+  passwordResult(res) { if (this._password) this._password.result(res); if (res.ok) this.toast(res.text); }
+  // { id: the pack, items: [[item id, count], …], gems }
+  showPack(got) {
+    const what = got.gems ? `${got.gems} gems` : got.items.map(([id, n]) => (n > 1 ? `${n}× ` : '') + itemName(id)).join(', ');
+    this.pushLine(h('div.line.sys', null, `${itemName(got.id)}: ${what}!`));
+    packDialog(got, (id) => { if (!Object.values(this.profile.equipped).includes(id)) this.cb.onEquip(id); });
   }
-  openDoorConfig(kind, data, cb) {
-    const title = kind === 'gate' ? 'Entrance' : kind === 'portal' ? 'Portal' : 'Door';
-    const esc = (s) => String(s || '').replace(/"/g, '&quot;');
-    const body = `
-      <label class="mfield">Destination world <input id="m-target" maxlength="40" placeholder="WORLD  or  :LABEL  (blank = main door)" value="${esc(data.target)}"></label>
-      <label class="mfield">This ${title.toLowerCase()}'s label <input id="m-label" maxlength="24" placeholder="optional id for :LABEL links" value="${esc(data.label)}"></label>
-      <label class="mcheck"><input type="checkbox" id="m-locked" ${data.locked ? 'checked' : ''}> Require access ${kind === 'gate' ? '(else anyone may pass)' : '(else anyone may enter)'}</label>`;
-    this.openModal('🔧 ' + title, body, () => {
-      cb({ target: $('m-target').value.trim(), label: $('m-label').value.trim(), locked: $('m-locked').checked });
-    });
-  }
-  openSignConfig(text, cb) {
-    const esc = String(text || '').replace(/</g, '&lt;');
-    this.openModal('🔧 Sign', `<label class="mfield">Message <textarea id="m-sign" maxlength="140" rows="3" placeholder="What should this sign say?">${esc}</textarea></label>`, () => {
-      cb($('m-sign').value);
-    });
+  // Other features put their own buttons at the top of the game menu.
+  // icon: an item id or an image address.
+  addMenuButton(b) { this.menuButtons = [...this.menuButtons.filter((x) => x.id !== b.id), b]; }
+  openMenu() {
+    const inWorld = visible('hud');
+    menuDialog({ spawn: inWorld && this.cb.onSpawn, password: () => this.openPasswordChange(), logout: this.cb.onLogout, leave: inWorld && this.cb.onExit }, this.menuButtons);
   }
 
-  renderPanel(keepScroll) {
-    const tabs = $('panel-tabs'), sub = $('panel-sub'), body = $('panel-body'), top = keepScroll ? body.scrollTop : 0;
-    tabs.innerHTML = ''; sub.innerHTML = ''; body.innerHTML = '';
-    for (const [id, label] of [['shop', '🛒 Store'], ['craft', '⚒ Craft'], ['wardrobe', '👕 Wardrobe']]) {
-      const b = document.createElement('button'); b.textContent = label;
-      if (id === this.panel) b.className = 'active';
-      b.onclick = () => this.openPanel(id);
-      tabs.appendChild(b);
+  // ---------- connection ----------
+  // kind: 'lost' | 'full' | 'kicked' | 'elsewhere'. options: { attempt, world, text }
+  showConnection(kind, options = {}) {
+    if (kind !== 'lost' || !this._lost) {
+      const d = connectionDialog(kind, { inWorld: visible('hud'), ...options }, (action) => this.cb.onConnection(action, kind, options));
+      if (kind === 'lost') this._lost = d;
     }
-    if (this.panel === 'backpack') this.renderBackpack(body);
-    else if (this.panel === 'shop') this.renderShop(sub, body);
-    else if (this.panel === 'craft') this.renderCraft(sub, body);
-    else if (this.panel === 'wardrobe') this.renderWardrobe(body);
-    body.scrollTop = top;
+    if (kind === 'lost') this._lost.attempt(options.attempt);
   }
-
-  card(id, { count, price, actionLabel, action, disabled, rare, equipped, onCard } = {}) {
-    const c = document.createElement('div'); c.className = 'card' + (rare ? ' rare' : '');
-    const grow = isSeedId(id) ? formatDuration(seedGrowSeconds(id)) : null;
-    c.title = itemName(id) + (grow ? ` — grows in ${grow}` : '');
-    if (onCard) { c.style.cursor = 'pointer'; c.onclick = onCard; }
-    const img = document.createElement('img'); img.src = itemIconURL(id, 48); c.appendChild(img);
-    if (count !== undefined) { const q = document.createElement('div'); q.className = 'cnt'; q.textContent = count; c.appendChild(q); }
-    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = itemName(id); c.appendChild(nm);
-    const rar = rarityOf(id);
-    if (rar >= 2) { const info = rarityInfo(rar); const rb = document.createElement('div'); rb.className = 'rarity'; rb.textContent = info.name; rb.style.color = info.color; c.appendChild(rb); c.style.borderColor = info.color; }
-    if (grow) { const g = document.createElement('div'); g.className = 'grow'; g.textContent = '⏱ ' + grow; c.appendChild(g); }
-    if (price !== undefined) { const p = document.createElement('div'); p.className = 'price'; p.textContent = price; c.appendChild(p); }
-    if (actionLabel) { const btn = document.createElement('button'); btn.textContent = actionLabel; if (equipped) btn.className = 'equipped'; btn.disabled = !!disabled; btn.onclick = (e) => { e.stopPropagation(); action(); }; c.appendChild(btn); }
-    return c;
-  }
-
-  renderBackpack(body) {
-    const items = Object.keys(this.profile.inventory).map(Number).filter((id) => this.profile.inventory[id] > 0);
-    if (!items.length) { body.innerHTML = '<div class="empty-note">Your backpack is empty. Break blocks or visit the Store!</div>'; return; }
-    const grid = document.createElement('div'); grid.className = 'grid'; items.sort((a, b) => a - b);
-    for (const id of items) {
-      const def = getItem(id); const count = this.profile.inventory[id];
-      let actionLabel, action, equipped, onCard;
-      if (def.kind === 'block' || def.kind === 'seed') { onCard = () => { this.selectItem(id); this.closePanel(); }; actionLabel = 'Hold'; action = onCard; }
-      else if (def.kind === 'tool' || def.kind === 'cosmetic') { const slot = def.kind === 'tool' ? 'tool' : def.slot; equipped = this.profile.equipped[slot] === id; actionLabel = equipped ? 'Unequip' : 'Equip'; action = () => this.cb.onEquip(id); }
-      else { actionLabel = 'Use'; action = () => this.cb.onBuy(id, 1); }
-      grid.appendChild(this.card(id, { count, actionLabel, action, equipped, onCard }));
-    }
-    body.appendChild(grid);
-  }
-
-  renderShop(sub, body) {
-    const cats = [['blocks', 'Blocks'], ['wear', 'Wearables'], ['packs', 'Packs'], ['seeds', 'Seeds'], ['tools', 'Tools'], ['world', 'World'], ['mech', 'Mechanisms']];
-    for (const [id, label] of cats) { const b = document.createElement('button'); b.textContent = label; if (id === this.shopCat) b.className = 'active'; b.onclick = () => { this.shopCat = id; this.renderPanel(); }; sub.appendChild(b); }
-    const grid = document.createElement('div'); grid.className = 'grid';
-    for (const s of SHOP.filter((e) => e.cat === this.shopCat)) {
-      const def = getItem(s.id); const afford = this.profile.gems >= s.price; const rare = (def.rarity || 1) >= 4;
-      grid.appendChild(this.card(s.id, { price: s.price, rare, actionLabel: 'Buy', disabled: !afford, action: () => this.cb.onBuy(s.id, 1) }));
-      if (def.stack > 1 && def.kind !== 'pack') {
-        const b10 = document.createElement('button'); b10.textContent = '×10'; b10.style.marginTop = '4px'; b10.disabled = this.profile.gems < s.price * 10; b10.onclick = () => this.cb.onBuy(s.id, 10);
-        grid.lastChild.appendChild(b10);
-      }
-    }
-    body.appendChild(grid);
-  }
-
-  renderCraft(sub, body) {
-    for (const [id, label] of [['craft', 'Crafting'], ['splice', 'Splicing']]) { const b = document.createElement('button'); b.textContent = label; if (id === this.craftTab) b.className = 'active'; b.onclick = () => { this.craftTab = id; this.renderPanel(); }; sub.appendChild(b); }
-    if (this.craftTab === 'craft') {
-      for (let i = 0; i < CRAFTING.length; i++) {
-        const r = CRAFTING[i]; const can = r.inputs.every(([id, n]) => (this.profile.inventory[id] || 0) >= n);
-        const row = document.createElement('div'); row.className = 'recipe';
-        const io = document.createElement('div'); io.className = 'io';
-        for (const [id, n] of r.inputs) io.appendChild(this.ioChip(id, n));
-        const arr = document.createElement('span'); arr.className = 'arrow'; arr.textContent = '→'; io.appendChild(arr);
-        io.appendChild(this.ioChip(r.output[0], r.output[1])); row.appendChild(io);
-        const btn = document.createElement('button'); btn.textContent = 'Craft'; btn.disabled = !can; btn.onclick = () => this.cb.onCraft(i); row.appendChild(btn);
-        body.appendChild(row);
-      }
-    } else {
-      const note = document.createElement('div'); note.className = 'empty-note'; note.innerHTML = 'Plant a seed, then plant a <b>different</b> seed on the growing tree to splice it into something new!'; body.appendChild(note);
-      for (const sp of SPLICE_LIST) {
-        const row = document.createElement('div'); row.className = 'recipe'; const io = document.createElement('div'); io.className = 'io';
-        io.appendChild(this.ioChip(sp.a, 1)); const plus = document.createElement('span'); plus.className = 'arrow'; plus.textContent = '+'; io.appendChild(plus);
-        io.appendChild(this.ioChip(sp.b, 1)); const arr = document.createElement('span'); arr.className = 'arrow'; arr.textContent = '→'; io.appendChild(arr);
-        io.appendChild(this.ioChip(sp.out, 1)); row.appendChild(io); body.appendChild(row);
-      }
-    }
-  }
-  ioChip(id, n) { const chip = document.createElement('div'); chip.className = 'io'; const img = document.createElement('img'); img.src = itemIconURL(id, 32); chip.appendChild(img); const m = document.createElement('span'); m.className = 'mini'; m.textContent = '×' + n + ' ' + itemName(id); chip.appendChild(m); return chip; }
-
-  renderWardrobe(body) {
-    const note = document.createElement('div'); note.className = 'empty-note'; note.textContent = 'Dress up your avatar! Equip wearables you own (buy more in Store → Wearables).'; body.appendChild(note);
-    for (const slot of COSMETIC_SLOTS) {
-      const owned = Object.keys(this.profile.inventory).map(Number).filter((id) => { const d = getItem(id); return d && d.kind === 'cosmetic' && d.slot === slot && this.profile.inventory[id] > 0; });
-      const title = document.createElement('div'); title.className = 'section-title'; title.textContent = slot; body.appendChild(title);
-      if (!owned.length) { const e = document.createElement('div'); e.className = 'mini'; e.style.marginBottom = '10px'; e.textContent = 'none owned'; body.appendChild(e); continue; }
-      const grid = document.createElement('div'); grid.className = 'grid'; grid.style.marginBottom = '12px';
-      for (const id of owned) { const eq = this.profile.equipped[slot] === id; grid.appendChild(this.card(id, { actionLabel: eq ? 'Equipped' : 'Equip', equipped: eq, action: () => this.cb.onEquip(id) })); }
-      body.appendChild(grid);
-    }
-  }
+  hideConnection() { if (this._lost) this._lost.close(); this._lost = null; }
 }

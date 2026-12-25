@@ -36,11 +36,12 @@ world name.
 | **Left click (hold)** | With the Fist: break the targeted block. With a block or seed: place, plant or splice |
 | **Touch** | On-screen buttons to move, jump and switch to the background layer; tap the world to act |
 | **Shift** (held) | Target the **background** layer for break/place |
-| **1–0** / scroll | Select hotbar slot |
+| **1–8** / scroll | Select a hotbar slot. 1 is always the Fist and 2 the Wrench; fill the other six from the backpack (**Put in hotbar**, or press 3–8 with an item selected) |
 | **B / P / C / G** | Backpack / Store / Craft & Splice / Wardrobe |
 | **Wrench** (always carried) | Click a machine, lock, door, sign or player to open its menu |
 | **Fishing Rod** | Click water to cast, then click again when it bites |
 | **Enter** | Chat (and `/commands`, see `/help`) |
+| **Esc** | Close what is open, or open the game menu (sound, display, password, friends, quests…) |
 
 ## What's in it
 
@@ -114,7 +115,13 @@ public/          browser client (Canvas 2D)
   js/remote.js     other players
   js/entities.js   dropped items + growing trees
   js/particles.js  break effects
-  js/ui.js         Register/Login, HUD, chat, hotbar, Store/Backpack/Craft/Wardrobe
+  js/ui.js         Register/Login, world menu, HUD, chat, hotbar
+  js/panels.js     Backpack, Store, Craft & Splice, Wardrobe
+  js/dialogs.js    the game's own dialogs: drop, recycle, sign, door, menu, connection
+  js/kit.js        the shared pieces every menu is built from
+  js/settings.js   sound volume, less motion, player names (kept in the browser)
+  js/portrait.js   small pictures of the player for the menus
+  js/backdrop.js   the scene behind the login page and world menu
   js/features.js   weather, bubbles, music, machines' contents, fishing, fireworks
   js/dialog.js     draws the dialogs the server sends
   js/sound.js      sound effects, made in code

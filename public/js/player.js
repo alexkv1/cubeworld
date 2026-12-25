@@ -245,13 +245,13 @@ export class LocalPlayer {
   cameraTarget() { return { x: this.rx, y: this.ry - 0.48 }; }
   eyeY() { return this.y - 0.48; }
 
-  draw(ctx, cam) {
+  draw(ctx, cam, noName) {
     const sx = (this.rx - cam.x) * cam.TILE + cam.w / 2;
     const sy = (this.ry - cam.y) * cam.TILE + cam.h / 2;
     drawCharacter(ctx, sx, sy, cam.TILE, {
       facing: this.facing, walkPhase: this.walkPhase, moving: this.moving, punchT: this.punchT,
       cosmetics: this.equipped, name: this.name, role: this.role, owner: this.owner, ghost: this.ghost,
-      punchAngle: this.punchAngle, punchDist: this.punchDist, air: !this.onGround,
+      punchAngle: this.punchAngle, punchDist: this.punchDist, air: !this.onGround, noName,
     });
   }
 }

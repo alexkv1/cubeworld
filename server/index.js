@@ -239,15 +239,15 @@ function leaveRoom(ws) {
   }
 }
 
-function refuseEntry(ws, reason) {
+function refuseEntry(ws, reason, details = {}) {
   if (ws.roomRef) sys(ws, reason);
-  else send(ws, { t: 'exited', reason }); // puts the World Menu back up
+  else send(ws, { t: 'exited', reason, ...details }); // puts the World Menu back up
 }
 
 function enterWorld(ws, rawWorld) {
   const name = sanitizeWorldName(rawWorld);
   if (ws.roomRef && ws.roomRef.world.name === name) return;
-  if (rooms.has(name) && rooms.get(name).members.size >= MAX_PER_WORLD && !isStaff(ws.profile)) { refuseEntry(ws, `${name} is full right now. Try again in a moment.`); return; }
+  if (rooms.has(name) && rooms.get(name).members.size >= MAX_PER_WORLD && !isStaff(ws.profile)) { refuseEntry(ws, `${name} is full right now. Try again in a moment.`, { full: true, world: name }); return; }
   const room = getRoom(name);
   const no = features.refuseEntry(ws, name, room.world);
   if (no) { if (!room.members.size) rooms.delete(name); refuseEntry(ws, no); return; }
@@ -622,16 +622,17 @@ function handleSignData(ws, x, y, text) {
   sys(ws, '✔ Sign updated.');
 }
 
-// Recycle an item into gems (Growtopia-style); see shared/economy.js for values.
-function handleRecycle(ws, item) {
+// Recycle items into gems (Growtopia-style); see shared/economy.js for values.
+function handleRecycle(ws, item, count) {
   const def = getItem(item);
   if (!def || !hasItem(ws.profile, item, 1)) return;
+  count = Math.max(1, Math.min(ws.profile.inventory[item], count));
   if (blockSpecial(item) === 'worldlock') { send(ws, { t: 'system', text: "You can't recycle locks." }); return; }
-  const value = recycleValue(item);
+  const value = recycleValue(item) * count;
   if (value <= 0) { notice(ws, `${def.name} isn't worth any gems.`); return; }
-  removeItem(ws.profile, item, 1); addGems(ws.profile, value);
+  removeItem(ws.profile, item, count); addGems(ws.profile, value);
   sendMe(ws); saveProfile(ws.profile);
-  send(ws, { t: 'system', text: `♻ Recycled ${def.name} for ${value} gems.` });
+  send(ws, { t: 'system', text: `♻ Recycled ${count}× ${def.name} for ${value} gems.` });
 }
 
 const BACKPACK_FULL = 'Your backpack is full. Make it bigger from your player card.';
@@ -690,23 +691,23 @@ function buyPack(ws, packId, price) {
   if (pack.roll.type === 'blocks' ? !canHold(ws.profile, ...pack.roll.pool) : pack.roll.type !== 'gems' && free < (pack.roll.count || 1)) { notice(ws, BACKPACK_FULL); return; }
   if (!spendGems(ws.profile, price)) { send(ws, { t: 'system', text: `Not enough gems (need ${price}).` }); return; }
   const r = pack.roll;
-  const got = [];
+  const got = []; let gems = 0; // [item id, count] pairs, for the "you got" screen
+  const give = (id, n) => { addItem(ws.profile, id, n); got.push([id, n]); };
   const rarityOk = (d) => (d.rarity || 1) <= (r.maxRarity || 99) && (d.rarity || 1) >= (r.minRarity || 1);
   if (r.type === 'gems') {
-    const g = r.min + ((Math.random() * (r.max - r.min)) | 0);
-    addGems(ws.profile, g); got.push(`${g} gems`);
+    gems = r.min + ((Math.random() * (r.max - r.min)) | 0);
+    addGems(ws.profile, gems);
   } else if (r.type === 'blocks') {
-    for (const id of r.pool) { addItem(ws.profile, id, r.each); }
-    got.push(`${r.pool.length}×${r.each} blocks`);
+    for (const id of r.pool) give(id, r.each);
   } else if (r.type === 'cosmetic') {
     const pool = ALL_COSMETICS.filter(rarityOk);
-    for (let i = 0; i < (r.count || 1); i++) { const c = pick(pool); if (c) { addItem(ws.profile, c.id, 1); got.push(c.name); } }
+    for (let i = 0; i < (r.count || 1); i++) { const c = pick(pool); if (c) give(c.id, 1); }
   } else if (r.type === 'seed') {
     const pool = Object.values(ITEMS).filter((d) => d.kind === 'seed' && rarityOk(d));
-    for (let i = 0; i < (r.count || 1); i++) { const c = pick(pool); if (c) { addItem(ws.profile, c.id, 1); got.push(c.name); } }
+    for (let i = 0; i < (r.count || 1); i++) { const c = pick(pool); if (c) give(c.id, 1); }
   }
-  send(ws, { t: 'system', text: `📦 ${pack.name}: ${got.join(', ') || 'nothing'}!` });
-  sendMe(ws); saveProfile(ws.profile);
+  sendMe(ws);
+  send(ws, { t: 'pack', id: packId, items: got, gems }); saveProfile(ws.profile);
 }
 
 function handleCraft(ws, index) {
@@ -1206,7 +1207,7 @@ const HANDLERS = {
   buy: (ws, m) => handleBuy(ws, m.item | 0, m.qty | 0),
   drop: (ws, m) => handleDrop(ws, m.item | 0, m.count | 0),
   convert: (ws, m) => handleConvert(ws, m.item | 0),
-  recycle: (ws, m) => handleRecycle(ws, m.item | 0),
+  recycle: (ws, m) => handleRecycle(ws, m.item | 0, m.count | 0),
   craft: (ws, m) => handleCraft(ws, m.index | 0),
   equip: (ws, m) => handleEquip(ws, m.item === null ? null : (m.item | 0)),
   chat: (ws, m) => handleChat(ws, m.text),

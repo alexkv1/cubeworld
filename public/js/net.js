@@ -45,6 +45,7 @@ export class Net {
   // back they would describe the past.
   send(obj) { if (this.connected) this.ws.send(JSON.stringify(obj)); }
 
+  get connecting() { return !!this.ws && this.ws.readyState === WebSocket.CONNECTING; }
   get connected() { return !!this.ws && this.ws.readyState === WebSocket.OPEN; }
 }
 

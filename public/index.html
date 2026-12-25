@@ -2,165 +2,144 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>CubicWorld — 2D Block MMO</title>
-  <link rel="stylesheet" href="/css/style.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>CubicWorld</title>
+  <link rel="preload" href="/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/css/dialog.css" />
+  <link rel="stylesheet" href="/css/style.css" />
   <link rel="stylesheet" href="/css/features.css" />
 </head>
-<body>
+<body class="cw">
   <canvas id="game"></canvas>
 
-  <!-- Register / Login -->
-  <div id="login-overlay" class="overlay">
-    <div class="login-card">
-      <h1>CUBIC<span>WORLD</span></h1>
-      <p class="tagline">A 2D block-building MMO — break, build, farm, splice, trade.</p>
-      <div id="auth-tabs">
-        <button id="tab-login" class="active">Log In</button>
-        <button id="tab-register">Register</button>
+  <!-- Log in / Register -->
+  <main id="login-overlay" class="overlay">
+    <form id="login-form" class="card login" novalidate>
+      <div class="brand">
+        <h1><span>CUBIC</span><span>WORLD</span></h1>
+        <p>Break, build, farm, splice and trade.</p>
       </div>
-      <label>Player name <input id="in-name" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="2–16 letters/numbers" /></label>
-      <label>Password <input id="in-pass" type="password" maxlength="128" autocomplete="current-password" placeholder="at least 8 characters" /></label>
-      <label id="confirm-row" class="hidden">Confirm password <input id="in-pass2" type="password" maxlength="128" autocomplete="new-password" placeholder="re-type password" /></label>
-      <button id="btn-play">LOG IN</button>
-      <div id="login-error" class="error" role="alert"></div>
-      <p class="hint">You stay signed in on this device until you log out.</p>
-    </div>
-  </div>
+      <div class="cw-choice" role="group" aria-label="Log in or register">
+        <button type="button" id="tab-login" aria-pressed="true">Log In</button>
+        <button type="button" id="tab-register" aria-pressed="false">Register</button>
+      </div>
+      <label class="cw-field">Player name
+        <input id="in-name" class="cw-input" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="2–16 letters or numbers" /></label>
+      <label class="cw-field">Password
+        <input id="in-pass" class="cw-input" type="password" maxlength="128" autocomplete="current-password" placeholder="Protects your account" /></label>
+      <label id="confirm-row" class="cw-field hidden">Confirm password
+        <input id="in-pass2" class="cw-input" type="password" maxlength="128" autocomplete="new-password" placeholder="Type it again" /></label>
+      <div id="login-error" role="alert"></div>
+      <button id="btn-play" type="submit" class="cw-btn main big">LOG IN</button>
+      <p class="small">You stay signed in on this device until you log out.</p>
+    </form>
+  </main>
 
-  <!-- World entry menu (Growtopia-style) -->
-  <div id="world-menu" class="overlay hidden">
-    <div class="wm-card">
-      <div class="wm-head">
-        <div class="wm-avatar"><canvas id="wm-portrait" width="96" height="120"></canvas></div>
-        <div class="wm-id">
-          <div class="wm-name" id="wm-name">Player</div>
-          <div class="wm-sub"><span id="wm-gems" class="gems">0</span> · <span id="wm-level">Lv 1</span></div>
-        </div>
-        <button id="wm-password" title="Change password" aria-label="Change password">⚙</button>
-        <button id="wm-logout" title="Log out" aria-label="Log out">⎋</button>
+  <!-- Pick a world -->
+  <main id="world-menu" class="overlay hidden">
+    <div class="card worlds">
+      <div class="me">
+        <canvas id="wm-portrait" class="portrait" width="52" height="64" role="img" aria-label="Your character"></canvas>
+        <div class="who"><div id="wm-name" class="name"></div><div class="sub"><span id="wm-level"></span><span id="wm-online"></span></div></div>
+        <div id="wm-gems" class="gem-pill"></div>
+        <button id="wm-menu" class="cw-btn icon" aria-label="Menu" title="Menu"></button>
+        <button id="wm-logout" class="cw-btn icon" aria-label="Log out" title="Log out"></button>
       </div>
-      <div class="wm-door">🚪</div>
-      <div class="wm-prompt">What world would you like to visit?</div>
-      <div class="wm-go">
-        <input id="wm-input" maxlength="24" autocomplete="off" placeholder="WORLD NAME" />
-        <button id="wm-enter">Enter World</button>
-      </div>
-      <div id="wm-notice" class="error" role="status"></div>
-      <div class="wm-hint">Type a name and hit Enter — an unused name becomes your new world!</div>
-      <div class="wm-section">Top Worlds</div>
-      <div id="wm-featured" class="wm-list"></div>
-      <div class="wm-section">Recently Visited</div>
-      <div id="wm-recent" class="wm-list"></div>
+      <div class="ask"><span id="wm-door"></span><h1>What world would you like to visit?</h1></div>
+      <form id="wm-form" class="go">
+        <input id="wm-input" class="cw-input" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORLD NAME" aria-label="World name" />
+        <button id="wm-enter" type="submit" class="cw-btn main">Enter World</button>
+      </form>
+      <div id="wm-notice" role="status"></div>
+      <div id="wm-lists"></div>
     </div>
-  </div>
+  </main>
 
-  <!-- In-game HUD -->
+  <!-- In the world -->
   <div id="hud" class="hidden">
-    <!-- top-left: avatar, name, level/xp -->
-    <div id="hud-player">
-      <canvas id="portrait" width="64" height="80"></canvas>
-      <div class="hp-info">
-        <div class="hp-name" id="hp-name">Player</div>
-        <div class="hp-xpbar"><div id="hp-xpfill"></div><span id="hp-level">Lv 1</span></div>
+    <div id="hud-player" class="plate">
+      <canvas id="portrait" class="portrait" width="52" height="64" role="img" aria-label="Your character"></canvas>
+      <div>
+        <div id="hp-name" class="name"></div>
+        <div id="hp-xp" class="cw-bar" role="img"><i id="hp-xpfill"></i><span id="hp-level">Lv 1</span></div>
       </div>
     </div>
 
-    <!-- top-centre: world name -->
-    <div id="hud-world">
-      <div id="world-name">—</div>
-      <div id="world-sub"><span id="world-owner"></span> <span id="pop"></span></div>
+    <div id="hud-world" class="plate">
+      <span id="world-icon"></span>
+      <div><div id="world-name"></div><div id="world-sub"><span id="world-owner"></span><span id="pop"></span></div></div>
     </div>
 
-    <!-- top-right: gems + store -->
-    <div id="hud-gems"><span id="stat-gems" class="gems">0</span><button id="btn-store" title="Store (P)">🛒</button></div>
-    <div id="hud-tools"><button class="qbtn" id="btn-chat" title="Chat (Enter)" aria-label="Chat">💬</button><button class="qbtn" id="btn-sound" title="Sound" aria-label="Mute sound">🔊</button></div>
-    <span id="stat-level" class="hidden"></span>
-
-    <!-- on-screen buttons, shown on touch screens -->
-    <div id="touch">
-      <div><button data-key="KeyA" aria-label="Move left">◀</button><button data-key="KeyD" aria-label="Move right">▶</button></div>
-      <div><button id="btn-wall" aria-label="Build on the background wall">WALL</button><button data-key="KeyS" aria-label="Drop down">▼</button><button data-key="KeyW" aria-label="Jump, or enter a door">▲</button></div>
-    </div>
-
-    <div id="held-name"></div>
-
-    <!-- bottom: quick inventory bar + quick buttons -->
-    <div id="bottombar">
-      <button class="qbtn" id="btn-exit" title="Exit to world menu">🚪</button>
-      <div id="invbar"></div>
-      <button class="qbtn" data-panel="craft" title="Craft &amp; Splice (C)">⚒</button>
-      <button class="qbtn" data-panel="wardrobe" title="Wardrobe (G)">👕</button>
-    </div>
-
-    <!-- drag-up inventory drawer (Growtopia-style) -->
-    <div id="inv-handle">🎒 <b>Inventory</b> <span class="chev">▲</span></div>
-    <div id="inv-drawer">
-      <div id="inv-grip"><span></span></div>
-      <div id="inv-drawer-head"><span id="inv-sel-name">Backpack</span></div>
-      <div id="inv-body">
-        <div id="inv-grid"></div>
-        <div id="inv-actions">
-          <button data-act="recycle">♻<span>RECYCLE</span></button>
-          <button data-act="store">🛒<span>STORE</span></button>
-          <button data-act="drop">⬇<span>DROP</span></button>
-          <button data-act="info">ⓘ<span>INFO</span></button>
-        </div>
-      </div>
+    <div id="hud-right">
+      <button id="btn-store" class="plate" title="Store (P)"><span id="stat-gems"></span></button>
+      <button id="btn-menu" class="plate square" aria-label="Menu" title="Menu"></button>
     </div>
 
     <div id="chat">
-      <div id="chatlog"></div>
-      <input id="chatinput" maxlength="200" placeholder="Press Enter to chat  ·  /help for commands" class="hidden" />
+      <div id="chatlog" role="log" aria-label="Chat"></div>
+      <input id="chatinput" maxlength="200" placeholder="Press Enter to chat" aria-label="Chat" autocomplete="off" />
     </div>
 
-    <div id="toasts"></div>
-
-    <div id="controls-hint">
-      <b>A/D</b> move · <b>W/Space</b> jump · hold the <b>Fist</b> (slot 1) + click to punch · hold a <b>block</b> + click to place ·
-      <b>Shift</b> background · <b>Q</b> drop held · <b>Enter</b> chat · drag <b>⬆</b> for inventory
-    </div>
-  </div>
-
-  <!-- Modal panel (shop / craft / wardrobe / backpack) -->
-  <div id="panel" class="overlay hidden">
-    <div class="panel-card">
-      <div class="panel-head">
-        <div id="panel-tabs"></div>
-        <button id="panel-close">✕</button>
-      </div>
-      <div id="panel-sub"></div>
-      <div id="panel-body"></div>
-    </div>
-  </div>
-
-  <!-- Wrench config modal (doors / portals / entrances / signs) -->
-  <div id="modal" class="overlay hidden">
-    <div class="modal-card">
-      <div class="modal-title" id="modal-title">Configure</div>
-      <div id="modal-body"></div>
-      <div class="modal-actions">
-        <button id="modal-cancel" class="mbtn-ghost">Cancel</button>
-        <button id="modal-ok" class="mbtn">Save</button>
+    <!-- on-screen buttons, shown on touch screens; main.js presses the key in data-key -->
+    <div id="touch">
+      <div><button data-key="KeyA" data-icon="back" aria-label="Walk left"></button><button data-key="KeyD" data-icon="arrow" aria-label="Walk right"></button></div>
+      <div class="right">
+        <div class="extra">
+          <button id="btn-wall" class="small" aria-pressed="false" aria-label="Use the background wall">Wall</button>
+          <button data-key="KeyS" data-icon="down" class="small" aria-label="Drop down"></button>
+        </div>
+        <button data-key="KeyW" data-icon="up" aria-label="Jump, or enter a door"></button>
       </div>
     </div>
+
+    <!-- shown until the first "Got it" on this device -->
+    <div id="tips" class="card hidden">
+      <h2>How to play</h2>
+      <ul class="with-keys">
+        <li><span><kbd>A</kbd><kbd>D</kbd></span>Walk</li>
+        <li><span><kbd>Space</kbd></span>Jump</li>
+        <li><span><kbd>Hold click</kbd></span>Punch blocks to collect them</li>
+        <li><span><kbd>1</kbd>–<kbd>8</kbd></span>Pick a block or seed, then click to place it</li>
+        <li><span><kbd>B</kbd></span>Open your inventory</li>
+      </ul>
+      <ul class="with-touch">
+        <li>Walk and jump with the round buttons.</li>
+        <li>Hold a finger on a block to punch it.</li>
+        <li>Pick a block or seed below, then tap to place it.</li>
+      </ul>
+      <button id="tips-ok" class="cw-btn go">Got it</button>
+    </div>
+
+    <div id="bottom">
+      <div id="held-name" class="pill"></div>
+      <div id="bottombar">
+        <button id="btn-exit" class="plate square" aria-label="Leave world" title="Leave world"></button>
+        <button id="btn-chat" class="plate square" aria-label="Chat" title="Chat"></button>
+        <div id="invbar" class="plate"></div>
+        <button id="btn-inv" class="plate square" aria-label="Inventory" title="Inventory (B)"></button>
+        <button data-panel="craft" class="plate square" aria-label="Craft" title="Craft (C)"></button>
+        <button data-panel="wardrobe" class="plate square" aria-label="Wardrobe" title="Wardrobe (G)"></button>
+      </div>
+    </div>
   </div>
 
-  <!-- Shown while the connection is down -->
-  <div id="net-status" class="hidden" role="status"><span class="spin"></span> Connection lost — reconnecting…</div>
+  <!-- Inventory: drag up from the bottom of the world, or press B -->
+  <section id="inv-drawer" aria-label="Inventory" inert></section>
 
-  <!-- Sign / display popup -->
-  <div id="sign-pop" class="hidden"></div>
+  <!-- Store / Craft / Wardrobe -->
+  <div id="panel" class="overlay hidden" role="dialog" aria-modal="true"></div>
+
+  <button id="sign-pop" class="hidden" aria-label="Sign, press to close"></button>
+  <div id="toasts" role="status"></div>
 
   <script type="module" src="/js/main.js"></script>
   <script>
     (function () {
       var err = document.getElementById('login-error');
-      if (location.protocol === 'file:') { err.textContent = 'Open the game through the server (http://localhost:3000 or http://[::1]:3000) — not as a local file.'; return; }
+      if (location.protocol === 'file:') { err.textContent = 'Open the game through its server (http://localhost:3000), not as a file.'; return; }
       setTimeout(function () {
-        if (!window.game && err && !err.textContent) { err.textContent = 'Game scripts did not load — use an up-to-date browser, or press F12 and check the Console.'; }
-      }, 3000);
+        if (!window.game && !err.textContent) err.textContent = 'The game could not start. Please use an up-to-date browser.';
+      }, 5000);
     })();
   </script>
 </body>

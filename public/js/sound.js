@@ -1,17 +1,16 @@
 // Sound effects, made in code like the art. Browsers only allow sound after the
 // first click or key press, so the audio context is created on the first play.
-const KEY = 'cw_muted';
 let ac = null, out = null, noise = null;
-let muted = false; try { muted = localStorage.getItem(KEY) === '1'; } catch {}
+const LOUDEST = 0.32;
+let volume = 0.7; // 0 to 1
 
-export function isMuted() { return muted; }
-export function setMuted(on) { muted = on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch {} }
+export function setVolume(v) { volume = v; if (out) out.gain.value = v * LOUDEST; }
 
 function ready() {
   if (!ac) {
     if (!navigator.userActivation?.hasBeenActive && navigator.userActivation) return false;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
-    ac = new AC(); out = ac.createGain(); out.gain.value = 0.22; out.connect(ac.destination);
+    ac = new AC(); out = ac.createGain(); out.gain.value = volume * LOUDEST; out.connect(ac.destination);
     noise = ac.createBuffer(1, ac.sampleRate * 0.4, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   if (ac.state === 'suspended') ac.resume();
@@ -55,7 +54,7 @@ const NOTES = [ // one voice per instrument of a Music Note block
 export function note(n, instrument) { if (!muted && !document.hidden && ready()) (NOTES[instrument] || NOTES[0])(261.63 * 2 ** (n / 12)); }
 const last = {};
 export function play(name) {
-  if (muted || document.hidden) return;
+  if (!volume || document.hidden) return;
   const now = performance.now(); if (now - (last[name] || 0) < 45) return; // a big batch makes one sound
   last[name] = now;
   if (ready()) SOUNDS[name]();

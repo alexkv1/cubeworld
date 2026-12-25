@@ -26,6 +26,7 @@ export function gemIcon(ctx) { cutGem(ctx, 16, 15.4, 1.22, '#a4ecff', '#2f9fe6')
 
 export const tool = (hex) => (ctx) => { ctx.save(); ctx.translate(12, 24.4); ctx.rotate(0.6); ctx.scale(0.5, 0.5); pickaxe(ctx, hex); ctx.restore(); };
 export function wrench(ctx) { const P = pal('#b4bdd2'); ctx.save(); ctx.translate(16, 16); ctx.rotate(0.75); cel(ctx, 'M-3 9V-3C-8 -5 -9 -11 -6 -15L-2.6 -9.6H2.6L6 -15C9 -11 8 -5 3 -3V9C6 11 5.6 16 0 16S-6 11 -3 9Z', P, { w: 1.9, sh: [-1.8, -1.4], li: [1.4, 1.6] }); el(ctx, 0, 11.6, 2); fill(ctx, P.ol); ctx.restore(); }
+export function hammer(ctx) { const S = { w: 1.9, sh: [-1.6, -1.6], li: [1.4, 1.6] }; ctx.save(); ctx.translate(16, 17); ctx.rotate(0.7); cel(ctx, 'M-2.4 -8H2.4V13C2.4 15 -2.4 15 -2.4 13Z', pal('#c98a4a'), S); cel(ctx, 'M-10 -13.4C-10 -14.6 -9.2 -15 -8 -15H6C10 -15 12 -11.6 12.4 -8.4H5V-6H-8C-9.2 -6 -10 -6.4 -10 -7.6Z', pal('#c3cbdf'), S); ctx.restore(); }
 export function fist(ctx) {
   const P = SKIN, S = pal('#3f8cf5');
   cel(ctx, R(9, 22.4, 15, 8.6, 2.4), S, { w: 1.8, sh: [0, -2.4], li: [0, 1.8] });
@@ -78,4 +79,4 @@ export function dropFrame(ctx, x, y, s, accent) {
   const P = pal(accent || '#b8c4d0'), k = s / 32; ctx.save(); ctx.translate(x - s / 2, y - s / 2); ctx.scale(k, k);
   rr(ctx, 1.4, 3, 29.4, 29.4, 7); fill(ctx, 'rgba(10,20,40,0.35)'); rr(ctx, 1, 1, 30, 30, 7); fill(ctx, P.ol); rr(ctx, 2.6, 2.6, 26.8, 26.8, 5.6); fill(ctx, P.c); rr(ctx, 2.6, 2.6, 26.8, 12, 5.6); fill(ctx, P.lt); rr(ctx, 5, 5, 22, 22, 4); ctx.fillStyle = lin(ctx, 0, 5, 0, 27, ['#2b3f63', '#16223c']); ctx.fill(); line(ctx, [6, 4, 12, 4], '#ffffff', 1.5); ctx.restore();
 }
-export const ICONS = { seed, gem: gemIcon, fist, tool_wood: tool('#c98a4a'), tool_stone: tool('#9aa0b4'), tool_iron: tool('#e2e7f3'), tool_diamond: tool('#46dfe6'), tool_wrench: wrench, pack };
+export const ICONS = { seed, gem: gemIcon, fist, tool_wood: tool('#c98a4a'), tool_stone: tool('#9aa0b4'), tool_iron: tool('#e2e7f3'), tool_diamond: tool('#46dfe6'), tool_wrench: wrench, ui_craft: hammer, pack };
