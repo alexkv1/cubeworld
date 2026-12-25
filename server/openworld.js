@@ -6,6 +6,7 @@
 // signs, doors and machines of all loaded columns sit together in the usual
 // places. A tile of a column that isn't loaded reads as bedrock, and only
 // `load` loads one, so no message can make the server read far-away places.
+import { withoutOreTrees, oldSeedsInTiles, oldSeedsOnGround } from './oldseeds.js';
 import fs from 'fs';
 import path from 'path';
 import { hash2, noise1D } from './world.js';
@@ -197,28 +198,29 @@ export class OpenWorld {
       // walls dug away before the earth stayed behind them
       for (let col = 0; col < COL; col++) for (let y = surfaceAt(cx * COL + col) + 1, top = y - 1; y < H; y++) c.bg[col + y * COL] ||= naturalWall(y - top);
       const { trees = [], locks = [], signs = {}, doors = {}, tiles = {}, drops = [] } = saved.extras || {};
-      for (const t of trees) this.trees.push({ id: this.nextEntityId++, ...t });
+      for (const t of withoutOreTrees(trees)) this.trees.push({ id: this.nextEntityId++, ...t });
       for (const l of locks) this.locks.push({ id: this.nextEntityId++, ...l });
-      Object.assign(this.signs, signs); Object.assign(this.doors, doors); Object.assign(this.tiles, tiles);
+      Object.assign(this.signs, signs); Object.assign(this.doors, doors); Object.assign(this.tiles, oldSeedsInTiles(tiles));
       c.extras = saved.extras ? JSON.stringify(saved.extras) : EMPTY;
-      this.columns.set(cx, c); onDrops(drops); return c;
+      this.columns.set(cx, c); onDrops(oldSeedsOnGround(drops)); return c;
     }
     this.columns.set(cx, c); return c;
   }
   loadAround(x, r, onDrops) { for (let cx = columnOf(x) - r; cx <= columnOf(x) + r; cx++) this.load(cx, onDrops); }
 
-  // Everything but the tiles, sorted by column.
-  extras(drops) {
+  // Everything but the tiles, sorted by column. `only`: skip the other columns.
+  extras(drops, only = null) {
+    const wanted = only && new Set(only.map((c) => c && c.cx)), here = (x) => !wanted || wanted.has(columnOf(x));
     const all = new Map(), of = (x) => { const cx = columnOf(x); let e = all.get(cx); if (!e) all.set(cx, e = {}); return e; };
-    for (const t of this.trees) (of(t.x).trees ||= []).push(without(t));
-    for (const l of this.locks) (of(l.x).locks ||= []).push(without(l));
-    for (const kind of ['signs', 'doors', 'tiles']) for (const k in this[kind]) (of(parseInt(k, 10))[kind] ||= {})[k] = this[kind][k];
-    for (const d of drops) (of(d.x).drops ||= []).push(without(d));
+    for (const t of this.trees) if (here(t.x)) (of(t.x).trees ||= []).push(without(t));
+    for (const l of this.locks) if (here(l.x)) (of(l.x).locks ||= []).push(without(l));
+    for (const kind of ['signs', 'doors', 'tiles']) for (const k in this[kind]) if (here(parseInt(k, 10))) (of(parseInt(k, 10))[kind] ||= {})[k] = this[kind][k];
+    for (const d of drops) if (here(d.x)) (of(d.x).drops ||= []).push(without(d));
     return all;
   }
   // The columns that differ from what is stored: [[column, its extras], …]
   unsaved(drops, only = null) {
-    const all = this.extras(drops), out = [];
+    const all = this.extras(drops, only), out = [];
     for (const c of only || this.columns.values()) {
       if (!c) continue;
       const e = all.get(c.cx), text = e ? JSON.stringify(e) : EMPTY;

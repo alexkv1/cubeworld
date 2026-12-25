@@ -1,6 +1,6 @@
 // Daily bonus, daily quests, achievements and the token store. Everything is
 // counted on the server from things that really happened (g.track).
-import { getItem, TOKEN_SHOP, slotUpgradePrice, SLOT_STEP, MAX_SLOTS } from '../../shared/items.js';
+import { getItem, ROD, TOKEN_SHOP, slotUpgradePrice, SLOT_STEP, MAX_SLOTS } from '../../shared/items.js';
 import { addItem, addGems, spendGems, canHold, slotsOf } from '../profiles.js';
 
 const DAY = 86400000;
@@ -9,6 +9,8 @@ const QUESTS = [
   ['splice', 'Splice seeds', 3], ['fish', 'Catch fish', 4], ['provide', 'Collect from machines or animals', 4], ['craft', 'Craft items', 5], ['slay', 'Defeat monsters', 12],
   ['ore', 'Mine ore', 25], ['smelt', 'Smelt or make things at a Furnace', 10], ['star', 'Help break a fallen star in the wilderness', 1], ['chest', 'Open a treasure chest in the wilderness', 1],
 ];
+// Quests for something that costs a lot only come once a player has it.
+const NEEDS = { fish: (p) => p.inventory[ROD] > 0, provide: (p) => (p.stats || {}).provide > 0 };
 // [stat, goal, name, gems, tokens]
 const ACHIEVEMENTS = [
   ['break', 100, 'Digger', 50, 0], ['break', 2500, 'Miner', 400, 1], ['break', 25000, 'Mountain Mover', 3000, 5],
@@ -35,7 +37,7 @@ export function makeProgress(g) {
     const day = today();
     if (!p.quests || p.quests.day !== day) {
       let h = day; for (const c of p.name) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-      const pool = [...QUESTS], list = [];
+      const pool = QUESTS.filter(([k]) => !NEEDS[k] || NEEDS[k](p)), list = [];
       for (let i = 0; i < 3; i++) { h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; const [k, , n] = pool.splice(h % pool.length, 1)[0]; list.push({ k, need: n, have: 0, got: false }); }
       p.quests = { day, list };
     }
@@ -66,9 +68,11 @@ export function makeProgress(g) {
   }
 
   // How deep and how far a player has been in the wilderness. Called for every move.
+  // Whoever travelled to a friend (`carried`) starts over at the Main Door.
   function explored(ws) {
     const w = ws.roomRef && ws.roomRef.world; if (!w || !w.open || ws.player.ghost) return;
     const [x, y] = ws.player.pos, s = (ws.profile.stats ||= {}), far = Math.floor(Math.abs(x - w.spawn.x)), deep = Math.floor(y - w.surfaceAt(Math.floor(x)));
+    if (ws.profile.carried) { if (far > 60) return; delete ws.profile.carried; }
     for (const [k, v] of [['far', far], ['deep', deep]]) if (v > (s[k] || 0)) { s[k] = v; if (GOALS[k].some((n) => n <= v && !(ws.profile.badges || []).includes(NAMES[k + n]))) check(ws, k); }
   }
 

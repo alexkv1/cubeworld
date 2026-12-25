@@ -17,11 +17,25 @@ become admin. On a VM the first account does **not** become admin by itself.
 | See the log | `docker compose logs -f game` |
 | Update | `git pull && docker compose up -d --build` (players reconnect by themselves) |
 | Back up | `deploy/backup.sh` (daily: `0 4 * * * /path/to/cubeworld/deploy/backup.sh` in `crontab -e`) |
-| Restore | `docker compose stop game`, then `docker compose run --rm -T game tar xzf - -C /data < backups/FILE.tar.gz`, then `docker compose start game` |
+| Restore | `deploy/restore.sh backups/FILE.tar.gz` (backs up the present state, then replaces all of it) |
 | Health check | `https://your-domain/healthz` |
 
 Copy backups off the VM now and then; a backup on the same disk does not survive
 losing the disk.
+
+## What is saved, and when
+
+Accounts are in `/data/players`, worlds in `/data/worlds`. The wilderness is in
+`/data/worlds/open`, one small file for each strip of 32 tiles that somebody has
+changed; the rest is made again from its number, so untouched land takes no
+space. A strip is 2 to 10 KB in most cases, and there are 62,500 at most: allow
+1 GB of disk for a wilderness that is changed from end to end.
+
+The game saves every few seconds. `docker compose stop`, updates and restarts
+save everything first. After a power cut or a crash the last few seconds can be
+lost, but nothing is copied: players are stored together with the land they
+changed. Backups work while the game runs, and hold everything as it was at one
+moment.
 
 ## Settings (environment variables)
 
@@ -34,6 +48,7 @@ losing the disk.
 | `TRUST_PROXY` | off | `1` when behind a reverse proxy (Compose sets this). Leave it off otherwise, or players can fake their address |
 | `MAX_PLAYERS`, `MAX_PER_WORLD` | 300, 60 | Player limits |
 | `MAX_CONN_PER_IP`, `REGISTER_PER_HOUR` | 12, 10 | Limits per network address |
+| `NEW_WORLDS_PER_HOUR` | 10 | New private worlds per network address, three times as many at once |
 
 ## Moderation
 

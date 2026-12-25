@@ -5,7 +5,7 @@ import { IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, POTION, WORLD_LOCK } from '
 import { tierAt } from '../../shared/wild.js';
 
 // [item, least, most, chance to be picked compared with the others], from this level on
-const LOOT = [
+export const LOOT = [
   [0, [[6, 8, 20, 10], [14, 1, 3, 8], [642, 1, 1, 5], [POTION, 1, 1, 8], [801, 1, 2, 8], [811, 3, 8, 6], [502, 1, 1, 5], [703, 1, 1, 8], [701, 1, 1, 4], [23, 2, 4, 8], [SMALL_LOCK, 1, 1, 2]]],
   [1, [[IRON_BAR, 3, 8, 9], [503, 1, 1, 6], [13, 2, 4, 9], [804, 1, 3, 6], [POTION, 1, 3, 9], [802, 1, 1, 6], [CHECKPOINT, 1, 1, 4], [SMALL_LOCK, 1, 1, 4]]],
   [2, [[GOLD_BAR, 2, 6, 8], [24, 1, 2, 8], [812, 1, 3, 6], [BIG_LOCK, 1, 1, 2], [709, 1, 1, 2], [702, 1, 1, 4], [WORLD_LOCK, 1, 1, 1]]],

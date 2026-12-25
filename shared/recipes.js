@@ -58,8 +58,6 @@ const SPLICE_DEFS = [
   [6, 34, 80], [6, 62, 81], [6, 35, 82], [6, 28, 83], [6, 30, 84],
   [3, 27, 85], [3, 34, 86], [3, 57, 87], [3, 35, 88], [17, 19, 89], [34, 86, 90], [35, 90, 91], [31, 90, 92], [3, 22, 93],
   [9, 31, 94], [9, 35, 95], [9, 28, 96], [9, 34, 97],
-  // --- ores: stone + the metal, gem or dye ---
-  [3, 5, 98], [3, 23, 99], [3, 13, 100], [3, 24, 101], [3, 25, 102], [3, 26, 103], [3, 31, 104], [3, 32, 105],
   // --- nature ---
   [8, 15, 106], [17, 106, 107], [2, 15, 108], [2, 7, 109], [8, 27, 110], [21, 27, 111], [2, 22, 112], [1, 29, 113],
   [8, 30, 114], [7, 28, 115], [7, 15, 116], [1, 5, 117], [2, 34, 118], [15, 33, 119], [15, 29, 120], [5, 6, 121],
@@ -74,7 +72,7 @@ export const SPLICE_RARITY = {};
 {
   const parents = new Map(SPLICE_DEFS.map(([a, b, out]) => [out, [a, b]]));
   const calc = (id) => (SPLICE_RARITY[id] ??= parents.has(id) ? parents.get(id).reduce((n, p) => n + calc(p), 0) : 1);
-  for (const d of Object.values(ITEMS)) if (d.kind === 'seed') { const r = calc(d.grows); d.growSecs = r ** 3 + 30 * r; }
+  for (const d of Object.values(ITEMS)) if (d.kind === 'seed') { const r = calc(d.grows); d.growSecs = r ** 3 + 30 * r; d.rarity = r < 2 ? 1 : r < 4 ? 2 : r < 6 ? 3 : r < 8 ? 4 : 5; }
 }
 
 export const SPLICES = {};
@@ -106,19 +104,18 @@ export const CRAFTING = [
   { inputs: [[6, 6]], output: [40, 1] },                // 6 planks -> sign
   { inputs: [[4, 4]], output: [11, 4] },                // 4 cobble -> 4 stone bricks
   { inputs: [[3, 8], [17, 1]], output: [19, 2] },       // stone+lava -> obsidian
-  { inputs: [[13, 4], [23, 4]], output: [24, 1] },      // gold+iron -> diamond
-  { inputs: [[24, 2], [27, 2]], output: [25, 1] },      // diamond+red -> ruby
-  { inputs: [[24, 2], [30, 2]], output: [26, 1] },      // diamond+green -> emerald
+  // what the ground gives, as blocks to build with
+  { inputs: [[IRON_BAR, 1]], output: [23, 1] }, { inputs: [[GOLD_BAR, 1]], output: [13, 1] },
+  { inputs: [[ORE.diamond, 2]], output: [24, 1] }, { inputs: [[ORE.ruby, 2]], output: [25, 1] },
+  { inputs: [[ORE.emerald, 2]], output: [26, 1] }, { inputs: [[ORE.amethyst, 2]], output: [130, 1] },
   { inputs: [[10, 4], [13, 1]], output: [14, 1] },      // glass+gold -> lamp
-  { inputs: [[23, 3], [6, 2]], output: [503, 1] },      // iron pickaxe
-  { inputs: [[24, 3], [6, 2]], output: [504, 1] },      // diamond pickaxe
   { inputs: [[6, 4], [35, 1]], output: [510, 1] },      // fishing rod
-  { inputs: [[3, 8], [13, 2]], output: [38, 1] },       // world lock
+  { inputs: [[3, 20], [GOLD_BAR, 10]], output: [38, 1] }, // world lock
   { inputs: [[6, 2], [33, 2]], output: [36, 1] },       // bounce pad
   { inputs: [[GEL, 4], [GLOW_CAP, 1]], output: [POTION, 2] },
-  { inputs: [[6, 6], [23, 4], [BAT_WING, 2]], output: [640, 1] }, // planks, iron, bat wings -> sword
+  { inputs: [[6, 6], [IRON_BAR, 3], [BAT_WING, 2]], output: [640, 1] }, // planks, iron, bat wings -> sword
   { inputs: [[OLD_BONE, 12], [GEL, 6]], output: [BONE_SWORD, 1] },
-  { inputs: [[GEL, 20], [13, 4]], output: [SLIME_CROWN, 1] },     // gel + gold -> wakes the boss
+  { inputs: [[GEL, 20], [GOLD_BAR, 4]], output: [SLIME_CROWN, 1] },     // gel + gold -> wakes the boss
   { inputs: [[EGG, 3], [MILK, 1]], output: [OMELETTE, 1] },
   { inputs: [[EGG, 2], [MILK, 2], [113, 1]], output: [CAKE, 1] }, // eggs, milk, hay
 ];
@@ -133,13 +130,13 @@ export const SMELTING = [
   { tab: 'gear', inputs: [[IRON_BAR, 8], [6, 4]], output: [IRON_SWORD, 1], xp: 20 },
   { tab: 'gear', inputs: [[IRON_BAR, 14]], output: [IRON_ARMOR, 1], xp: 25 },
   { tab: 'gear', inputs: [[IRON_BAR, 12], [6, 4]], output: [503, 1], xp: 25 },
-  { tab: 'gear', inputs: [[GOLD_BAR, 6], [ORE.ruby, 10], [STINGER, 5]], output: [RUBY_SWORD, 1], xp: 60 },
-  { tab: 'gear', inputs: [[GOLD_BAR, 8], [ORE.emerald, 14]], output: [EMERALD_ARMOR, 1], xp: 70 },
-  { tab: 'gear', inputs: [[GOLD_BAR, 6], [ORE.diamond, 10]], output: [504, 1], xp: 80 },
-  { tab: 'gear', inputs: [[GOLD_BAR, 8], [ORE.amethyst, 10], [MOON_DUST, 12]], output: [MOON_SWORD, 1], xp: 90 },
-  { tab: 'gear', inputs: [[GOLD_BAR, 10], [ORE.diamond, 16], [MAGMA_CORE, 6]], output: [DIAMOND_SWORD, 1], xp: 120 },
-  { tab: 'gear', inputs: [[GOLD_BAR, 14], [ORE.diamond, 24], [FROST_SHARD, 10]], output: [DIAMOND_ARMOR, 1], xp: 140 },
-  { tab: 'gear', inputs: [[DIAMOND_SWORD, 1], [STAR_SHARD, 20], [MAGMA_CORE, 12]], output: [STAR_SWORD, 1], xp: 300 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 10], [ORE.ruby, 18], [STINGER, 6]], output: [RUBY_SWORD, 1], xp: 60 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 14], [ORE.emerald, 28]], output: [EMERALD_ARMOR, 1], xp: 70 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 12], [ORE.diamond, 24]], output: [504, 1], xp: 80 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 14], [ORE.amethyst, 24], [MOON_DUST, 16]], output: [MOON_SWORD, 1], xp: 90 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 20], [ORE.diamond, 40], [MAGMA_CORE, 10]], output: [DIAMOND_SWORD, 1], xp: 120 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 30], [ORE.diamond, 60], [FROST_SHARD, 16]], output: [DIAMOND_ARMOR, 1], xp: 140 },
+  { tab: 'gear', inputs: [[DIAMOND_SWORD, 1], [STAR_SHARD, 30], [MAGMA_CORE, 20]], output: [STAR_SWORD, 1], xp: 300 },
   { tab: 'other', inputs: [[ORE.amethyst, 3], [GLOW_CAP, 1]], output: [POTION, 2], xp: 5 },
   { tab: 'other', inputs: [[ORE.lapis, 2], [ORE.coal, 1]], output: [FIREWORK, 3], xp: 2 },
   { tab: 'other', inputs: [[ORE.lapis, 6], [2, 10]], output: [SPRAY, 2], xp: 4 },

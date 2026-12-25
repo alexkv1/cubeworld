@@ -10,7 +10,8 @@ export class Bucket {
     this.tokens -= n;
     return true;
   }
-  get full() { return this.tokens + ((Date.now() - this.at) / 1000) * this.rate >= this.burst; }
+  get level() { return Math.min(this.burst, this.tokens + ((Date.now() - this.at) / 1000) * this.rate); }
+  get full() { return this.level >= this.burst; }
 }
 
 // Buckets keyed by a string (address, account…); idle ones are forgotten.
@@ -21,6 +22,7 @@ export class KeyedLimiter {
     if (!b) this.map.set(key, b = new Bucket(this.rate, this.burst));
     return b.take(n);
   }
+  empty(key) { const b = this.map.get(key); return !!b && b.level < 1; }
   sweep() { for (const [k, b] of this.map) if (b.full) this.map.delete(k); }
 }
 

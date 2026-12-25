@@ -35,8 +35,9 @@ export function makeMobs(g) {
     for (let i = 1; i / n * far < far - 0.8; i++) if (solid(w, Math.floor(x0 + (x1 - x0) * i / n), Math.floor(y0 + (y1 - y0) * i / n))) return false;
     return true;
   }
-  // monsters leave you alone while you read a dialog, but not forever
-  const targets = (all) => [...all].filter((c) => !c.player.ghost && !c.trade && !(c.dialog && Date.now() - c.dialog.at < 60000));
+  // monsters leave you alone while you read or trade, but not forever, and not if you fight or dig meanwhile
+  const reading = (c, now) => !!c.dialog && now - c.dialog.at < 60000 && now - Math.max(c.swungAt || 0, c.lastHit ? c.lastHit.t : 0) > 4000;
+  const targets = (all) => { const now = Date.now(); return [...all].filter((c) => !c.player.ghost && !reading(c, now)); };
   const view = (m) => ({ id: m.id, k: m.kind, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp, ...(m.lv ? { lv: m.lv, max: m.max } : {}) });
 
   // In the wilderness: one level for every 22 rows down, and one for every tier out.
@@ -212,7 +213,15 @@ export function makeMobs(g) {
       for (const [c, moved] of groups) g.broadcast(room, { t: 'mobs', m: moved }, null, c * 32);
     }
   }
-  function entered(ws) { ws.hp = PLAYER_HP; ws.safeUntil = Date.now() + 3000; ws.hurtAt = 0; if (ws.roomRef.world.open) return; for (const m of (ws.roomRef.mobs || new Map()).values()) g.send(ws, { t: 'mob', ...view(m) }); }
+  // Leaving and coming back heals nobody, and protects only once a minute.
+  function left(ws) { const m = g.memo(ws); m.hp = ws.hp; m.hurtAt = ws.hurtAt || 0; m.swungAt = ws.swungAt || 0; }
+  function entered(ws) {
+    const m = g.memo(ws), now = Date.now(), healed = Math.max(0, Math.floor((now - (m.hurtAt || 0) - REST_MS) / 1000)) * 4;
+    ws.hp = Math.min(PLAYER_HP, (m.hp ?? PLAYER_HP) + healed); ws.hurtAt = m.hurtAt || 0; ws.swungAt = m.swungAt || 0;
+    if (now - (m.welcomed || 0) > 60000) { m.welcomed = now; ws.safeUntil = now + 3000; }
+    if (ws.hp < PLAYER_HP) g.send(ws, { t: 'vital', hp: ws.hp });
+    if (ws.roomRef.world.open) return; for (const o of (ws.roomRef.mobs || new Map()).values()) g.send(ws, { t: 'mob', ...view(o) });
+  }
   function command(ws, cmd, parts) { // admins can place one to try it out
     if (cmd !== 'mob') return false;
     if (ws.profile.role !== 'admin' || !ws.roomRef) g.say(ws, 'No permission.');
@@ -224,5 +233,5 @@ export function makeMobs(g) {
     }
     return true;
   }
-  return { inColumn, add, remove, levelAt, targets, tick, strike, summon, heal, knockOut, entered, allowed, command };
+  return { inColumn, add, remove, levelAt, targets, tick, strike, summon, heal, knockOut, entered, left, allowed, command };
 }

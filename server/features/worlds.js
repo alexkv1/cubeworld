@@ -166,7 +166,7 @@ export function makeWorlds(g) {
     switch (cmd) {
       case 'home': if (ws.profile.home) g.enterWorld(ws, ws.profile.home); else g.say(ws, 'Set a home world first: wrench your World Lock.'); return true;
       case 'worlds': case 'top': { const t = top(); g.say(ws, t.length ? 'Busy worlds: ' + t.map((x) => `${x.name} (${x.players})`).join(', ') : 'No busy worlds right now.'); return true; }
-      case 'respawn': if (room) g.teleport(ws, [w.spawn.x, w.spawn.y]); return true;
+      case 'respawn': if (room) { g.games.stopRace(ws, 'Your race was stopped.'); g.teleport(ws, [w.spawn.x, w.spawn.y]); } return true;
       case 'kick': case 'ban': case 'pull': {
         if (cmd !== 'pull' && g.isStaff(ws.profile) && !(w && helps(ws, w))) return false; // staff version
         const o = parts[1] && g.find(parts[1]);
