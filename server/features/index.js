@@ -22,6 +22,7 @@ import { makeBases } from './bases.js';
 import { makeTreasure } from './treasure.js';
 import { makeSetup } from './setup.js';
 import { makeHazards } from './hazards.js';
+import { makeWays } from './ways.js';
 
 export function makeFeatures(core) {
   // core: send, broadcast, find, online, rooms, enterWorld, leaveRoom, teleport, travel, near, barredAt, canBuildAt, outranks, country,
@@ -50,7 +51,7 @@ export function makeFeatures(core) {
   g.dialogs = makeDialogs(core.send, g.memo);
   g.trade = makeTrade(g); g.social = makeSocial(g); g.worlds = makeWorlds(g); g.blocks = makeBlocks(g);
   g.items = makeItems(g); g.progress = makeProgress(g); g.guilds = makeGuilds(g, core.dataDir);
-  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.furnace = makeFurnace(g); g.goal = makeGoals(g); g.stars = makeStars(g); g.setup = makeSetup(g); g.bases = makeBases(g); g.treasure = makeTreasure(g); g.hazards = makeHazards(g);
+  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.furnace = makeFurnace(g); g.goal = makeGoals(g); g.stars = makeStars(g); g.setup = makeSetup(g); g.bases = makeBases(g); g.ways = makeWays(g); g.treasure = makeTreasure(g); g.hazards = makeHazards(g);
   g.track = (ws, stat, n = 1) => { g.progress.track(ws, stat, n); g.guilds.track(ws, stat, n); };
 
   g.menu = (ws, what) => {
@@ -81,7 +82,7 @@ export function makeFeatures(core) {
     refuseEntry: g.worlds.refuse,
     // extra fields for the 'init' message; replaces the private tile data
     initFields: (room) => ({ tiles: room.world.open ? {} : g.blocks.publicTiles(room.world.tiles), meta: g.worlds.publicMeta(room.world) }),
-    entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); g.mobs.entered(ws); g.stars.entered(ws); },
+    entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); g.mobs.entered(ws); g.stars.entered(ws); g.ways.entered(ws); },
     left: (ws) => { g.trade.leave(ws); g.items.stop(ws); g.games.leave(ws); g.mobs.left(ws); if (ws.dialog) g.dialogs.close(ws); },
     publicTiles: g.blocks.publicTiles, mobsIn: g.mobs.inColumn, bases: g.bases,
     holds: g.blocks.holds,
@@ -96,7 +97,7 @@ export function makeFeatures(core) {
     busy: (ws) => !!ws.trade,
     moved: (ws) => { g.games.moved(ws); g.progress.explored(ws); }, stopRace: g.games.stopRace,
     tick: (now) => { forget(now); g.items.tick(now); g.games.tick(now); g.events.tick(now); g.blocks.tick(now); },
-    fastTick: (now) => { g.mobs.tick(now); g.hazards.tick(now); g.stars.tick(now); },
+    fastTick: (now) => { g.mobs.tick(now); g.hazards.tick(now); g.stars.tick(now); g.ways.tick(now); },
     save: g.guilds.save,
   };
 }

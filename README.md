@@ -46,9 +46,11 @@ world name.
 ## What's in it
 
 - **The Wilderness** — where everyone starts: one endless world shared by all players,
-  with plains, forests, swamps, snow, deserts, badlands, giant mushrooms, mountains, lakes
-  and caves. Ruins, pyramids, dungeons, mine shafts and islands in the sky hide treasure
-  chests. Day and night take 20 minutes, the same for everyone. The earth stays behind
+  with plains, forests, autumn woods, blossom groves, swamps, snow, deserts, badlands, giant
+  mushrooms, mountains and lakes. The rock below changes too: moss, ice, sand, mushroom,
+  crystal and ember caves (`shared/terrain.js`). Ruins, pyramids, dungeons, camps, geodes,
+  sunken ships and islands in the sky hide treasure chests. Signs at the edge of the screen
+  lead to your base and your friends. Day and night take 20 minutes, the same for everyone. The earth stays behind
   whatever you dig; walls can be built over it. The further from the Main Door, the richer the ores and chests (`shared/wild.js`).
   Anyone can build and break there. World Locks don't work in it; up to five Small, Big or
   Huge Locks per player protect a base (`/base` takes you to the last one). You come back to
@@ -134,6 +136,7 @@ server/        Node game server (authoritative)
   features/      trading, machines, world locks, social, quests, guilds, fishing; every
                  dialog is described here and only drawn by the browser
 shared/          code shared by server + browser (served at /shared)
+  terrain.js     the shape of the wilderness: landscapes, and the rock below them
   blocks.js      the block registry (+ procedural-texture descriptors)
   items.js       every item: blocks, seeds, tools, wearables, packs, the shop
   recipes.js     splicing + crafting recipes

@@ -3,12 +3,13 @@
 // Around each player, a few appear in open caves and, under a night sky, on the
 // surface. They never appear in front of a wall that someone built, so a room
 // with a wall is safe. World owners can switch monsters off and on.
-import { isSolid } from '../../shared/blocks.js';
+import { isSolid, getBlockDef } from '../../shared/blocks.js';
 import { getItem, GEL } from '../../shared/items.js';
 import { MOBS, PLAYER_HP, SWING_MS, SWING_REACH, NATURAL_WALLS, MAX_LEVEL, stronger, attackPower } from '../../shared/mobs.js';
 import { lockAt } from '../../shared/access.js';
 import { tierAt, isNight } from '../../shared/wild.js';
 import { columnOf, biomeAt } from '../openworld.js';
+import { regionAt } from '../../shared/terrain.js';
 import { addItem, addGems, removeItem, canHold } from '../profiles.js';
 
 const GRAVITY = 30, FALL = 13, OUTDOORS = 5;       // rows below the surface that still count as outdoors
@@ -61,11 +62,14 @@ export function makeMobs(g) {
   // --- appearing ----------------------------------------------------------------
   // The wilderness has its own kinds: by the land above, and near the lava.
   function wildKind(x, depth, out, night) {
-    const r = Math.random(), land = biomeAt(x);
+    const r = Math.random(), land = biomeAt(x), rock = out ? null : regionAt(x, depth);
     if (night && out && tierAt(x) && Math.random() < 0.45) return 'gloom';
-    if (depth > 74 && r < 0.4) return 'magma';
-    if (depth < 34 && land === 'snow' && r < 0.6) return 'frost';
-    if (depth < 34 && land === 'desert' && r < 0.6) return 'scorp';
+    if ((depth > 74 && r < 0.4) || (rock === 'ember' && r < 0.45)) return 'magma';
+    if (rock === 'ice' && r < 0.6) return 'frost';
+    if (rock === 'sand' && r < 0.55) return 'scorp';
+    if (rock === 'fungus' && r < 0.6) return 'shroom';
+    if (out && land === 'snow' && r < 0.6) return 'frost';
+    if (out && land === 'desert' && r < 0.6) return 'scorp';
     return out ? 'slime' : kindFor(depth);
   }
   function kindFor(depth) { const r = Math.random(); return depth < 12 ? (r < 0.6 ? 'slime' : 'bat') : depth < 22 ? (r < 0.3 ? 'slime' : r < 0.6 ? 'bat' : 'shroom') : r < 0.2 ? 'bat' : r < 0.5 ? 'shroom' : 'bones'; }
@@ -79,7 +83,8 @@ export function makeMobs(g) {
       for (let i = 0; i < 12; i++) {
         const x = Math.floor(px + rnd(-FAR, FAR)), y = Math.floor(py + rnd(-9, 9)), depth = y - w.surfaceAt(x), out = depth < OUTDOORS;
         if (x < w.minX + 1 || x >= w.maxX - 1 || y < 2 || y >= w.h - 2 || (out && !night && !(w.open && tierAt(x))) || calm(w, x, y) || Math.hypot(x - w.spawn.x, y - w.spawn.y) < DOOR) continue;
-        if (!NATURAL_WALLS.has(w.get(x, y, 'bg')) || w.get(x, y, 'fg')) continue;
+        const wall = w.get(x, y, 'bg');
+        if (!(NATURAL_WALLS.has(wall) || getBlockDef(wall).clings || (w.open && w.isEarth(x, y))) || w.get(x, y, 'fg')) continue;
         const kind = w.open ? wildKind(x, depth, out, night) : out ? 'slime' : kindFor(depth), k = MOBS[kind];
         if (k.move !== 'fly' && !solid(w, x, y + 1)) continue;
         if (hits(w, x + 0.5, y + 1, k) || people.some((o) => Math.hypot(o.player.pos[0] - x, o.player.pos[1] - y) < NEAR)) continue;

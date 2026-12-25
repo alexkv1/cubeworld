@@ -2,7 +2,7 @@
 // (Cubic-Castles-style: materials -> item). Shared by server and browser.
 import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE, GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, SLIME_CROWN, BONE_SWORD,
   IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, MOON_DUST, MOON_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, FIREWORK, SPRAY, SUPER_SPRAY } from './items.js';
-import { ORE, FURNACE } from './blocks.js';
+import { ORE, FURNACE, BIRCH_LOG } from './blocks.js';
 
 // --- splicing ------------------------------------------------------------
 // Combine two different seeds to discover a new seed. Keyed by the sorted
@@ -118,6 +118,7 @@ export const CRAFTING = [
   { inputs: [[GEL, 20], [GOLD_BAR, 4]], output: [SLIME_CROWN, 1] },     // gel + gold -> wakes the boss
   { inputs: [[EGG, 3], [MILK, 1]], output: [OMELETTE, 1] },
   { inputs: [[EGG, 2], [MILK, 2], [113, 1]], output: [CAKE, 1] }, // eggs, milk, hay
+  { inputs: [[BIRCH_LOG, 1]], output: [6, 4] },
 ];
 
 // --- at a Furnace (server/features/furnace.js) -----------------------------

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
-import { isSolid, TREASURE, SMALL_LOCK, HUGE_LOCK, STORAGE, MAIN_DOOR, WEATHER_RAIN, DISPLAY } from '../shared/blocks.js';
+import { isSolid, getBlockDef, TREASURE, SMALL_LOCK, HUGE_LOCK, STORAGE, MAIN_DOOR, WEATHER_RAIN, DISPLAY, POPPY } from '../shared/blocks.js';
 import { WORLD_LOCK } from '../shared/items.js';
 
 const ADMIN = 'open-world-admin';
@@ -26,9 +26,10 @@ const { surfaceAt: groundAt, OpenWorld } = await (async () => { process.env.WORL
 after(() => fs.rmSync(process.env.WORLDS_DIR, { recursive: true, force: true }));
 // A flat piece of dry land, so tests can build without looking at the terrain.
 const land = new OpenWorld();
-function flatNear(from) {
-  const dry = (x, y) => { land.loadAround(x, 1, () => {}); return groundAt(x) === y && isSolid(land.get(x, y)) && [1, 2, 3, 4, 5, 6].every((up) => !land.get(x, y - up) && !land.get(x, y - up, 'bg')) && !land.trees.some((t) => t.x === x); };
-  for (let x = from; ; x++) if ([-4, 0, 4].every((d) => groundAt(x + d) === groundAt(x)) && Array.from({ length: 9 }, (_, i) => dry(x - 4 + i, groundAt(x))).every(Boolean)) return x;
+const bare = (id) => !id || getBlockDef(id).clings; // flowers don't count
+function flatNear(from, reach = 4) {
+  const dry = (x, y) => { land.loadAround(x, 1, () => {}); return groundAt(x) === y && isSolid(land.get(x, y)) && [1, 2, 3, 4, 5, 6].every((up) => !land.get(x, y - up) && bare(land.get(x, y - up, 'bg'))) && !land.trees.some((t) => t.x === x); };
+  for (let x = from; ; x++) if (Array.from({ length: 2 * reach + 1 }, (_, i) => dry(x - reach + i, groundAt(x))).every(Boolean)) return x;
 }
 const system = (p, from, re) => p.wait((m) => m.t === 'system' && re.test(m.text), from);
 async function place(p, x, y, item) { const from = p.log.length; p.send({ t: 'place', x, y, item, layer: 'fg' }); await p.quiet(90); return p.log.slice(from); }
@@ -178,7 +179,7 @@ test('the menu knows you have a place to go back to, and lets you respawn instea
 });
 
 test('the earth stays behind what you dig, and walls can be built over it', async () => {
-  const x = flatNear(1500), top = groundAt(x), y = top + 1, W = 6; // planks
+  const x = flatNear(2100, 2), top = groundAt(x), y = top + 1, W = 6; // planks
   const p = await settler('Miner', x, { [W]: 5, 2: 5 });
   const bg = (from) => p.log.slice(from).filter((m) => m.t === 'block' && m.layer === 'bg' && m.x === x && m.y === y);
   let from = p.log.length;
@@ -193,6 +194,65 @@ test('the earth stays behind what you dig, and walls can be built over it', asyn
   await p.close();
   const w = new OpenWorld(); w.load(x >> 5);
   w.set(x, y, W, 'bg'); w.set(x, y, 0, 'bg'); assert.equal(w.get(x, y, 'bg'), 2);
-  w.set(x, top + 20, 0, 'bg'); assert.equal(w.get(x, top + 20, 'bg'), 3);
+  w.set(x, top + 20, 0, 'bg'); assert.notEqual(w.get(x, top + 20, 'bg'), 0);
   w.set(x, top - 3, W, 'bg'); w.set(x, top - 3, 0, 'bg'); assert.equal(w.get(x, top - 3, 'bg'), 0, 'above ground there is sky');
+});
+
+test('landscapes and rock change from place to place, for the browser just as for the server', async () => {
+  const { biomeAt, regionAt, earthAt, surfaceAt } = await import('../shared/terrain.js');
+  const lands = new Map(), rocks = new Map(); let runs = 0;
+  for (let x = 200; x < 8000; x++) { lands.set(biomeAt(x), 1 + (lands.get(biomeAt(x)) || 0)); if (biomeAt(x) !== biomeAt(x - 1)) runs++; }
+  for (let x = 200; x < 8000; x += 5) for (let d = 10; d < 95; d += 5) { const r = regionAt(x, d); rocks.set(r, 1 + (rocks.get(r) || 0)); }
+  assert.equal(lands.size, 9); assert.ok([...lands.values()].every((n) => n > 7800 * 0.03), JSON.stringify([...lands]));
+  assert.ok(runs > 50 && runs < 90, `${runs} landscapes`);
+  assert.equal(rocks.size, 7); assert.ok(Math.max(...rocks.values()) < 1560 * 17 * 0.4, JSON.stringify([...rocks]));
+  const w = new OpenWorld();
+  for (const x of [900, -2500]) { w.load(x >> 5); for (let y = surfaceAt(x); y < 156; y++) { w.set(x, y, 0, 'bg'); assert.equal(w.get(x, y, 'bg'), earthAt(x, y)); } }
+});
+
+test('land stored before the earth had regions gets them, and later walls stay as built', async () => {
+  const { earthAt } = await import('../shared/terrain.js');
+  const w = new OpenWorld(), cx = 70, x = cx * 32 + 4, c = w.load(cx), file = path.join(process.env.WORLDS_DIR, 'open', `${cx}.json`), top = groundAt(x);
+  let y = top + 8; while (earthAt(x, y) === 3) y++;
+  c.bg[4 + y * 32] = 3; c.packed = null; const [fg, bg] = w.packed(c);
+  fs.writeFileSync(file, JSON.stringify({ fg, bg })); assert.equal(new OpenWorld().load(cx).bg[4 + y * 32], earthAt(x, y));
+  fs.writeFileSync(file, JSON.stringify({ v: 2, fg, bg })); assert.equal(new OpenWorld().load(cx).bg[4 + y * 32], 3, 'a stone wall someone built');
+  fs.rmSync(file);
+});
+
+test('flowers fall with the ground they stand on', async () => {
+  const x = flatNear(2600, 2), y = groundAt(x), p = await settler('Gardener', x + 1, { [POPPY]: 2 });
+  assert.ok(placed(await place(p, x, y - 1, POPPY), POPPY));
+  const from = p.log.length; for (let i = 0; i < 6; i++) { p.send({ t: 'hit', x, y, layer: 'fg' }); await sleep(130); }
+  const gone = p.log.slice(from).filter((m) => m.t === 'block' && m.type === 0 && m.x === x).map((m) => m.y);
+  assert.deepEqual(gone, [y, y - 1]); await p.close();
+});
+
+test('signs show the way to bases and to friends, not to strangers', async () => {
+  const x = flatNear(-2300, 2), a = await settler('Anna', x, { [SMALL_LOCK]: 1 }), b = await settler('Bert', x + 300), c = await settler('Cleo', x + 200);
+  await place(a, x + 1, groundAt(x) - 1, SMALL_LOCK);
+  const names = ['Anna', 'Bert']; await Promise.all([a.close(), b.close()]); await sleep(120);
+  names.forEach((n, i) => { const p = JSON.parse(fs.readFileSync(profileFile(n))); p.friends = [names[1 - i]]; fs.writeFileSync(profileFile(n), JSON.stringify(p)); });
+  const a2 = await Player.join(server, 'Anna', 'OPENWORLD'), b2 = await Player.join(server, 'Bert', 'OPENWORLD'); await sleep(2300);
+  const ways = (p) => p.log.filter((m) => m.t === 'ways').at(-1);
+  assert.deepEqual(ways(a2).bases, [[x + 1, groundAt(x) - 1]]); assert.deepEqual(ways(a2).people.map((q) => q[0]), ['Bert']);
+  assert.deepEqual(ways(b2).people.map((q) => q[0]), ['Anna']); assert.deepEqual(ways(c).people, []);
+  await Promise.all([a2, b2, c].map((p) => p.close()));
+});
+
+test('neighbours: three players lock side by side, and nobody can shut another in', async () => {
+  const x = flatNear(-1100, 2), y = groundAt(x) - 1, players = [];
+  for (const [n, at] of [['Nora', x + 1], ['Omar', x + 6], ['Pia', x - 6]]) players.push([await settler(n, at, { [SMALL_LOCK]: 1, 2: 20 }), at]);
+  const top = (at) => groundAt(at) - 1, [nora, omar, pia] = players.map(([p]) => p);
+  assert.ok(placed(await place(nora, x, y, SMALL_LOCK), SMALL_LOCK));
+  const from = omar.log.length; assert.ok(!placed(await place(omar, x + 4, top(x + 4), SMALL_LOCK), SMALL_LOCK));
+  assert.ok(await system(omar, from, /too close to Nora/));
+  assert.ok(placed(await place(omar, x + 7, top(x + 7), SMALL_LOCK), SMALL_LOCK), 'two free tiles between them');
+  assert.ok(placed(await place(pia, x - 7, top(x - 7), SMALL_LOCK), SMALL_LOCK));
+  // the path between Nora and Omar belongs to nobody, so either can clear it
+  const spot = [x + 3, top(x + 3) - 1]; assert.ok(placed(await place(omar, ...spot, 2), 2));
+  const at = nora.log.length; for (let i = 0; i < 6; i++) { nora.send({ t: 'hit', x: spot[0], y: spot[1], layer: 'fg' }); await sleep(130); }
+  assert.ok(nora.log.slice(at).some((m) => m.t === 'block' && m.type === 0 && m.x === spot[0]));
+  assert.ok(!placed(await place(omar, x + 2, y - 1, 2), 2), 'inside Nora’s lock');
+  await Promise.all([nora, omar, pia].map((p) => p.close()));
 });

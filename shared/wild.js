@@ -18,7 +18,4 @@ export function darkness(now) {
   const t = (now % DAY_MS) / DAY_MS;
   return t < DUSK ? 0 : t < NIGHT ? (t - DUSK) / (NIGHT - DUSK) : t < DAWN ? 1 : (1 - t) / (1 - DAWN);
 }
-// The earth behind the ground, by rows under the surface: dirt, then stone. It is
-// always there: where a wall is broken or dug away, this is what remains.
-export function naturalWall(depth) { return depth <= 0 ? 0 : depth <= 4 ? 2 : 3; }
 export const isNight = (now) => darkness(now) === 1;

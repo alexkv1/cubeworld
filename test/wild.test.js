@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
-import { SMALL_LOCK, FURNACE, ORE } from '../shared/blocks.js';
+import { getBlockDef, SMALL_LOCK, FURNACE, ORE } from '../shared/blocks.js';
 import { getItem, IRON_BAR, IRON_SWORD, STAR_SHARD, STAR_SWORD, DIAMOND_SWORD } from '../shared/items.js';
 import { MOBS, attackPower } from '../shared/mobs.js';
 import { DAY_MS } from '../shared/wild.js';
@@ -26,8 +26,9 @@ async function settler(name, x, items = {}) {
   const p = JSON.parse(fs.readFileSync(file(name))); Object.assign(p.inventory, items); p.openAt = [x + 0.5, surfaceAt(x) - 0.001];
   fs.writeFileSync(file(name), JSON.stringify(p)); return Player.join(server, name, 'OPENWORLD');
 }
+const bare = (id) => !id || getBlockDef(id).clings; // flowers don't count
 function flatNear(from) {
-  const ok = (x, y) => { land.loadAround(x, 1, () => {}); return surfaceAt(x) === y && [1, 2, 3, 4, 5, 6].every((up) => !land.get(x, y - up) && !land.get(x, y - up, 'bg')) && !land.trees.some((t) => t.x === x); };
+  const ok = (x, y) => { land.loadAround(x, 1, () => {}); return surfaceAt(x) === y && [1, 2, 3, 4, 5, 6].every((up) => !land.get(x, y - up) && bare(land.get(x, y - up, 'bg'))) && !land.trees.some((t) => t.x === x); };
   for (let x = from; ; x++) if (Array.from({ length: 9 }, (_, i) => ok(x - 4 + i, surfaceAt(x))).every(Boolean)) return x;
 }
 async function put(p, x, y, item) { p.send({ t: 'place', x, y, item, layer: 'fg' }); await p.quiet(120); }

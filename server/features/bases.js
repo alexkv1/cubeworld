@@ -77,17 +77,19 @@ export function makeBases(g) {
   }
 
   function open(ws) {
-    const room = ws.roomRef, list = mine(ws);
+    const room = ws.roomRef, list = mine(ws), near = g.ways.nearest(ws);
     g.dialogs.open(ws, { title: 'The Wilderness', icon: 'worlds', rows: [
       { t: 'text', text: 'One endless world for everyone. Anyone can build and break here, except inside somebody’s lock.' },
       { t: 'note', text: `You are ${where(ws.player.pos[0])}.` },
       { t: 'bar', label: 'Your locks', value: list.length, max: MAX_LOCKS },
       ...list.map((b, i) => ({ t: 'item', id: ITEM[b.type], text: (lockOf(room.world, b) || {}).title || getItem(ITEM[b.type]).name, sub: where(b.x + 0.5), btn: [`go:${i}`, 'Go there'] })),
       ...(list.length ? [] : [{ t: 'note', text: 'Find a nice spot and place a Small, Big or Huge Lock to keep it. The Store sells them.' }]),
-      { t: 'buttons', items: [['door', 'Go to the Main Door']] },
+      ...(near ? [{ t: 'note', text: `${room.members.size - 1 === 1 ? 'One other player is' : `${room.members.size - 1} other players are`} out here. The nearest is ${Math.round(Math.abs(near.player.pos[0] - ws.player.pos[0])).toLocaleString('en')} blocks to your ${near.player.pos[0] < ws.player.pos[0] ? 'left' : 'right'}.` }] : []),
+      { t: 'buttons', items: [['door', 'Go to the Main Door'], ...(near ? [['meet', ws.meet ? 'Stop showing the way' : 'Find a player']] : [])] },
     ], cancel: 'Close' }, (b) => {
       if (ws.roomRef !== room) return;
       if (b === 'door') g.teleport(ws, [room.world.spawn.x, room.world.spawn.y]);
+      else if (b === 'meet') g.ways.meet(ws);
       else if (b.startsWith('go:')) go(ws, list[Number(b.slice(3))]);
     });
   }
