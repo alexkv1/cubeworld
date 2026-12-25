@@ -7,7 +7,7 @@ import { isSolid } from '../../shared/blocks.js';
 import { getItem, GEL } from '../../shared/items.js';
 import { MOBS, PLAYER_HP, SWING_MS, SWING_REACH, NATURAL_WALLS, MAX_LEVEL, stronger, attackPower } from '../../shared/mobs.js';
 import { lockAt } from '../../shared/access.js';
-import { tierAt } from '../../shared/wild.js';
+import { tierAt, isNight } from '../../shared/wild.js';
 import { columnOf, biomeAt } from '../openworld.js';
 import { addItem, addGems, removeItem, canHold } from '../profiles.js';
 
@@ -68,7 +68,7 @@ export function makeMobs(g) {
   }
   function kindFor(depth) { const r = Math.random(); return depth < 12 ? (r < 0.6 ? 'slime' : 'bat') : depth < 22 ? (r < 0.3 ? 'slime' : r < 0.6 ? 'bat' : 'shroom') : r < 0.2 ? 'bat' : r < 0.5 ? 'shroom' : 'bones'; }
   function appear(room) {
-    const w = room.world, night = w.meta.weather === 'night', everyone = targets(room.members);
+    const w = room.world, night = w.open ? isNight(Date.now()) : w.meta.weather === 'night', everyone = targets(room.members);
     for (const c of everyone) {
       const [px, py] = c.player.pos, people = w.open ? targets(room.nearby(px)) : everyone;
       let near = 0; if (room.mobs) for (const m of room.mobs.values()) if (!w.open || Math.abs(m.x - px) < 48) near++;

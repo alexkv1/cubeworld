@@ -283,7 +283,8 @@ class Game {
   // Is this tile free for the held block? A solid block can't go where you stand.
   canPlace(tx, ty, d) {
     const layer = this.layerMod(), p = this.player;
-    if (this.world.get(tx, ty, layer)) return false;
+    const there = this.world.get(tx, ty, layer);
+    if (there && (layer === 'fg' || there === d.blockId || !this.world.isEarth(tx, ty))) return false;
     if (layer === 'fg' && this.entities.getTreeAt(tx, ty)) return false;
     if (layer === 'bg' || !isSolid(d.blockId) || p.ghost) return true;
     return !(p.x + 0.31 > tx && p.x - 0.31 < tx + 1 && p.y > ty + 0.01 && p.y - 0.94 < ty + 1);
@@ -371,6 +372,7 @@ class Game {
     let blockId = this.world.get(tx, ty, layer);
     let useLayer = layer;
     if (blockId === 0 && layer === 'fg') { blockId = this.world.get(tx, ty, 'bg'); useLayer = 'bg'; } // dig background if fg empty
+    if (useLayer === 'bg' && this.world.isEarth(tx, ty)) blockId = 0; // the earth itself stays
     if (blockId === 0) { this.breakKey = null; return; }
     // bedrock & co: you can still punch it, it just takes no damage (no hit sent)
     const indestructible = useLayer === 'fg' && isUnbreakable(blockId) && !this.player.ghost;

@@ -154,6 +154,13 @@ test('chests hold treasure, better ones far away, and can be opened once', async
   await h.close();
 });
 
+test('days turn into nights and back without a jump', async () => {
+  const { darkness, isNight, DAY_MS } = await import('../shared/wild.js'); let night = 0, last = darkness(0);
+  for (let i = 1; i <= 1200; i++) { const now = 5 * DAY_MS + i * DAY_MS / 1200, d = darkness(now); assert.ok(d >= 0 && d <= 1 && Math.abs(d - last) < 0.02, `${i}: ${last} to ${d}`); last = d; night += isNight(now); }
+  assert.ok(night > 250 && night < 350);
+  const p = await Player.join(server, 'Clock', 'OPENWORLD'); assert.ok(Math.abs(p.world.now - Date.now()) < 5000); await p.close();
+});
+
 test('your own world can still be locked fully', async () => {
   const a = await settler('Lord', 0, { [WORLD_LOCK]: 1 }); await a.ask({ t: 'enter', world: 'LORDLAND' }, (m) => m.t === 'init' && m.world.name === 'LORDLAND');
   const from = a.log.length; await place(a, 52, Math.floor(a.pos[1]) - 3, WORLD_LOCK); assert.equal((await a.wait('ownership', from)).owner, 'Lord'); await a.close();
@@ -168,4 +175,24 @@ test('the menu knows you have a place to go back to, and lets you respawn instea
   await b.ask({ t: 'exit' }, (m) => m.t === 'exited');
   const init = await b.ask({ t: 'enter', world: 'OPENWORLD', spawn: true }, (m) => m.t === 'init');
   assert.equal(init.resumed, false); assert.equal(init.at[0], init.spawn.x); await b.close();
+});
+
+test('the earth stays behind what you dig, and walls can be built over it', async () => {
+  const x = flatNear(1500), top = groundAt(x), y = top + 1, W = 6; // planks
+  const p = await settler('Miner', x, { [W]: 5, 2: 5 });
+  const bg = (from) => p.log.slice(from).filter((m) => m.t === 'block' && m.layer === 'bg' && m.x === x && m.y === y);
+  let from = p.log.length;
+  for (let i = 0; i < 8; i++) { p.send({ t: 'hit', x, y, layer: 'bg' }); await sleep(130); }
+  assert.equal(p.log.slice(from).filter((m) => m.t === 'crack').length, 0, 'the earth does not even crack');
+  p.send({ t: 'place', x, y, item: 2, layer: 'bg' }); await p.quiet(90);
+  assert.equal(bg(from).length, 0, 'dirt on dirt is nothing new');
+  p.send({ t: 'place', x, y, item: W, layer: 'bg' }); await p.quiet(90);
+  assert.equal(bg(from).at(-1)?.type, W);
+  for (let i = 0; i < 20 && bg(from).at(-1).type; i++) { p.send({ t: 'hit', x, y, layer: 'bg' }); await sleep(130); }
+  assert.equal(bg(from).at(-1).type, 0, 'a built wall can be broken');
+  await p.close();
+  const w = new OpenWorld(); w.load(x >> 5);
+  w.set(x, y, W, 'bg'); w.set(x, y, 0, 'bg'); assert.equal(w.get(x, y, 'bg'), 2);
+  w.set(x, top + 20, 0, 'bg'); assert.equal(w.get(x, top + 20, 'bg'), 3);
+  w.set(x, top - 3, W, 'bg'); w.set(x, top - 3, 0, 'bg'); assert.equal(w.get(x, top - 3, 'bg'), 0, 'above ground there is sky');
 });

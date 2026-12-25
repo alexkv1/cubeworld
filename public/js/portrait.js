@@ -1,6 +1,6 @@
 // A player's character standing on grass under a clear sky, for the menus.
 import { drawCharacter } from '/js/avatar.js';
-import { warmTile } from '/js/textures.js';
+import { warmTile, drawSprite } from '/js/textures.js';
 
 const GRASS = 1, DIRT = 2;
 const ground = (x, y) => (y === 0 ? GRASS : y > 0 ? DIRT : 0);
@@ -11,7 +11,7 @@ function scene(w, h, k, feet, tile) {
   const sky = ctx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#8fd0ff'); sky.addColorStop(1, '#cdeaff');
   ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
   for (let y = 0; feet + y * tile < h; y++) for (let x = 0; x * tile < w; x++) {
-    ctx.drawImage(warmTile(ground, x, y, ground(x, y), Math.round(tile * k), false), x * tile - tile / 2, feet + y * tile - tile / 2, tile * 2, tile * 2);
+    drawSprite(ctx, warmTile(ground, x, y, ground(x, y), Math.round(tile * k), false), x * tile - tile / 2, feet + y * tile - tile / 2, tile * 2);
   }
   return c;
 }

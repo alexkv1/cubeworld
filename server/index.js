@@ -23,7 +23,7 @@ import { wearNew,
 import { countryName } from './geo/country.js';
 import { lockAt, allowedAt, barredFrom, wallsFor, lockArea, lockInWay, LOCK_GAP } from '../shared/access.js';
 import { START, safeArea, isSafe, tooCloseForLocks, NO_LOCKS } from './start.js';
-import { WORLDS_DIR, DATA_DIR, readJson, writeFileSafe } from './storage.js';
+import { WORLDS_DIR, DATA_DIR, readJson, writeFileSoon, writeAllNow } from './storage.js';
 import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
@@ -130,7 +130,7 @@ class Room {
   }
   save() {
     try {
-      writeFileSafe(worldFile(this.world.name), JSON.stringify({ ...this.world.serialize(), drops: [...this.drops.values()] }));
+      writeFileSoon(worldFile(this.world.name), JSON.stringify({ ...this.world.serialize(), drops: [...this.drops.values()] }));
       this.dirty = false;
     } catch (e) { console.error('save world', this.world.name, e.message); }
     // keep inventories in step with the world, so a crash can't duplicate items
@@ -341,7 +341,7 @@ function enterOpenWorld(ws, room) {
   room.members.add(ws);
   send(ws, {
     t: 'init', fresh: false, id: pl.id, n: pl.motion.n,
-    world: { name: w.name, open: true, noLocks: isStaff(ws.profile) ? 0 : NO_LOCKS, minX: w.minX, maxX: w.maxX, h: w.h, owner: null, access: [], isPublic: true, signs: {}, doors: {}, ...features.initFields(room), tiles: {} },
+    world: { name: w.name, open: true, now: Date.now(), noLocks: isStaff(ws.profile) ? 0 : NO_LOCKS, minX: w.minX, maxX: w.maxX, h: w.h, owner: null, access: [], isPublic: true, signs: {}, doors: {}, ...features.initFields(room), tiles: {} },
     spawn, at: pl.pos, resumed, safe: isStaff(ws.profile) ? null : safeArea(w),
     players: [], drops: [], trees: [], locks: [], population: room.members.size,
   });
@@ -498,7 +498,7 @@ function handleHit(ws, x, y, layer) {
   const w = room.world;
   if (!inReach(ws, x, y)) return;
   const cur = w.get(x, y, layer);
-  if (cur === 0) return;
+  if (cur === 0 || (layer === 'bg' && w.open && w.isEarth(x, y))) return;
   if (layer === 'fg' && blockSpecial(cur) === 'maindoor') return; // exit is a click, not a punch
   // dice, weather machines and the like react once per punch, not to a held button
   const at = `${x},${y}`, last = ws.lastHit, nowMs = Date.now();
@@ -527,7 +527,8 @@ function handlePlace(ws, x, y, item, layer) {
   if (!def || def.kind !== 'block') return;
   if (!hasItem(ws.profile, item, 1)) { send(ws, { t: 'system', text: "You don't have that block." }); return; }
   if (!w.inBounds(x, y) || !inReach(ws, x, y)) return;
-  if (w.get(x, y, layer) !== 0) return; // occupied
+  const under = w.get(x, y, layer);
+  if (under === item || (under !== 0 && !(layer === 'bg' && w.open && w.isEarth(x, y)))) return; // occupied
   if (layer === 'bg' && blockSpecial(item)) { notice(ws, `${def.name} can't go in the background.`); return; }
   if (layer === 'fg') {
     if (w.trees.some((t) => t.x === x && t.y === y)) { notice(ws, 'A tree is growing there.'); return; }
@@ -1416,7 +1417,7 @@ every(10000, 'autosave', () => {
 function saveAll() {
   for (const room of rooms.values()) room.save();
   for (const ws of online.values()) saveProfile(ws.profile);
-  features.save();
+  features.save(); writeAllNow();
 }
 let stopping = false;
 function shutdown() {
@@ -1425,7 +1426,7 @@ function shutdown() {
   console.log('\n[server] saving + shutting down...');
   saveAll();
   for (const ws of wss.clients) ws.close(1012); // "service restart": clients reconnect by themselves
-  setTimeout(() => process.exit(0), 300);
+  setTimeout(() => { writeAllNow(); process.exit(0); }, 300);
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

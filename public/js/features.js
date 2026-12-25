@@ -11,9 +11,10 @@ import { drawCharacterCached } from '/js/avatar.js';
 import { parseColors, stripColors } from '/shared/colors.js';
 import { getItem } from '/shared/items.js';
 import { pal } from '/js/art/core.js';
+import { darkness } from '/shared/wild.js';
 import { play, note } from '/js/sound.js';
 
-const TAU = Math.PI * 2;
+const TAU = Math.PI * 2, TORCH = 642;
 const FONT = '"Century Gothic", "Avenir Next", Nunito, ui-rounded, system-ui, sans-serif';
 const TILE_ITEM = { vending: [0.42, 0.39, 0.36], display: [0.5, 0.38, 0.5], collector: [0.5, 0.62, 0.34] }; // centre x, y and size, in tiles
 const BUBBLE_MS = 6000, EMOTE_MS = 2600, NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -29,6 +30,7 @@ export class Features {
     for (const [what, label, icon] of MENU) game.hud.addMenuButton?.({ id: 'f-' + what, label, icon: iconURL(icon), onClick: () => game.net.send({ t: 'menu', what }) });
     this.stars = Array.from({ length: 90 }, ((r) => () => ({ x: r(), y: r() * 0.8, s: r() < 0.2 ? 2.2 : 1.3, p: r() * TAU }))(rand(7)));
     this.flakes = Array.from({ length: 130 }, ((r) => () => ({ x: r(), y: r(), v: 0.6 + r() * 0.6, p: r() * TAU }))(rand(11)));
+    this.clock = null; this.darkness = 0;
     this.reset();
   }
   reset() { this.star = null;
@@ -64,7 +66,7 @@ export class Features {
     }
     return this.mobs.onMessage(m);
   }
-  enter(world) { this.reset(); this.meta = world.meta || {}; for (const k in world.tiles || {}) { const [x, y] = k.split(',').map(Number); this.setTile(x, y, world.tiles[k]); } }
+  enter(world) { this.reset(); this.meta = world.meta || {}; this.clock = world.open ? world.now - Date.now() : null; this.darkness = this.dark(); for (const k in world.tiles || {}) { const [x, y] = k.split(',').map(Number); this.setTile(x, y, world.tiles[k]); } }
   clearColumns(x0, x1) { for (const [k, t] of this.tiles) if (t.x >= x0 && t.x < x1) this.tiles.delete(k); }
   setTile(x, y, d) {
     const k = `${x},${y}`, old = this.tiles.get(k); this.columns = null;
@@ -112,7 +114,11 @@ export class Features {
     play('boom'); const R = p.boom, a = FIREWORK[(R() * 6) | 0], b = FIREWORK[(R() * 6) | 0];
     for (let i = 0; i < 84; i++) { const t = i / 84 * TAU, v = i % 2 ? 6.4 : 4 + R(); this.sparks.push({ x: p.x, y: p.y, vx: Math.cos(t) * v, vy: Math.sin(t) * v, age: 0, life: 1 + R() * 0.6, grav: 2.6, drag: 1.5, size: 0.11, color: i % 2 ? a : b }); }
   }
+  // How dark it is outdoors, 0 to 1. Only the wilderness has day and night, by the server's clock.
+  dark() { return this.clock === null ? 0 : darkness(Date.now() + this.clock); }
   update(dt) {
+    const was = this.darkness; this.darkness = this.dark();
+    if (this.darkness === 1 && was < 1) this.game.hud.addSystem('Night falls. Watch out for monsters.');
     let n = 0; const list = this.sparks, booms = [];
     for (const p of list) {
       p.age += dt; if (p.age >= p.life) { if (p.boom) booms.push(p); continue; }
@@ -137,19 +143,31 @@ export class Features {
   // --- drawing --------------------------------------------------------------------
   // Behind the world, on top of the normal sky.
   drawSky(ctx, w, h, time) {
-    const k = this.meta.weather; if (!k) return;
+    const dark = this.darkness, k = this.meta.weather || (dark && 'evening'); if (!k) return;
     const wash = (stops) => { const key = k + h; if (this._washKey !== key) { this._washKey = key; this._wash = ctx.createLinearGradient(0, 0, 0, h); stops.forEach((c, i) => this._wash.addColorStop(i / (stops.length - 1), c)); } ctx.fillStyle = this._wash; ctx.fillRect(0, 0, w, h); };
-    if (k === 'night') wash(['rgba(10,14,56,0.93)', 'rgba(24,34,96,0.84)', 'rgba(60,80,150,0.7)']);
-    else if (k === 'space') wash(['rgba(6,4,24,0.98)', 'rgba(22,12,56,0.97)', 'rgba(58,24,96,0.92)']);
+    if (k === 'evening') { // the glow of dusk and dawn, with the night coming up behind it
+      ctx.globalAlpha = Math.sin(dark * Math.PI); wash(['rgba(110,50,150,0.6)', 'rgba(255,100,90,0.55)', 'rgba(255,200,90,0.6)']); ctx.globalAlpha = dark ** 1.5; this.nightSky(ctx, w, h, time); ctx.globalAlpha = 1; return;
+    }
+    if (k === 'night') return this.nightSky(ctx, w, h, time);
+    if (k === 'space') wash(['rgba(6,4,24,0.98)', 'rgba(22,12,56,0.97)', 'rgba(58,24,96,0.92)']);
     else if (k === 'sunset') wash(['rgba(110,50,150,0.66)', 'rgba(255,100,90,0.6)', 'rgba(255,200,90,0.6)']);
     else if (k === 'rain') wash(['rgba(50,66,96,0.8)', 'rgba(96,118,146,0.66)', 'rgba(140,160,180,0.5)']);
     else if (k === 'snow') wash(['rgba(150,186,220,0.62)', 'rgba(206,226,244,0.6)', 'rgba(238,246,255,0.6)']);
-    if (k !== 'night' && k !== 'space') return;
+    if (k !== 'space') return;
+    this.drawStars(ctx, w, h, time, 1);
+    const x = w * 0.76, y = h * 0.24; ctx.fillStyle = '#ff9a6a'; ctx.beginPath(); ctx.arc(x, y, 38, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,220,180,0.45)'; ctx.beginPath(); ctx.arc(x - 9, y - 9, 24, 0, TAU); ctx.fill(); ctx.strokeStyle = '#ffe0a0'; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(x, y, 66, 14, -0.35, 0.35, Math.PI - 0.35); ctx.stroke();
+  }
+  nightSky(ctx, w, h, time) { // as strong as globalAlpha says
+    const a = ctx.globalAlpha;
+    if (this._nightH !== h) { this._nightH = h; const g = this._night = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(10,14,56,0.93)'); g.addColorStop(0.5, 'rgba(24,34,96,0.84)'); g.addColorStop(1, 'rgba(60,80,150,0.7)'); }
+    ctx.fillStyle = this._night; ctx.fillRect(0, 0, w, h);
+    this.drawStars(ctx, w, h, time, a);
+    ctx.fillStyle = '#fff3c8'; ctx.beginPath(); ctx.arc(w * 0.78, h * 0.2, 30, 0, TAU); ctx.fill(); ctx.fillStyle = '#e2d29a'; for (const [x, y, r] of [[-9, -6, 6], [8, 9, 4.6], [10, -10, 3]]) { ctx.beginPath(); ctx.arc(w * 0.78 + x, h * 0.2 + y, r, 0, TAU); ctx.fill(); }
+  }
+  drawStars(ctx, w, h, time, a) {
     ctx.fillStyle = '#ffffff';
-    for (const s of this.stars) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 1.6 + s.p); ctx.fillRect(s.x * w, s.y * h, s.s, s.s); }
-    ctx.globalAlpha = 1;
-    if (k === 'night') { ctx.fillStyle = '#fff3c8'; ctx.beginPath(); ctx.arc(w * 0.78, h * 0.2, 30, 0, TAU); ctx.fill(); ctx.fillStyle = '#e2d29a'; for (const [x, y, r] of [[-9, -6, 6], [8, 9, 4.6], [10, -10, 3]]) { ctx.beginPath(); ctx.arc(w * 0.78 + x, h * 0.2 + y, r, 0, TAU); ctx.fill(); } }
-    else { const x = w * 0.76, y = h * 0.24; ctx.fillStyle = '#ff9a6a'; ctx.beginPath(); ctx.arc(x, y, 38, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,220,180,0.45)'; ctx.beginPath(); ctx.arc(x - 9, y - 9, 24, 0, TAU); ctx.fill(); ctx.strokeStyle = '#ffe0a0'; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(x, y, 66, 14, -0.35, 0.35, Math.PI - 0.35); ctx.stroke(); }
+    for (const s of this.stars) { ctx.globalAlpha = a * (0.5 + 0.5 * Math.sin(time * 1.6 + s.p)); ctx.fillRect(s.x * w, s.y * h, s.s, s.s); }
+    ctx.globalAlpha = a;
   }
 
   // Right after the tiles, behind trees and players.
@@ -242,9 +260,23 @@ export class Features {
     ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.fillText(text, side > 0 ? x + 32 : x + 30, y + 22);
     const sx = side > 0 ? x + 18 : x + w - 16; ctx.fillStyle = '#ffd23f'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 4 : 8.5; ctx.lineTo(sx + Math.cos(a) * r, y + 17 + Math.sin(a) * r); } ctx.fill();
   }
+  // Lamps, lava and torches light up the night around them.
+  drawLights(ctx, cam, a) {
+    if (!this._light) {
+      const c = this._light = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,214,130,0.62)'); g.addColorStop(0.45, 'rgba(255,180,90,0.24)'); g.addColorStop(1, 'rgba(255,170,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    }
+    const T = cam.TILE, { world, player, remotes } = this.game, spot = (x, y, r) => { const sx = (x - cam.x) * T + cam.w / 2, sy = (y - cam.y) * T + cam.h / 2; r *= T; if (sx > -r && sy > -r && sx < cam.w + r && sy < cam.h + r) ctx.drawImage(this._light, sx - r, sy - r, r * 2, r * 2); };
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
+    for (const [x, y] of world.lights()) spot(x + 0.5, y + 0.5, 3.4);
+    if (player.equipped.hand === TORCH) spot(player.rx, player.ry - 0.5, 5);
+    for (const e of remotes.players.values()) if (e.cosmetics && e.cosmetics.hand === TORCH) spot(e.x, e.y - 0.5, 5);
+    ctx.restore();
+  }
   drawWeather(ctx, cam, time, depth) {
-    const k = this.meta.weather, a = 1 - Math.min(1, depth * 3); if (!k || a <= 0) return;
+    const k = this.meta.weather, dark = this.darkness, a = 1 - Math.min(1, depth * 3); if ((!k && !dark) || a <= 0) return;
     const { w, h, TILE: T } = cam;
+    if (!k) { ctx.fillStyle = `rgba(12,14,60,${0.42 * dark * a})`; ctx.fillRect(0, 0, w, h); this.drawLights(ctx, cam, dark * a); return; }
     if (k === 'night' || k === 'space') { ctx.fillStyle = `rgba(14,16,64,${0.26 * a})`; ctx.fillRect(0, 0, w, h); return; }
     if (k === 'sunset') { ctx.fillStyle = `rgba(255,120,60,${0.09 * a})`; ctx.fillRect(0, 0, w, h); return; }
     if (!time) return; // reduced motion: the sky alone shows the weather

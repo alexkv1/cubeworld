@@ -46,16 +46,31 @@ export function itemIconURL(id, size = 40) { const k = id + '@' + size; let u = 
 // --- world tiles --------------------------------------------------------------
 // A sprite covers its tile plus half a tile on every side, leaving room for
 // grass blades, glows and drips.
-const _sprites = new Map(), SPRITE_BYTES = 96e6; // the oldest quarter goes when the limit is reached
+// Sprites share sheets: with a canvas each there were thousands, and the game
+// stopped for 40 ms every few seconds while the browser cleaned them up.
+const _sprites = new Map(), SPRITE_BYTES = 96e6; // the oldest sheet goes when the limit is reached
+const SHEET = 8;    // sprites per side
+const _sheets = []; // { canvas, ctx, T, keys }, oldest first
+function sheetFor(T) {
+  let s = _sheets.findLast((o) => o.T === T); if (s && s.keys.length < SHEET * SHEET) return s;
+  const canvas = make(T * 2 * SHEET); s = { canvas, ctx: canvas.getContext('2d'), T, keys: [] }; _sheets.push(s);
+  let bytes = 0; for (const o of _sheets) bytes += o.canvas.width ** 2 * 4;
+  while (bytes > SPRITE_BYTES && _sheets.length > 1) { const old = _sheets.shift(); bytes -= old.canvas.width ** 2 * 4; for (const k of old.keys) _sprites.delete(k); }
+  return s;
+}
 function code(e) { return e.n * 27 + e.e * 9 + e.s * 3 + e.w + e.nw * 81 + e.ne * 243 + e.se * 729 + e.sw * 2187; }
 export function tileSprite(name, T, e, variant, frame, back) {
   const k = `${name}|${T}|${code(e)}|${variant}|${frame}|${back ? 1 : 0}`; let c = _sprites.get(k); if (c) return c;
-  if (_sprites.size * T * T * 16 > SPRITE_BYTES) { let n = _sprites.size >> 2; for (const old of _sprites.keys()) { if (!n--) break; _sprites.delete(old); } }
-  c = make(T * 2); const ctx = c.getContext('2d'); ctx.translate(T / 2, T / 2); ctx.scale(T / U, T / U);
+  const sheet = sheetFor(T), ctx = sheet.ctx, n = sheet.keys.push(k) - 1, size = T * 2;
+  c = { canvas: sheet.canvas, x: n % SHEET * size, y: Math.floor(n / SHEET) * size, size };
+  ctx.save(); ctx.beginPath(); ctx.rect(c.x, c.y, size, size); ctx.clip();
+  ctx.translate(c.x + T / 2, c.y + T / 2); ctx.scale(T / U, T / U);
   paintBlock(ctx, name, e, rng(hashStr(name) + variant * 7919), frame / FRAMES);
   if (back) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(22,28,66,0.52)'; ctx.fillRect(-U, -U, U * 3, U * 3); }
+  ctx.restore();
   _sprites.set(k, c); return c;
 }
+export function drawSprite(ctx, s, x, y, size = s.size) { ctx.drawImage(s.canvas, s.x, s.y, s.size, s.size, x, y, size, size); }
 
 // What does a block see on one side? 0 air, 1 another block, 2 its own kind.
 function side(key, id) { if (!id) return 0; const n = nameOf(id), b = getBlockDef(id); if (key && joinKey(n) === key) return 2; return b.opaque && b.solid ? 1 : 0; }
@@ -71,7 +86,7 @@ export function isAnimated(id) { return ANIM.has(nameOf(id)); }
 // A solid square that joins its neighbours without gaps.
 export function fillsTile(id) { const b = getBlockDef(id); return !!(b && b.opaque && b.solid && !OBJECTS.has(nameOf(id))); }
 // T is in canvas pixels: tiles are painted into chunks at screen resolution.
-export function drawTile(ctx, get, x, y, id, sx, sy, T, back) { ctx.drawImage(warmTile(get, x, y, id, T, back), sx - T / 2, sy - T / 2, T * 2, T * 2); }
+export function drawTile(ctx, get, x, y, id, sx, sy, T, back) { drawSprite(ctx, warmTile(get, x, y, id, T, back), sx - T / 2, sy - T / 2); }
 // The sprite for a tile that stands still, drawn now if it is new.
 export function warmTile(get, x, y, id, T, back) { return tileSprite(nameOf(id), T, edgesAt(get, x, y, id), cellHash(x, y) % VARIANTS, 0, back); }
 // An animated tile, with its frames looked up once and then kept.

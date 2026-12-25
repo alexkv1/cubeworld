@@ -5,7 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { promisify } from 'util';
 import { getItem, STARTER_INVENTORY, STARTER_GEMS, BASE_SLOTS, SLOT_STEP } from '../shared/items.js';
-import { DATA_DIR, PLAYERS_DIR, readJson, writeFileSafe } from './storage.js';
+import { DATA_DIR, PLAYERS_DIR, readJson, writeFileSafe, writeFileSoon } from './storage.js';
 
 const scrypt = promisify(crypto.scrypt);
 const META_FILE = path.join(DATA_DIR, 'meta.json');
@@ -114,7 +114,7 @@ export async function register(name, password, { firstIsAdmin = false } = {}) {
 
   const meta = readJson(META_FILE, { count: 0 });
   if (firstIsAdmin && !meta.count) profile.role = 'admin';
-  if (!save(profile)) return { error: 'Your account could not be saved. Please try again.' };
+  if (!save(profile, true)) return { error: 'Your account could not be saved. Please try again.' };
   writeFileSafe(META_FILE, JSON.stringify({ ...meta, count: (meta.count || 0) + 1 }));
   return { profile };
 }
@@ -130,12 +130,13 @@ function migrate(p) {
   if (!p.slots) p.slots = Math.max(BASE_SLOTS, Math.ceil((Object.keys(p.inventory).length + SLOT_STEP) / SLOT_STEP) * SLOT_STEP);
 }
 
-// Writes the profile if it changed since the last save. Returns false on failure.
+// Writes the profile if it changed since the last save, in the background unless
+// it has to be there `now`. Returns false on failure.
 const lastSaved = new WeakMap();
-export function save(profile) {
+export function save(profile, now = false) {
   const text = JSON.stringify(profile);
   if (lastSaved.get(profile) === text) return true;
-  try { writeFileSafe(fileFor(profile.name), text); lastSaved.set(profile, text); return true; }
+  try { (now ? writeFileSafe : writeFileSoon)(fileFor(profile.name), text); lastSaved.set(profile, text); return true; }
   catch (e) { console.error('save profile failed', e.message); return false; }
 }
 
