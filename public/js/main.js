@@ -50,6 +50,8 @@ class Game {
       onRecycle: (id, count) => this.net.send({ t: 'recycle', item: id, count }),
       onEnterWorld: (w) => this.net.send({ t: 'enter', world: w }),
       onExit: () => { this.leaveWorld(); this.net.send({ t: 'exit' }); },
+      onCheckWorld: (name) => this.net.send({ t: 'worldcheck', name }),
+      onRetry: () => { if (!this.net.connecting) this.connect(); },
       onWorldMenu: () => this.net.send({ t: 'worldlist' }),
       onSpawn: () => this.player.teleport(this.spawnPoint),
       onConnection: (action, kind, about) => this.onConnection(action, kind, about),
@@ -107,7 +109,7 @@ class Game {
     this.session = savedSession.get();
     if (!this.session) return;
     this.credentials = null;
-    this.hud.loginError('Signing you in…', true);
+    this.hud.showWaiting('signin', this.session.name);
     this.connect();
   }
   connect() {
@@ -144,7 +146,7 @@ class Game {
       return;
     }
     if (this.authed) { this.net.retry(); this.setOffline(true); return; }
-    if (this.session && !this.credentials) { this.hud.loginError('Can’t reach the server. Trying again…', true); this.net.retry(); return; }
+    if (this.session && !this.credentials) { this.hud.showWaiting('lost', this.session.name); this.net.retry(); return; }
     if (this.credentials) this.hud.loginError('Can’t reach the server. Check your connection and try again.');
   }
   // The world stays on screen but frozen until the connection is back.
@@ -164,8 +166,7 @@ class Game {
   signedOut(message = '') {
     this.authed = false; this.inGame = false; this.credentials = null; this.session = null;
     this.setOffline(false);
-    this.hud.showLogin();
-    this.hud.loginError(message);
+    if (message) { this.hud.showLogin(); this.hud.loginError(message); } else this.hud.showTitle();
   }
   logout() {
     this.net.send({ t: 'logout' });
@@ -245,7 +246,7 @@ class Game {
   pressUp(enter) {
     const it = enter ? this.interactableUnderPlayer() : null;
     if (it) this.net.send({ t: 'interact', x: it.x, y: it.y });
-    else this.player.onJump();
+    else { this.player.onJump(); this.hud.tips.did('jump'); }
   }
 
   toolPower() { const t = this.player.equipped && this.player.equipped.tool; const d = t && getItem(t); return d ? d.power : 1; }
@@ -266,6 +267,7 @@ class Game {
     const d = getItem(held); if (!d) return;
     if (d.kind === 'block' && !this.canPlace(tx, ty, d)) return;
     const a = this.aimAngle(tx, ty), dist = this.aimDist(tx, ty);
+    this.sent = `${tx},${ty}`; this.splicing = d.kind === 'seed' ? this.entities.getTreeAt(tx, ty) : null; // to notice when it worked
     if (d.kind === 'seed') { this.net.send({ t: 'plant', x: tx, y: ty, seed: held }); this.player.punch(a, dist); }
     else if (d.kind === 'block') { this.net.send({ t: 'place', x: tx, y: ty, item: held, layer: this.layerMod() }); this.player.punch(a, dist); }
   }
@@ -382,6 +384,7 @@ class Game {
       play(indestructible ? 'thud' : 'hit');
       if (indestructible) { this.particles.burst(tx + 0.5, ty + 0.5, '#aab0ba', 2); return; } // thud, no damage
       // server owns the shared crack; it broadcasts progress + the final break
+      this.sent = `${tx},${ty}`;
       this.net.send({ t: 'hit', x: tx, y: ty, layer: useLayer });
       this.particles.burst(tx + 0.5, ty + 0.5, BLOCK_COLOR[blockId] || '#999', 4);
     }
@@ -425,14 +428,14 @@ class Game {
         for (const d of m.drops) this.entities.addDrop(d);
         for (const tr of m.trees) this.entities.addTree(tr);
         this.population = m.players.length + 1;
-        this.hud.setWorld({ name: m.world.name, owner: m.world.owner, isPublic: m.world.isPublic, population: this.population });
+        this.hud.setWorld({ name: m.world.name, owner: m.world.owner, isPublic: m.world.isPublic, fresh: m.fresh, population: this.population });
         this.player.setOwnerFlag(m.world.owner === this.myName);
         this.player.canAccess = this.world.hasAccess(this.myName);
         this.player.onInteract = (x, y) => this.net.send({ t: 'interact', x, y });
         this.player.onCheckpoint = () => this.hud.addSystem('Checkpoint set.');
         this.remotes.setOwner(m.world.owner);
         this.features.enter(m.world);
-        this.hud.enterGame();
+        this.hud.enterGame(m.fresh);
         this.inGame = true;
         break;
       }
@@ -446,6 +449,7 @@ class Game {
         const layer = m.layer || 'fg';
         const prev = this.world.get(m.x, m.y, layer);
         this.world.set(m.x, m.y, m.type, layer);
+        if (this.sent === `${m.x},${m.y}`) this.hud.tips.did(m.type ? 'build' : 'break');
         if (m.type === 0) { this.world.clearCrack(m.x, m.y, 'fg'); this.world.clearCrack(m.x, m.y, 'bg'); }
         if (m.type === 0 && prev) this.particles.burst(m.x + 0.5, m.y + 0.5, BLOCK_COLOR[prev] || '#999', 10);
         if (this.nearView(m.x, m.y)) play(m.type ? 'place' : 'break');
@@ -457,7 +461,8 @@ class Game {
         break;
       }
       case 'crack_reset': this.world.clearCrack(m.x, m.y, m.layer || 'fg'); break;
-      case 'signtext': this.hud.showSign(m.text); break;
+      case 'signtext': this.hud.showSign(m.text); this.reading = [m.x, m.y]; break;
+      case 'worldcheck': this.hud.worldChecked(m); break;
       case 'signdata': this.world.signs[`${m.x},${m.y}`] = m.text; break;
       case 'doordata': this.world.doors[`${m.x},${m.y}`] = m.door; break;
       case 'blockbulk': {
@@ -479,7 +484,7 @@ class Game {
       }
       case 'drop_despawn': this.entities.despawnDrop(m.id); break;
       case 'tree_spawn': this.entities.addTree(m); break;
-      case 'tree_update': this.entities.applyTreeUpdate(m); break;
+      case 'tree_update': this.entities.applyTreeUpdate(m); if (m.id === this.splicing) this.hud.tips.did('grow'); break;
       case 'tree_remove': this.entities.removeTree(m.id); break;
       case 'ownership':
         this.world.owner = m.owner; this.world.isPublic = m.isPublic;
@@ -517,6 +522,8 @@ class Game {
         jumpHeld: this.keys.has('Space') || this.keys.has('KeyW') || this.keys.has('ArrowUp'),
       };
       this.player.advance(dt, input);
+      this.hud.tips.walked(this.player.x);
+      if (this.hud.signOpen && Math.hypot(this.player.x - this.reading[0] - 0.5, this.player.y - this.reading[1] - 1) > 3) this.hud.hideSign(); // walked away
       this.updateCamera();
       this.updateAim();
       this.updatePrimary(dt);
@@ -674,7 +681,7 @@ function roundRectPath(ctx, x, y, w, h, r) {
 
 function boot() {
   try { window.game = new Game(); }
-  catch (e) { console.error('CubicWorld failed to start:', e); const el = document.getElementById('login-error'); if (el) el.textContent = 'Error starting game: ' + (e && e.message ? e.message : e); }
+  catch (e) { console.error('CubicWorld failed to start:', e); window.cannotStart('The game could not start', 'Reload the page, or try another browser.'); }
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
 else boot();

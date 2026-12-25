@@ -132,6 +132,7 @@ public/          browser client (Canvas 2D)
   js/panels.js     Backpack, Store, Craft & Splice, Wardrobe
   js/dialogs.js    the game's own dialogs: drop, recycle, sign, door, menu, connection
   js/kit.js        the shared pieces every menu is built from
+  js/welcome.js    first-visit pieces: signing in, going into a world, the six tips
   js/settings.js   sound volume, less motion, player names (kept in the browser)
   js/portrait.js   small pictures of the player for the menus
   js/backdrop.js   the scene behind the login page and world menu

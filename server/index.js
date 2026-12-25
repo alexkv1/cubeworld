@@ -75,6 +75,8 @@ function sanitizeWorldName(raw) {
   const n = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
   return n || 'START';
 }
+// Nobody has ever changed anything in this world, and nobody is in it.
+const isUnused = (name) => !rooms.has(name) && !fs.existsSync(worldFile(name));
 function worldFile(name) { return path.join(WORLDS_DIR, name + '.json'); }
 
 function loadOrCreateWorld(name) {
@@ -248,7 +250,7 @@ function enterWorld(ws, rawWorld) {
   const name = sanitizeWorldName(rawWorld);
   if (ws.roomRef && ws.roomRef.world.name === name) return;
   if (rooms.has(name) && rooms.get(name).members.size >= MAX_PER_WORLD && !isStaff(ws.profile)) { refuseEntry(ws, `${name} is full right now. Try again in a moment.`, { full: true, world: name }); return; }
-  const room = getRoom(name);
+  const fresh = isUnused(name), room = getRoom(name);
   const no = features.refuseEntry(ws, name, room.world);
   if (no) { if (!room.members.size) rooms.delete(name); refuseEntry(ws, no); return; }
   leaveRoom(ws);
@@ -265,7 +267,7 @@ function enterWorld(ws, rawWorld) {
 
   const { tiles, meta, ...shown } = room.world.serialize(); // those two hold private data
   send(ws, {
-    t: 'init',
+    t: 'init', fresh,
     id: ws.player.id,
     n: ws.player.motion.n,
     world: { ...shown, ...features.initFields(room) },
@@ -1195,6 +1197,7 @@ const features = makeFeatures({
 // --- connection ----------------------------------------------------------
 const HANDLERS = {
   enter: (ws, m) => enterWorld(ws, m.world),
+  worldcheck: (ws, m) => { const name = sanitizeWorldName(m.name); send(ws, { t: 'worldcheck', name, fresh: isUnused(name) }); },
   exit: (ws) => { leaveRoom(ws); send(ws, { t: 'exited' }); },
   logout: (ws) => { endSession(ws.profile, ws.sessionToken); signOut(ws); },
   password: handlePasswordChange,

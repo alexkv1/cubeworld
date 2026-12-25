@@ -18,7 +18,7 @@ const FONT = '"Century Gothic", "Avenir Next", Nunito, ui-rounded, system-ui, sa
 const TILE_ITEM = { vending: [0.42, 0.39, 0.36], display: [0.5, 0.38, 0.5], collector: [0.5, 0.62, 0.34] }; // centre x, y and size, in tiles
 const BUBBLE_MS = 6000, EMOTE_MS = 2600, NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const FIREWORK = ['#ff6b6b', '#ffd24a', '#52c76a', '#5cc8ff', '#c98aff', '#ff9ade'];
-const MENU = [['me', 'My card', 'player'], ['friends', 'Friends', 'friends'], ['quests', 'Quests', 'quest'], ['event', 'Event', 'gift'], ['achievements', 'Achievements', 'trophy'], ['guild', 'Guild', 'guild'], ['tokens', 'Token store', 'token'], ['backpack', 'Backpack size', 'storage'], ['world', 'World lock', 'lock']];
+const MENU = [['me', 'My card', 'player'], ['friends', 'Friends', 'friends'], ['quests', 'Quests', 'quest'], ['event', 'Event', 'gift'], ['achievements', 'Achievements', 'trophy'], ['guild', 'Guild', 'guild'], ['tokens', 'Token store', 'token'], ['backpack', 'Backpack size', 'storage'], ['world', 'World settings', 'lock']];
 const rand = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
 export class Features {

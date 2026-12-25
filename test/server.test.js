@@ -242,3 +242,12 @@ test('worlds, dropped items and inventories survive a restart', async () => {
   assert.equal([...q.fg].filter((id) => id === q.fg[50 + 100 * init.spawn.y]).length, 1, 'one Main Door, even with a block above it');
   await q.close();
 });
+
+test('a world is new only until someone changes it', async () => {
+  const p = await Player.join('Pioneer');
+  const check = async (name) => (await p.ask({ t: 'worldcheck', name }, 'worldcheck')).fresh;
+  assert.equal(await check('untouched land'), true);
+  assert.equal((await p.ask({ t: 'enter', world: 'UNTOUCHEDLAND' }, 'init')).fresh, true);
+  assert.equal(await check('UNTOUCHEDLAND'), false); // someone is in it
+  await p.close();
+});
