@@ -134,6 +134,7 @@ server/        Node game server (authoritative)
   features/      trading, machines, world locks, social, quests, guilds, fishing; every
                  dialog is described here and only drawn by the browser
 shared/          code shared by server + browser (served at /shared)
+  terrain.js     the shape of the wilderness: landscapes, and the rock below them
   blocks.js      the block registry (+ procedural-texture descriptors)
   items.js       every item: blocks, seeds, tools, wearables, packs, the shop
   recipes.js     splicing + crafting recipes
