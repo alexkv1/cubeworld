@@ -20,7 +20,7 @@ import { makeOpenRoom } from './openroom.js';
 import { Drops } from './drops.js';
 import { wearNew,
   register, loadProfile, passwordMatches, passwordProblem, setPassword, BusyError,
-  createSession, sessionValid, endSession, safeName, save as saveProfile, addItem, removeItem, hasItem,
+  createSession, sessionValid, endSession, safeName, save, addItem, removeItem, hasItem,
   addGems, spendGems, roleRank, ROLES, canHold, slotsOf,
 } from './profiles.js';
 import { countryName } from './geo/country.js';
@@ -123,7 +123,7 @@ class Room {
       this.dirty = false;
     } catch (e) { console.error('save world', this.world.name, e.message); }
     // keep inventories in step with the world, so a crash can't duplicate items
-    for (const c of this.members) if (c.profile) saveProfile(c.profile);
+    for (const c of this.members) if (c.profile) save(c.profile);
   }
   markDirty() {
     this.dirty = true;
@@ -170,8 +170,18 @@ const MAX_BACKLOG = 2 * 1024 * 1024;
 function sendRaw(ws, data) {
   if (ws.readyState !== ws.OPEN) return;
   if (ws.bufferedAmount > MAX_BACKLOG) { ws.terminate(); return; }
+  hold(ws._socket);
   ws.send(data);
 }
+// All that a player gets at one moment goes out in one write instead of one for each
+// message. Those writes are most of the work the server does.
+const held = new Set();
+function hold(socket) {
+  if (held.has(socket)) return;
+  if (!held.size) setImmediate(letGo);
+  socket.cork(); held.add(socket);
+}
+function letGo() { for (const socket of held) socket.uncork(); held.clear(); }
 function send(ws, obj) { sendRaw(ws, JSON.stringify(obj)); }
 // `at`: the player or x where it happens. Only the Open World needs it, for
 // messages that don't hold an x or a player's id themselves.
@@ -186,6 +196,24 @@ function notice(ws, text) {
   if (ws.lastNotice === text && now - ws.lastNoticeAt < 1500) return;
   ws.lastNotice = text; ws.lastNoticeAt = now;
   sys(ws, text);
+}
+// A player is stored together with the place they are in, once the present message is dealt
+// with. Otherwise a crash could leave a lock in a backpack and in the world as well.
+const unsavedPlayers = new Set();
+function saveProfile(profile) {
+  const ws = findByName(profile.name);
+  if (!ws || ws.profile !== profile || !ws.roomRef) { save(profile); return; }
+  if (!unsavedPlayers.size) setImmediate(savePlayers);
+  unsavedPlayers.add(ws);
+}
+function savePlayers() {
+  const all = [...unsavedPlayers]; unsavedPlayers.clear();
+  for (const room of rooms.values()) {
+    const here = all.filter((ws) => ws.roomRef === room);
+    if (!here.length) continue;
+    if (room.world.open) room.storeAll([], here); else if (room.dirty) room.save();
+  }
+  for (const ws of all) if (ws.profile) save(ws.profile);
 }
 function findByName(name) { return online.get(String(name || '').toLowerCase()) || null; }
 // The one true copy of a profile: the live one when online, else from disk.
@@ -349,8 +377,9 @@ const WATER = 15;
 const MAX_STACK = 200; // Growtopia: a dropped stack holds up to 200
 const MAX_DROPS = 2000; // per world; the oldest make way
 function removeDrop(room, id) { const d = room.drops.get(id); if (d && room.drops.delete(id)) broadcast(room, { t: 'drop_despawn', id }, null, d.x); }
+const dear = (d) => d.kind === 'item' && (getItem(d.item)?.kind !== 'block' ? !isSeedId(d.item) : !!blockSpecial(d.item));
 function createDrop(room, kind, item, count, x, y, born = Date.now()) {
-  if (room.drops.size >= room.maxDrops) removeDrop(room, room.drops.leastMissed());
+  if (room.drops.size >= room.maxDrops) removeDrop(room, room.drops.leastMissed(dear));
   const id = room.nextDropId++;
   const drop = { id, kind, item, count, x, y, born };
   room.drops.set(id, drop);
@@ -381,7 +410,7 @@ function spawnDrop(room, kind, item, count, x, y, born) {
   if (kind === 'gem') {
     // gems all merge into one pile per tile (Growtopia: pile colour/size by amount)
     for (const d of room.drops.on(tx, ty)) {
-      if (d.kind === 'gem') { d.count += count; broadcast(room, { t: 'drop_update', id: d.id, count: d.count }, null, x); return; }
+      if (d.kind === 'gem') { d.count += count; d.born = Math.max(d.born, (born ?? Date.now()) - 400); broadcast(room, { t: 'drop_update', id: d.id, count: d.count }, null, x); return; }
     }
     show(createDrop(room, 'gem', null, count, tx + 0.5, ty + 0.5, born)); return;
   }
@@ -390,6 +419,7 @@ function spawnDrop(room, kind, item, count, x, y, born) {
   const existing = dropStackAt(room, item, tx, ty);
   if (existing) {
     const add = Math.min(MAX_STACK - existing.count, count); existing.count += add; count -= add;
+    existing.born = Math.max(existing.born, (born ?? Date.now()) - 400); // what was just added lies here as long as anything else
     broadcast(room, { t: 'drop_update', id: existing.id, count: existing.count }, null, x);
   }
   while (count > 0) { const n = Math.min(MAX_STACK, count); count -= n; show(createDrop(room, 'item', item, n, tx + 0.5, ty + 0.5, born)); }
@@ -1288,7 +1318,7 @@ const features = makeFeatures({
   near: inReach, barredAt, canBuildAt, outranks: (a, b) => roleRank(a.role) > roleRank(b.role), country: (ws) => countryName(ws.ip), bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
 });
 
-const OpenRoom = makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot: playerSnapshot, treeView, tilesIn: features.publicTiles, mobsIn: features.mobsIn });
+const OpenRoom = makeOpenRoom({ Room, send, sendRaw, saveProfile: save, snapshot: playerSnapshot, treeView, tilesIn: features.publicTiles, mobsIn: features.mobsIn });
 
 // --- connection ----------------------------------------------------------
 const HANDLERS = {
@@ -1429,7 +1459,7 @@ every(10000, 'autosave', () => {
 
 function saveAll() {
   for (const room of rooms.values()) room.save();
-  for (const ws of online.values()) saveProfile(ws.profile);
+  for (const ws of online.values()) save(ws.profile);
   features.save(); writeAllNow();
 }
 let stopping = false;

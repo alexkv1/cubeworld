@@ -93,6 +93,21 @@ test('nobody can push out what others dropped by littering elsewhere', async () 
   assert.ok(all.has(1)); assert.equal(all.size, 100); for (const k of [...all.keys()]) all.delete(k); assert.equal(all.strips.size + all.cells.size, 0);
 });
 
+test('what lands on an old pile lies there as long as anything else', async () => {
+  const p = await rich('Piler', 'PILES', { [PLANKS]: 9 }); await sleep(300); p.send({ t: 'drop', item: PLANKS, count: 5 }); await p.wait('drop_spawn'); await p.close(); await sleep(300);
+  const file = path.join(server.dir, 'worlds', 'PILES.json'), saved = () => JSON.parse(fs.readFileSync(file, 'utf8')), world = saved();
+  world.drops[0].born -= 170000; fs.writeFileSync(file, JSON.stringify(world));
+  const q = await Player.join(server, 'Piler', 'PILES'); q.send({ t: 'drop', item: PLANKS, count: 1 }); await q.wait('drop_update'); await q.close(); await sleep(300);
+  assert.equal(saved().drops.length, 1); assert.ok(Date.now() - saved().drops[0].born < 5000);
+});
+
+test('when too much lies around, locks and machines are the last to go', async () => {
+  const { Drops } = await import('../server/drops.js'), all = new Drops(), dear = (d) => d.lock;
+  for (let id = 1; id <= 50; id++) all.set(id, { x: 5, y: id, lock: id <= 10 });
+  for (let i = 0; i < 40; i++) all.delete(all.leastMissed(dear));
+  assert.deepEqual([...all.keys()], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); assert.equal(all.leastMissed(dear), 1);
+});
+
 test('one address can only start so many new worlds, and only connect so often', async () => {
   const strict = makeServer(server.port + 9000, { NEW_WORLDS_PER_HOUR: 1, MAX_CONN_PER_IP: 5 }); await strict.start();
   const p = await Player.join(strict, 'Founder');

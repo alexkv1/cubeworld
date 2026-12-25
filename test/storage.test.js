@@ -27,3 +27,14 @@ test('a write that fails is tried again', async () => {
   writeFileSoon(file('e'), '{"n":5}'); await sleep(200); assert.equal(readJson(file('e')).n, 5);
   fs.rmdirSync(file('e') + '.new'); await sleep(3300); console.error = log; assert.equal(disk('e').n, 5);
 });
+
+test('writes cut short when the program ends leave nothing half done behind', async () => {
+  const files = Array.from({ length: 12 }, (_, i) => path.join(dir, `cut${i}.json`));
+  for (const f of files) writeFileSoon(f, '{"n":2}');
+  while (!files.some((f) => fs.existsSync(`${f}.new`))) await new Promise((r) => setImmediate(r));
+  writeAllNow(); // the server does this twice, a moment apart
+  await new Promise((r) => setTimeout(r, 300));
+  writeAllNow();
+  for (const f of files) assert.equal(fs.readFileSync(f, 'utf8'), '{"n":2}');
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => /\.(new|tmp)$/.test(f)), []);
+});

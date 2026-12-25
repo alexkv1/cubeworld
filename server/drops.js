@@ -16,6 +16,11 @@ export class Drops extends Map {
     return super.delete(id);
   }
   // The oldest one where most are lying, so nobody can push out what others dropped elsewhere.
-  leastMissed() { let most = null; for (const s of this.strips.values()) if (!most || s.size > most.size) most = s; return most.keys().next().value; }
+  // Things that `dear(drop)` holds for, such as locks and machines, go last.
+  leastMissed(dear = () => false) {
+    let most = null; for (const s of this.strips.values()) if (!most || s.size > most.size) most = s;
+    for (const [id, d] of most) if (!dear(d)) return id;
+    return most.keys().next().value;
+  }
   on(tx, ty) { const cell = this.cells.get(`${tx},${ty}`); return cell ? cell.values() : []; }
 }

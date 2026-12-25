@@ -14,6 +14,7 @@ fs.mkdirSync(WORLDS_DIR, { recursive: true });
 // All that wait at one moment are written next to the old ones first, then swapped
 // in together: a crash can't keep one half of a trade and lose the other.
 const waiting = new Map(), writing = new Map(); // file -> text
+const started = new Set(); // files with a .new beside them
 let busy = false;
 export function writeFileSoon(file, text) {
   waiting.set(file, text);
@@ -27,14 +28,14 @@ async function writeWaiting() {
     for (let job; (job = todo.pop());) {
       const [file, text] = job;
       try {
-        const f = await fs.promises.open(`${file}.new`, 'w', 0o600);
+        started.add(file); const f = await fs.promises.open(`${file}.new`, 'w', 0o600);
         try { await f.writeFile(text); await f.sync(); } finally { await f.close(); }
       } catch (e) { failed.push(file); console.error(`[storage] could not write ${file}: ${e.message}`); }
     }
   };
   await Promise.all([work(), work(), work()]);
   for (const [file, text] of writing) {
-    try { if (failed.includes(file)) throw new Error('not written'); fs.renameSync(`${file}.new`, file); }
+    try { if (failed.includes(file)) throw new Error('not written'); fs.renameSync(`${file}.new`, file); started.delete(file); }
     catch { if (!waiting.has(file)) waiting.set(file, text); } // try again a little later
   }
   writing.clear();
@@ -45,6 +46,7 @@ export function writeAllNow() {
   for (const [file, text] of [...writing, ...waiting]) if (!waiting.has(file) || waiting.get(file) === text) {
     try { writeFileSafe(file, text); } catch (e) { console.error(`[storage] could not write ${file}: ${e.message}`); }
   }
+  for (const file of started) try { fs.unlinkSync(`${file}.new`); } catch {} // what was under way is not needed any more
 }
 
 // Write to a temporary file, then swap it in: a crash mid-write leaves the old
