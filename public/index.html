@@ -63,14 +63,19 @@
         <button id="wm-menu" class="cw-btn icon" aria-label="Menu" title="Menu"></button>
         <button id="wm-logout" class="cw-btn icon" aria-label="Log out" title="Log out"></button>
       </div>
-      <div id="wm-start" class="hidden"><span id="wm-start-door"></span><div><h1>Start in START</h1><p>Everyone’s first world. We’ll show you how to walk, break and build.</p></div><button type="button" id="wm-go" class="cw-btn main">Let’s go</button></div>
-      <div id="wm-or" class="cw-heading hidden">Or type a world name</div>
-      <div id="wm-ask" class="ask"><span id="wm-door"></span><h1>What world would you like to visit?</h1></div>
-      <form id="wm-form" class="go">
-        <input id="wm-input" class="cw-input" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORLD NAME" aria-label="World name" />
-        <button id="wm-enter" type="submit" class="cw-btn main">Enter World</button>
-      </form>
-      <div id="wm-notice" role="status"></div>
+      <div id="wm-told" class="hidden" role="status"></div>
+      <section id="wm-wild" aria-labelledby="wm-wild-name">
+        <canvas id="wm-scene" aria-hidden="true"></canvas>
+        <div class="words"><h1 id="wm-wild-name">The Wilderness</h1><p id="wm-wild-text"></p></div>
+        <div class="acts"><button type="button" id="wm-spawn" class="cw-btn hidden">Respawn</button><button type="button" id="wm-go" class="cw-btn main">Play</button></div>
+      </section>
+      <section><h2 class="cw-heading">Your worlds</h2><div id="wm-mine" class="world-list"></div></section>
+      <section><h2 class="cw-heading">Visit a world</h2>
+        <form id="wm-form" class="go">
+          <input id="wm-input" class="cw-input" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORLD NAME" aria-label="World name" />
+          <button id="wm-enter" type="submit" class="cw-btn go">Enter World</button>
+        </form>
+        <div id="wm-notice" role="status"></div></section>
       <div id="wm-lists"></div>
     </div>
   </main>

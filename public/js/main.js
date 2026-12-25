@@ -49,7 +49,7 @@ class Game {
       onDrop: (id, count) => this.net.send({ t: 'drop', item: id, count }),
       onConvert: (id) => this.net.send({ t: 'convert', item: id }),
       onRecycle: (id, count) => this.net.send({ t: 'recycle', item: id, count }),
-      onEnterWorld: (w) => this.net.send({ t: 'enter', world: w }),
+      onEnterWorld: (w, spawn) => this.net.send({ t: 'enter', world: w, spawn }),
       onExit: () => { this.leaveWorld(); this.net.send({ t: 'exit' }); },
       onCheckWorld: (name) => this.net.send({ t: 'worldcheck', name }),
       onRetry: () => { if (!this.net.connecting) this.connect(); },
@@ -132,12 +132,14 @@ class Game {
       this.signedOut(m.error || 'Login failed.');
       return;
     }
+    const isNew = this.credentials?.mode === 'register';
     this.authed = true; this.credentials = null; this._idSet = false;
     this.net.settled();
     this.myName = m.name;
     this.session = { name: m.name, token: m.token };
     savedSession.set(this.session);
     if (back && this.inGame) this.net.send({ t: 'enter', world: this.hud.world.name }); // pick up where we left off
+    else if (isNew) this.hud.goWild(); // a new player starts playing right away
     else this.hud.showWorldMenu();
   }
   onDisconnect(code) {

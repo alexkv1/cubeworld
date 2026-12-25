@@ -32,9 +32,18 @@ const HINTS = [
   'use the Wrench on a sign to write on it.',
   'recycle what you don’t need for gems.',
 ];
-export function showGoing(world) {
+const WILD_HINTS = [
+  'ores get rarer and better the deeper and further you go.',
+  'place a Small Lock to keep your base safe.',
+  'the Wrench on your lock lets friends build with you.',
+  'your place is saved when you leave.',
+  'lost? Choose Respawn in the menu.',
+];
+// wild: it is the wilderness
+export function showGoing(world, wild) {
+  const hints = wild ? WILD_HINTS : HINTS;
   $('going').replaceChildren(art(MAIN_DOOR, 132), h('div', null, 'Going into'), h('h1', null, world), busyBar(),
-    h('p', null, h('b', null, 'Tip: '), HINTS[Math.floor(Math.random() * HINTS.length)]));
+    h('p', null, h('b', null, 'Tip: '), hints[Math.floor(Math.random() * hints.length)]));
   $('going').className = '';
 }
 export function hideGoing() { $('going').classList.add('out'); }
