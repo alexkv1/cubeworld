@@ -17,6 +17,7 @@ import { fileURLToPath } from 'url';
 import { World } from './world.js';
 import { OPEN } from './openworld.js';
 import { makeOpenRoom } from './openroom.js';
+import { Drops } from './drops.js';
 import { wearNew,
   register, loadProfile, passwordMatches, passwordProblem, setPassword, BusyError,
   createSession, sessionValid, endSession, safeName, save as saveProfile, addItem, removeItem, hasItem,
@@ -32,6 +33,7 @@ import { ConnectionLimits, KeyedLimiter } from './limits.js';
 import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre } from '../shared/blocks.js';
 import { recycleValue } from '../shared/economy.js';
 import { makeFeatures } from './features/index.js';
+import { THINGS } from './features/bases.js';
 const CRACK_TTL = 2000; // a crack resets if nobody hits the block for 2s (Growtopia)
 function playerPower(ws) { const t = ws.profile && ws.profile.equipped && ws.profile.equipped.tool; const d = t && getItem(t); return d && d.power ? d.power : 1; }
 import {
@@ -52,6 +54,7 @@ const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 300;
 const MAX_PER_WORLD = Number(process.env.MAX_PER_WORLD) || 60;
 const MAX_CONN_PER_IP = Number(process.env.MAX_CONN_PER_IP) || 12;
 const REGISTER_PER_HOUR = Number(process.env.REGISTER_PER_HOUR) || 10;
+const NEW_WORLDS_PER_HOUR = Number(process.env.NEW_WORLDS_PER_HOUR) || 10;
 
 // Typing `/admin <code>` in chat makes a player admin. Without a decent code in
 // the environment, a new one is made up at every start and shown in this log.
@@ -100,23 +103,6 @@ function loadOrCreateWorld(name) {
   }
 }
 
-// Finds the dropped things on a tile without going through all of them.
-class Drops extends Map {
-  constructor() { super(); this.cells = new Map(); }
-  set(id, d) {
-    const k = `${Math.floor(d.x)},${Math.floor(d.y)}`;
-    if (!this.cells.has(k)) this.cells.set(k, new Map());
-    this.cells.get(k).set(id, d); return super.set(id, d);
-  }
-  delete(id) {
-    const d = this.get(id); if (!d) return false;
-    const k = `${Math.floor(d.x)},${Math.floor(d.y)}`, cell = this.cells.get(k);
-    cell.delete(id); if (!cell.size) this.cells.delete(k);
-    return super.delete(id);
-  }
-  on(tx, ty) { const cell = this.cells.get(`${tx},${ty}`); return cell ? cell.values() : []; }
-}
-
 // The Open World has its own kind of room, see openroom.js.
 class Room {
   constructor({ world, drops }) {
@@ -131,6 +117,7 @@ class Room {
     for (const d of drops) this.drops.set(this.nextDropId, { ...d, id: this.nextDropId++ });
   }
   save() {
+    if (this.founder) { newWorlds.take(this.founder); this.founder = null; } // see enterWorld
     try {
       writeFileSoon(worldFile(this.world.name), JSON.stringify({ ...this.world.serialize(), drops: [...this.drops.values()] }));
       this.dirty = false;
@@ -164,6 +151,8 @@ function getRoom(name) {
 // perMessageDeflate OFF: payloads are tiny and it can hang some browsers.
 const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 4096 });
 const connectionsByIp = new Map();
+const connectLimit = new KeyedLimiter(MAX_CONN_PER_IP / 20, MAX_CONN_PER_IP * 4); // coming back again and again would get around every other limit
+const newWorlds = new KeyedLimiter(NEW_WORLDS_PER_HOUR / 3600, NEW_WORLDS_PER_HOUR * 3); // each one takes disk space for good
 function clientIp(req) {
   let ip = req.socket.remoteAddress || '';
   // the last entry is the one our own proxy added; earlier ones can be made up
@@ -173,7 +162,7 @@ function clientIp(req) {
 }
 function handleUpgrade(req, socket, head) {
   socket.on('error', () => {});
-  if ((connectionsByIp.get(clientIp(req)) || 0) >= MAX_CONN_PER_IP) { socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n'); return; }
+  if ((connectionsByIp.get(clientIp(req)) || 0) >= MAX_CONN_PER_IP || !connectLimit.take(clientIp(req))) { socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n'); return; }
   wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 }
 // A client that stops reading would otherwise pile up messages in our memory.
@@ -273,6 +262,7 @@ function leaveRoom(ws) {
   const room = ws.roomRef;
   if (!room) return;
   features.left(ws);
+  if (room.dirty) room.save(); // together with this player: a crash can't copy what they just dropped
   ws.roomRef = null;
   room.members.delete(ws);
   if (room.world.open) room.leave(ws); else broadcast(room, { t: 'leave', id: ws.player.id });
@@ -293,7 +283,9 @@ function enterWorld(ws, rawWorld, { atSpawn = false } = {}) {
   const name = sanitizeWorldName(rawWorld);
   if (ws.roomRef && ws.roomRef.world.name === name) return;
   if (rooms.has(name) && rooms.get(name).members.size >= (name === OPEN ? MAX_PLAYERS : MAX_PER_WORLD) && !isStaff(ws.profile)) { refuseEntry(ws, `${name} is full right now. Try again in a moment.`, { full: true, world: name }); return; }
-  const fresh = isUnused(name), room = getRoom(name);
+  const fresh = isUnused(name);
+  if (fresh && newWorlds.empty(ws.ip) && !isStaff(ws.profile)) { refuseEntry(ws, 'You have started a lot of new worlds. Go back to one of them, or try again in a few minutes.'); return; }
+  const room = getRoom(name); if (fresh) room.founder = ws.ip; // counts once something in it is saved
   const no = features.refuseEntry(ws, name, room.world);
   if (no) { if (!room.members.size) rooms.delete(name); refuseEntry(ws, no); return; }
   leaveRoom(ws);
@@ -357,10 +349,10 @@ const WATER = 15;
 const MAX_STACK = 200; // Growtopia: a dropped stack holds up to 200
 const MAX_DROPS = 2000; // per world; the oldest make way
 function removeDrop(room, id) { const d = room.drops.get(id); if (d && room.drops.delete(id)) broadcast(room, { t: 'drop_despawn', id }, null, d.x); }
-function createDrop(room, kind, item, count, x, y) {
-  if (room.drops.size >= room.maxDrops) removeDrop(room, room.drops.keys().next().value);
+function createDrop(room, kind, item, count, x, y, born = Date.now()) {
+  if (room.drops.size >= room.maxDrops) removeDrop(room, room.drops.leastMissed());
   const id = room.nextDropId++;
-  const drop = { id, kind, item, count, x, y, born: Date.now() };
+  const drop = { id, kind, item, count, x, y, born };
   room.drops.set(id, drop);
   return drop;
 }
@@ -380,9 +372,9 @@ function landing(w, tx, ty) {
 // The block at x, y is gone: let go of what lay on it.
 function dropsFall(room, x, y) {
   if (!room.world.open) return;
-  for (const row of [y, y - 1]) if (landing(room.world, x, row) > row) for (const d of [...room.drops.on(x, row)]) { removeDrop(room, d.id); spawnDrop(room, d.kind, d.item, d.count, d.x, d.y); }
+  for (const row of [y, y - 1]) if (landing(room.world, x, row) > row) for (const d of [...room.drops.on(x, row)]) { removeDrop(room, d.id); spawnDrop(room, d.kind, d.item, d.count, d.x, d.y, d.born); }
 }
-function spawnDrop(room, kind, item, count, x, y) {
+function spawnDrop(room, kind, item, count, x, y, born) {
   const tx = Math.floor(x), from = Math.floor(y), ty = landing(room.world, tx, from);
   if (ty !== from) y += ty - from;
   const show = (d) => broadcast(room, { t: 'drop_spawn', e: ty === from ? d : { ...d, from: d.y - (ty - from) } });
@@ -391,16 +383,16 @@ function spawnDrop(room, kind, item, count, x, y) {
     for (const d of room.drops.on(tx, ty)) {
       if (d.kind === 'gem') { d.count += count; broadcast(room, { t: 'drop_update', id: d.id, count: d.count }, null, x); return; }
     }
-    show(createDrop(room, 'gem', null, count, tx + 0.5, ty + 0.5)); return;
+    show(createDrop(room, 'gem', null, count, tx + 0.5, ty + 0.5, born)); return;
   }
-  if (kind !== 'item') { show(createDrop(room, kind, item, count, x, y)); return; }
+  if (kind !== 'item') { show(createDrop(room, kind, item, count, x, y, born)); return; }
   // items stack per tile (max 200 each); overflow makes another stack
   const existing = dropStackAt(room, item, tx, ty);
   if (existing) {
     const add = Math.min(MAX_STACK - existing.count, count); existing.count += add; count -= add;
     broadcast(room, { t: 'drop_update', id: existing.id, count: existing.count }, null, x);
   }
-  while (count > 0) { const n = Math.min(MAX_STACK, count); count -= n; show(createDrop(room, 'item', item, n, tx + 0.5, ty + 0.5)); }
+  while (count > 0) { const n = Math.min(MAX_STACK, count); count -= n; show(createDrop(room, 'item', item, n, tx + 0.5, ty + 0.5, born)); }
 }
 
 // never overwrite/destroy these via mass edits
@@ -546,6 +538,8 @@ function handlePlace(ws, x, y, item, layer) {
     const no = special === 'worldlock' ? 'The wilderness belongs to everyone. Use a Small, Big or Huge Lock here, or make a world of your own.'
       : features.bases.refuse(ws, x, y, special, isStaff(ws.profile) ? false : tooCloseForLocks(w, x));
     if (no) { notice(ws, no); return; }
+    const full = THINGS.has(special) && features.bases.crowded(w, x, special);
+    if (full) { notice(ws, full); return; }
   }
   if (special === 'worldlock') {
     // Growtopia rule: only ONE World Lock per world.
@@ -611,6 +605,8 @@ function handlePlant(ws, x, y, seed) {
     return;
   }
 
+  const full = w.open && features.bases.crowded(w, x, null);
+  if (full) { notice(ws, full); return; }
   removeItem(ws.profile, seed, 1);
   const tree = { id: w.nextEntityId++, blockId, x, y, planted: Date.now(), growSeconds: growSecondsFor(blockId) };
   w.trees.push(tree);
@@ -679,13 +675,21 @@ function travel(ws, x, y, to) {
   const name = place.trim() ? sanitizeWorldName(place) : w.name;
   if (name === w.name) {
     if (!label) { teleport(ws, [w.spawn.x, w.spawn.y]); return; }
-    if (!arriveAt(ws, label, (k) => k !== `${x},${y}`)) sys(ws, `No door labelled "${label}" here.`);
+    if (!arriveAt(ws, label, (k, d) => k !== `${x},${y}` && leadsTo(ws, x, y, k, d))) sys(ws, `No door labelled "${label}" here.`);
     return;
   }
   enterWorld(ws, name);
   if (!label || !ws.roomRef || ws.roomRef.world.name !== name) return;
   // From outside, only a door that is set to allow it, and never past "Require access".
   arriveAt(ws, label, (k, d) => d.outside && (!d.locked || hasAccess(ws, ...k.split(',').map(Number))));
+}
+// May a door at x, y put this player in the door at `k` of the same world? Inside
+// a lock, only with access, through a door of the same owner, or when the door
+// lets in people from elsewhere. Otherwise anyone could put a door next to a
+// closed base and walk in.
+function leadsTo(ws, x, y, k, d) {
+  const { locks } = ws.roomRef.world, [dx, dy] = k.split(',').map(Number), L = lockAt(locks, dx, dy);
+  return !L || L.isPublic || hasAccess(ws, dx, dy) || lockAt(locks, x, y)?.owner === L.owner || !!(d.outside && !d.locked);
 }
 // Puts a player in the first door with this label that `ok` accepts.
 function arriveAt(ws, label, ok) {
@@ -890,7 +894,7 @@ function handleCommand(ws, line) {
       }
       break;
     }
-    case 'me': { if (getMute(p.name)) { sys('You are muted.'); break; } if (room && parts.length > 1) broadcast(room, { t: 'system', text: `* ${p.name} ${parts.slice(1).join(' ')}` }, null, ws); break; }
+    case 'me': { if (getMute(p.name)) { sys('You are muted.'); break; } if (room && parts.length > 1) for (const c of room.audience({}, ws)) if (features.hears(c, p.name)) send(c, { t: 'system', text: `* ${p.name} ${parts.slice(1).join(' ')}` }); break; }
     case 'ghost': {
       if (roleRank(p.role) < ROLES.mod) { sys('No permission.'); break; }
       setGhost(ws, !ws.player.ghost);
@@ -1064,7 +1068,7 @@ function handleCommand(ws, line) {
     case 'drop': {
       if (roleRank(p.role) < ROLES.admin) { sys('No permission.'); break; }
       if (!room) break;
-      const id = parseInt(parts[1], 10);
+      const w = room.world, id = parseInt(parts[1], 10);
       if (!getItem(id)) { sys('Usage: /drop <itemId> [count] [radius]  (e.g. /drop 38 200 20 = stacks of 200 across a 20-radius grid)'); break; }
       const per = Math.max(1, Math.min(200, parseInt(parts[2], 10) || 1));
       const r = Math.min(25, Math.max(0, isNaN(parseInt(parts[3], 10)) ? 5 : parseInt(parts[3], 10)));
@@ -1095,7 +1099,7 @@ const loginLimit = new KeyedLimiter(20 / 600, 20);          // tries per address
 const accountLimit = new KeyedLimiter(8 / 600, 8);          // tries per address on one account
 const registerLimit = new KeyedLimiter(REGISTER_PER_HOUR / 3600, REGISTER_PER_HOUR);
 const adminLimit = new KeyedLimiter(5 / 3600, 5);
-setInterval(() => { for (const l of [loginLimit, accountLimit, registerLimit, adminLimit]) l.sweep(); }, 60000).unref();
+setInterval(() => { for (const l of [loginLimit, accountLimit, registerLimit, adminLimit, connectLimit, newWorlds]) l.sweep(); }, 60000).unref();
 
 function banText(entry) {
   const hours = Math.max(1, Math.ceil((entry.until - Date.now()) / 3600e3));
@@ -1356,7 +1360,7 @@ every(300, 'world', () => {
   for (const room of rooms.values()) {
     room.tick(now);
     // drops: pickup on contact, despawn after 180s
-    for (const [id, d] of room.drops) {
+    for (const strip of [...room.drops.strips.values()]) { const near = room.nearby(strip.values().next().value.x); for (const [id, d] of strip) {
       if (now - d.born > 180000) { removeDrop(room, id); continue; }
       if (now - d.born < 400) continue; // brief grace so the dropper doesn't instantly grab
       // buried under a solid foreground block -> can't be collected (Growtopia)
@@ -1364,7 +1368,7 @@ every(300, 'world', () => {
       // drop cell AABB (centered on its tile)
       const dL = d.x - DROP_HALF, dR = d.x + DROP_HALF, dT = d.y - DROP_HALF, dB = d.y + DROP_HALF;
       let picker = null, best = Infinity;
-      for (const c of room.nearby(d.x)) {
+      for (const c of near) {
         if (c.player.ghost) continue; // ghosts can't pick things up
         const px = c.player.pos[0], py = c.player.pos[1]; // py = feet; body spans [py-P_H, py]
         // must actually touch: player hitbox overlaps the drop's cell
@@ -1382,7 +1386,7 @@ every(300, 'world', () => {
         room.markDirty();
         sendMe(picker);
       }
-    }
+    } }
     // tree growth stage updates
     for (const t of room.world.trees) {
       const v = treeView(t);

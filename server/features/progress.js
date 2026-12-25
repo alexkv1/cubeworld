@@ -68,9 +68,11 @@ export function makeProgress(g) {
   }
 
   // How deep and how far a player has been in the wilderness. Called for every move.
+  // Whoever travelled to a friend (`carried`) starts over at the Main Door.
   function explored(ws) {
     const w = ws.roomRef && ws.roomRef.world; if (!w || !w.open || ws.player.ghost) return;
     const [x, y] = ws.player.pos, s = (ws.profile.stats ||= {}), far = Math.floor(Math.abs(x - w.spawn.x)), deep = Math.floor(y - w.surfaceAt(Math.floor(x)));
+    if (ws.profile.carried) { if (far > 60) return; delete ws.profile.carried; }
     for (const [k, v] of [['far', far], ['deep', deep]]) if (v > (s[k] || 0)) { s[k] = v; if (GOALS[k].some((n) => n <= v && !(ws.profile.badges || []).includes(NAMES[k + n]))) check(ws, k); }
   }
 

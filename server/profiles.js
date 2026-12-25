@@ -98,6 +98,7 @@ export function endSession(profile, token) {
 export async function register(name, password, { firstIsAdmin = false } = {}) {
   const clean = safeName(name);
   if (clean.length < 2 || clean !== name) return { error: 'Names are 2–16 letters, numbers or underscores.' };
+  if (clean in {} || clean.toLowerCase() in {}) return { error: 'That name is reserved. Try another one.' }; // "constructor" and the like, which every object has
   const problem = passwordProblem(clean, password);
   if (problem) return { error: problem };
   if (profileExists(clean)) return { error: 'That name is already taken — switch to Log In.' };

@@ -21,7 +21,7 @@ export function makeServer(port, env = {}) {
     async start() {
       server = spawn(process.execPath, ['server/index.js'], {
         cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'],
-        env: { ...process.env, PORT: port, DATA_DIR: dir, WORLDS_DIR: path.join(dir, 'worlds'), NODE_ENV: 'production', REGISTER_PER_HOUR: 100, MAX_CONN_PER_IP: 60, ...env },
+        env: { ...process.env, PORT: port, DATA_DIR: dir, WORLDS_DIR: path.join(dir, 'worlds'), NODE_ENV: 'production', REGISTER_PER_HOUR: 100, NEW_WORLDS_PER_HOUR: 1000, MAX_CONN_PER_IP: 60, ...env },
       });
       await new Promise((resolve, reject) => { server.stdout.on('data', (d) => { if (String(d).includes('CubicWorld →')) resolve(); }); server.on('exit', () => reject(new Error('server exited'))); });
     },
