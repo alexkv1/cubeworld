@@ -351,6 +351,7 @@ function enterOpenWorld(ws, room) {
 }
 
 // --- block actions (2D: x, y + fg/bg layer) ------------------------------
+const WATER = 15;
 const MAX_STACK = 200; // Growtopia: a dropped stack holds up to 200
 const MAX_DROPS = 2000; // per world; the oldest make way
 function removeDrop(room, id) { const d = room.drops.get(id); if (d && room.drops.delete(id)) broadcast(room, { t: 'drop_despawn', id }, null, d.x); }
@@ -366,23 +367,38 @@ function dropStackAt(room, item, tx, ty) {
   for (const d of room.drops.on(tx, ty)) if (d.kind === 'item' && d.item === item && d.count < MAX_STACK) return d;
   return null;
 }
+// In the wilderness, what drops falls until something holds it. Elsewhere it stays
+// where it is put, because players decorate their worlds with it.
+function landing(w, tx, ty) {
+  if (!w.open || isSolid(w.get(tx, ty, 'fg'))) return ty;
+  const holds = (id) => isSolid(id) || (id && (getBlockDef(id).oneway || id === WATER));
+  while (ty + 1 < w.h && !holds(w.get(tx, ty + 1, 'fg'))) ty++;
+  return ty;
+}
+// The block at x, y is gone: let go of what lay on it.
+function dropsFall(room, x, y) {
+  if (!room.world.open) return;
+  for (const row of [y, y - 1]) if (landing(room.world, x, row) > row) for (const d of [...room.drops.on(x, row)]) { removeDrop(room, d.id); spawnDrop(room, d.kind, d.item, d.count, d.x, d.y); }
+}
 function spawnDrop(room, kind, item, count, x, y) {
-  const tx = Math.floor(x), ty = Math.floor(y);
+  const tx = Math.floor(x), from = Math.floor(y), ty = landing(room.world, tx, from);
+  if (ty !== from) y += ty - from;
+  const show = (d) => broadcast(room, { t: 'drop_spawn', e: ty === from ? d : { ...d, from: d.y - (ty - from) } });
   if (kind === 'gem') {
     // gems all merge into one pile per tile (Growtopia: pile colour/size by amount)
     for (const d of room.drops.on(tx, ty)) {
       if (d.kind === 'gem') { d.count += count; broadcast(room, { t: 'drop_update', id: d.id, count: d.count }, null, x); return; }
     }
-    broadcast(room, { t: 'drop_spawn', e: createDrop(room, 'gem', null, count, tx + 0.5, ty + 0.5) }); return;
+    show(createDrop(room, 'gem', null, count, tx + 0.5, ty + 0.5)); return;
   }
-  if (kind !== 'item') { broadcast(room, { t: 'drop_spawn', e: createDrop(room, kind, item, count, x, y) }); return; }
+  if (kind !== 'item') { show(createDrop(room, kind, item, count, x, y)); return; }
   // items stack per tile (max 200 each); overflow makes another stack
   const existing = dropStackAt(room, item, tx, ty);
   if (existing) {
     const add = Math.min(MAX_STACK - existing.count, count); existing.count += add; count -= add;
     broadcast(room, { t: 'drop_update', id: existing.id, count: existing.count }, null, x);
   }
-  while (count > 0) { const n = Math.min(MAX_STACK, count); count -= n; broadcast(room, { t: 'drop_spawn', e: createDrop(room, 'item', item, n, tx + 0.5, ty + 0.5) }); }
+  while (count > 0) { const n = Math.min(MAX_STACK, count); count -= n; show(createDrop(room, 'item', item, n, tx + 0.5, ty + 0.5)); }
 }
 
 // never overwrite/destroy these via mass edits
@@ -444,7 +460,7 @@ function applyBreak(ws, x, y, layer) {
   w.set(x, y, 0, layer, ghost);
   room.cracks.delete(`${x},${y},${layer}`);
   broadcast(room, { t: 'block', x, y, type: 0, layer, by: ws.player.id });
-  if (layer === 'fg') features.broken(ws, x, y, cur);
+  if (layer === 'fg') { features.broken(ws, x, y, cur); dropsFall(room, x, y); }
   room.markDirty();
   gainXp(ws, 1); features.track(ws, 'break'); if (isOre(cur)) features.track(ws, 'ore');
 

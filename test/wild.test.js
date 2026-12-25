@@ -7,6 +7,7 @@ import { makeServer, Player, sleep } from './harness.js';
 import { SMALL_LOCK, FURNACE, ORE } from '../shared/blocks.js';
 import { getItem, IRON_BAR, IRON_SWORD, STAR_SHARD, STAR_SWORD, DIAMOND_SWORD } from '../shared/items.js';
 import { MOBS, attackPower } from '../shared/mobs.js';
+import { makeMobs } from '../server/features/mobs.js';
 import { SMELTING } from '../shared/recipes.js';
 
 const ADMIN = 'wilderness-admin';
@@ -82,4 +83,29 @@ test('locks: a name, no monsters inside, and the same people at every lock', asy
   await q.chat(`/admin ${ADMIN}`); const before = q.log.length; q.send({ t: 'chat', text: '/mob slime' }); await q.quiet(400);
   const born = q.log.find((m, i) => i >= before && m.t === 'mob' && m.k === 'slime' && Math.abs(m.x - far) < 3); assert.ok(born && q.log.some((m) => m.t === 'mobgone' && m.id === born.id), 'no monster stays inside');
   await q.close(); await pal.close();
+});
+
+test('new players meet few monsters near the door, and none right after a knock-out', () => {
+  const run = (xp, x, quiet = 0) => {
+    // one long cave, 30 deep, with a natural wall
+    const world = { open: true, name: 'T', meta: {}, locks: [], spawn: { x: 0.5, y: 52 }, minX: -1e6, maxX: 1e6, h: 160, surfaceAt: () => 52, get: (_, y, l) => (l === 'bg' ? 3 : y > 78 && y < 88 ? 0 : 3) };
+    const ws = { player: { pos: [x, 86], id: 1 }, profile: { xp, equipped: {} }, quietUntil: quiet }, room = { world, members: new Set([ws]), nearby: () => new Set([ws]), audience: () => [ws] };
+    const g = { rooms: new Map([['T', room]]), broadcast() {}, send() {}, tellRoom() {}, levelFor: (xp) => Math.floor(Math.sqrt(xp / 40)) + 1 }, mobs = makeMobs(g); let most = 0;
+    for (let t = Date.now(), i = 0; i < 60; i++) { ws.player.pos = [x, 86]; ws.safeUntil = Infinity; mobs.tick(t += 2300); most = Math.max(most, room.mobs ? room.mobs.size : 0); }
+    return most;
+  };
+  assert.equal(run(0, 40), 2); assert.equal(run(0, 40, Infinity), 0);
+  assert.ok(run(5000, 40) > 2); assert.ok(run(0, 2000) > 2, 'far away it is dangerous for all');
+});
+
+test('in the wilderness, drops fall to the ground, and again when it is dug away', async () => {
+  const x = flatNear(200), y = surfaceAt(x) - 1, p = await settler('Dropper', x, { [ORE.coal]: 5 });
+  await put(p, x + 3, y, ORE.coal); await put(p, x + 3, y - 1, ORE.coal); await put(p, x + 3, y - 2, ORE.coal);
+  const dig = async (yy) => { const from = p.log.length; for (let i = 0; i < 30 && !p.log.slice(from).some((m) => m.t === 'block' && m.y === yy && m.type === 0); i++) { p.send({ t: 'hit', x: x + 3, y: yy, layer: 'fg' }); await sleep(260); } await p.quiet(100); };
+  await p.chat(`/admin ${ADMIN}`);
+  for (let i = 0; i < 8 && !p.log.some((m) => m.t === 'drop_spawn' && m.e.from); i++) { await put(p, x + 3, y - 2, ORE.coal); await dig(y - 2); if (!p.has(ORE.coal)) break; }
+  const lying = () => { const d = new Map(); for (const m of p.log) { if (m.t === 'drop_spawn') d.set(m.e.id, m.e); if (m.t === 'drop_despawn' || m.t === 'drop_pickup') d.delete(m.id); } return [...d.values()].filter((e) => Math.floor(e.x) === x + 3); };
+  assert.ok(lying().every((e) => Math.floor(e.y) >= y - 2));
+  await dig(y - 1); await dig(y); assert.ok(lying().length, 'something dropped'); assert.ok(lying().every((e) => Math.floor(e.y) === y), JSON.stringify(lying()));
+  await p.close();
 });
