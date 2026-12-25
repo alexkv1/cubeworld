@@ -222,13 +222,15 @@ export function tileForFace(id, face) {
 }
 
 // A representative colour for each block (used for seed tints / UI accents).
+// Representative colour per block — tints break particles, seeds & trees.
+// Kept in sync with the art base tones in public/js/art/blocks.js.
 export const BLOCK_COLOR = {
-  1: '#5aa046', 2: '#7a5230', 3: '#86868a', 4: '#787880', 5: '#78563a', 6: '#b2864a',
-  7: '#3a7a34', 8: '#e0d29e', 9: '#a4493a', 10: '#bfe6ff', 11: '#8a8a8e', 12: '#eceff8',
-  13: '#e2be46', 14: '#f0c460', 15: '#3a76ce', 16: '#424246', 17: '#e8612a',
-  18: '#bfe0ff', 19: '#2a2436', 20: '#6a8a52', 21: '#d8c88a', 22: '#8a8278', 23: '#c8c4b8',
-  24: '#7fe8e0', 25: '#e0405a', 26: '#40c060', 27: '#c0392b', 28: '#e07b26', 29: '#e8c838',
-  30: '#4aa83a', 31: '#3a62c0', 32: '#8a3ec0', 33: '#e86aa6', 34: '#f0f0f0', 35: '#2a2a2e',
+  1: '#5cc234', 2: '#a4683a', 3: '#8f93a6', 4: '#8d8fa2', 5: '#9a653a', 6: '#d2914a',
+  7: '#46ad34', 8: '#f2d98a', 9: '#d4553c', 10: '#bfe6ff', 11: '#9296a8', 12: '#eceff8',
+  13: '#ffc02e', 14: '#f0c460', 15: '#3a76ce', 16: '#424246', 17: '#f4511e',
+  18: '#9adcff', 19: '#3a2c5a', 20: '#6a8a52', 21: '#e3c581', 22: '#8a8278', 23: '#c3c8d6',
+  24: '#7fe8e0', 25: '#e0405a', 26: '#40c060', 27: '#e0402f', 28: '#f58a22', 29: '#fbd22e',
+  30: '#4fc03a', 31: '#3d6fe6', 32: '#9a48dc', 33: '#f77cba', 34: '#f2f4fa', 35: '#3a3a48',
   36: '#e85aa0', 37: '#5a5a66', 38: '#d4b84a', 39: '#8a5a30', 40: '#b2864a',
 };
 // Fill colours for every generated block from its gen descriptor.
