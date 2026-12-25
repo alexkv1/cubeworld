@@ -31,7 +31,7 @@ const empty = (text, button) => h('div.nothing', null, h('p.cw-text', null, text
 // ---------- what an item does, in a sentence or two ----------
 const SPECIAL = {
   bounce: 'Launches anyone who steps on it high into the air.',
-  worldlock: 'Place it to claim a world. Only you, and players you allow, can build there. It doesn’t work in the Open World. Set it up with the Wrench.',
+  worldlock: 'Place it to claim a world. Only you, and players you allow, can build there. It doesn’t work in the wilderness. Set it up with the Wrench.',
   lock: 'Place it to protect the blocks around it. Set it up with the Wrench.',
   door: 'Leads to another door or another world. Use the Wrench to set where.',
   portal: 'Takes you somewhere else when you touch it. Use the Wrench to set where.',
@@ -58,7 +58,7 @@ function describe(id) {
   const d = getItem(id), special = blockSpecial(d.blockId);
   if (d.info) return d.info;
   if (d.kind === 'fish') return 'Sell it with Recycle, trade it, or keep it to show off.';
-  if (LOCK_SIZE[id]) return `Place it to protect the ${LOCK_SIZE[id]} by ${LOCK_SIZE[id]} blocks around it, also in the Open World. Set it up with the Wrench.`;
+  if (LOCK_SIZE[id]) return `Place it to protect the ${LOCK_SIZE[id]} by ${LOCK_SIZE[id]} blocks around it, also in the wilderness. Set it up with the Wrench.`;
   if (d.kind === 'bait') return 'Your Fishing Rod uses it by itself.';
   if (d.util === 'rod') return 'Click water to cast, and click again when something bites.';
   if (d.kind === 'seed') return `Plant it on soil. It grows in ${formatDuration(seedGrowSeconds(id))}.`;

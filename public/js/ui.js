@@ -14,8 +14,8 @@ import { parseColors } from '/shared/colors.js';
 
 const ROLE_COLOR = { player: '#eef5ff', mod: '#c77dff', admin: '#ff9f43' };
 const OPEN = 'OPENWORLD'; // the endless world that everyone shares
-const titleOf = (world) => (world === OPEN ? 'Open World' : world);
-const FEATURED = ['START', 'BUILD', 'SHOP', 'PARKOUR', 'HOME', 'TRADE'];
+const titleOf = (world) => (world === OPEN ? 'The Wilderness' : world);
+const FEATURED = ['BUILD', 'SHOP', 'PARKOUR', 'HOME', 'TRADE'];
 const SLOTS = 8, FIXED = 2; // the quick bar: Fist, Wrench and six places of your own
 const $ = (id) => document.getElementById(id);
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
@@ -57,7 +57,6 @@ export class HUD {
     $('wm-logout').append(svg('logout')); $('wm-logout').onclick = () => this.cb.onLogout();
     $('wm-form').onsubmit = (e) => { e.preventDefault(); this.goWorld($('wm-input').value); };
     $('wm-input').oninput = () => { this.askWorld(); this.worldHint(); };
-    $('wm-start-door').append(art(MAIN_DOOR, 64)); $('wm-go').onclick = () => this.goWorld('START');
     $('wm-open-art').append(art(1, 64)); $('wm-open-go').onclick = () => this.goWorld(OPEN);
     // world
     const button = (el, icon, onclick) => { el.append(icon); el.onclick = onclick; };
@@ -194,8 +193,7 @@ export class HUD {
   }
   renderWorlds() {
     const newcomer = !this.recents.length && !this.lists.mine.length && (this.profile.level || 1) === 1;
-    show('wm-start', newcomer); show('wm-or', newcomer); show('wm-ask', !newcomer);
-    $('wm-enter').classList.toggle('main', !newcomer); $('wm-enter').classList.toggle('go', newcomer); // one main button at a time
+    show('wm-or', newcomer); show('wm-ask', !newcomer);
     const { mine, top } = this.lists, players = new Map([...mine, ...top].map((w) => [w.name, w.players]));
     const pill = (own) => ({ name, players: n }) => h('button.world' + (own ? '.own' : ''), { onclick: () => this.goWorld(name) },
       own && svg('home', 16), name, n !== undefined && h('span.players', { 'aria-label': `${n} playing` }, svg('people', 14), String(n)));

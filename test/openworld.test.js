@@ -53,7 +53,10 @@ test('players walk on and on, and get the world a part at a time', async () => {
   assert.ok(p.cols.has(-6) && !p.cols.has(1), [...p.cols.keys()].join());
   await p.close(); await sleep(60);
   const back = await Player.join(server, 'Walker', 'OPENWORLD');
-  assert.ok(Math.abs(back.pos[0] + 104) < 1, 'you come back where you left'); await back.close();
+  assert.ok(Math.abs(back.pos[0] + 104) < 1, 'you come back where you left');
+  assert.equal(back.log.find((m) => m.t === 'init').resumed, true); assert.equal(p.log.find((m) => m.t === 'init').resumed, false);
+  back.send({ t: 'chat', text: '/respawn' }); await back.quiet(100); await back.close(); await sleep(60); // until you go back to the door
+  const third = await Player.join(server, 'Walker', 'WILDERNESS'); assert.equal(third.pos[0], 0.5); await third.close();
 });
 
 test('world locks are refused, small locks protect a base, and only a few per player', async () => {

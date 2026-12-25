@@ -29,7 +29,7 @@ export function makeBases(g) {
     if (NEED_LOCK.has(special) && !(lockAt(w.locks, x, y) && allowedAt(w, w.locks, ws.profile.name, x, y))) return 'Lock this spot first. Here, machines need to stand inside your lock.';
     if (special !== 'lock') return null;
     if (keepOff) return `Everyone arrives here. Walk at least ${keepOff} blocks from the Main Door to lock a base.`;
-    if (mine(ws).length >= MAX_LOCKS) return `You already have ${MAX_LOCKS} locks in the Open World. Remove one first.`;
+    if (mine(ws).length >= MAX_LOCKS) return `You already have ${MAX_LOCKS} locks in the wilderness. Remove one first.`;
     return null;
   }
   function add(ws, L) { (ws.profile.bases ||= []).push({ x: L.x, y: L.y, type: L.type }); }
@@ -59,7 +59,7 @@ export function makeBases(g) {
 
   function open(ws) {
     const room = ws.roomRef, list = mine(ws);
-    g.dialogs.open(ws, { title: 'Open World', icon: 'worlds', rows: [
+    g.dialogs.open(ws, { title: 'The Wilderness', icon: 'worlds', rows: [
       { t: 'text', text: 'One endless world for everyone. Anyone can build and break here, except inside somebody’s lock.' },
       { t: 'note', text: `You are ${where(ws.player.pos[0])}.` },
       { t: 'bar', label: 'Your locks', value: list.length, max: MAX_LOCKS },
@@ -74,7 +74,7 @@ export function makeBases(g) {
   }
   function command(ws, cmd) {
     if (cmd !== 'base') return false;
-    if (!ws.roomRef || !ws.roomRef.world.open) g.say(ws, 'Your bases are in the Open World. Go there first.'); else go(ws, mine(ws).at(-1));
+    if (!ws.roomRef || !ws.roomRef.world.open) g.say(ws, 'Your bases are in the wilderness. Go there first.'); else go(ws, mine(ws).at(-1));
     return true;
   }
   return { refuse, add, remove, full, where, open, command };

@@ -75,9 +75,10 @@ let nextPlayerId = 1;
 /** Signed-in players: lower-case name -> connection. One connection per account. */
 const online = new Map();
 
+const NICKNAMES = new Set(['WILDERNESS', 'THEWILDERNESS']); // of the Open World, as players call it
 function sanitizeWorldName(raw) {
   const n = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
-  return n || START;
+  return !n || (NICKNAMES.has(n) && !fs.existsSync(worldFile(n))) ? OPEN : n;
 }
 // Nobody has ever changed anything in this world, and nobody is in it.
 const isUnused = (name) => name !== START && name !== OPEN && !rooms.has(name) && !fs.existsSync(worldFile(name));
@@ -323,11 +324,11 @@ function enterWorld(ws, rawWorld) {
 // 'init' message, as they will whenever the player moves on.
 function enterOpenWorld(ws, room) {
   const w = room.world, spawn = w.spawn, last = ws.profile.openAt, pl = ws.player;
-  pl.pos = [spawn.x, spawn.y];
+  let resumed = false; pl.pos = [spawn.x, spawn.y];
   if (Array.isArray(last) && last.every(Number.isFinite) && w.inBounds(...last)) {
     room.load(last[0]);
     // somebody may have built there since: look for room above
-    for (let up = 0; up < 12; up++) if (!bodyCollides(w, last[0], last[1] - up, true)) { pl.pos = [last[0], last[1] - up]; break; }
+    for (let up = 0; up < 12; up++) if (!bodyCollides(w, last[0], last[1] - up, (x, y) => hasAccess(ws, x, y))) { pl.pos = [last[0], last[1] - up]; resumed = true; break; }
   }
   pl.facing = 1; pl.moved = false; pl.arrivedAt = null;
   resetMotion(pl.motion, pl.pos);
@@ -336,11 +337,11 @@ function enterOpenWorld(ws, room) {
   send(ws, {
     t: 'init', fresh: false, id: pl.id, n: pl.motion.n,
     world: { name: w.name, open: true, minX: w.minX, maxX: w.maxX, h: w.h, owner: null, access: [], isPublic: true, signs: {}, doors: {}, ...features.initFields(room), tiles: {} },
-    spawn, at: pl.pos, safe: isStaff(ws.profile) ? null : safeArea(w),
+    spawn, at: pl.pos, resumed, safe: isStaff(ws.profile) ? null : safeArea(w),
     players: [], drops: [], trees: [], locks: [], population: room.members.size,
   });
   room.enter(ws);
-  console.log(`[join] ${ws.profile.name} -> the Open World (pop ${room.members.size})`);
+  console.log(`[join] ${ws.profile.name} -> the wilderness (pop ${room.members.size})`);
   features.entered(ws);
 }
 
@@ -516,7 +517,7 @@ function handlePlace(ws, x, y, item, layer) {
   const special = layer === 'fg' ? blockSpecial(item) : null;
   if ((special === 'worldlock' || special === 'lock') && w.name === START && !isStaff(ws.profile)) { notice(ws, 'START belongs to everyone, so locks don’t work here.'); return; }
   if (w.open && layer === 'fg') {
-    const no = special === 'worldlock' ? 'The Open World belongs to everyone. Use a Small, Big or Huge Lock here, or make a world of your own.'
+    const no = special === 'worldlock' ? 'The wilderness belongs to everyone. Use a Small, Big or Huge Lock here, or make a world of your own.'
       : features.bases.refuse(ws, x, y, special, isStaff(ws.profile) ? false : tooCloseForLocks(w, x));
     if (no) { notice(ws, no); return; }
   }
@@ -826,7 +827,7 @@ function handleCommand(ws, line) {
   if (features.command(ws, cmd, parts, line.trim().slice(cmd.length).trim())) return;
   switch (cmd) {
     case 'help': {
-      let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /access /msg <name> <text> /r <text> /friends /trade <name> /guild /g <text> /home /top /respawn /emotes /event';
+      let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /access /msg <name> <text> /r <text> /friends /trade <name> /guild /g <text> /home /top /respawn /base /emotes /event';
       if (room && room.world.owner && canBuildAt(ws, 0, 0)) h += ' | WORLD: /kick /pull /ban /uba <name>';
       if (roleRank(p.role) >= ROLES.mod) h += ' | MOD: /kick /mute <name> [sec] /unmute <name> /tp <name> /bring <name> /ghost /ban <name> [hours] [reason] /unban <name>';
       if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /give /grant /setrole /resetpw <name> /broadcast /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
@@ -837,11 +838,11 @@ function handleCommand(ws, line) {
       if (!room) break;
       const around = room.world.open ? [...room.audience({}, ws)] : [...room.members];
       const names = around.map((c) => c.profile.name + (c.profile.role !== 'player' ? `(${c.profile.role})` : ''));
-      sys(room.world.open ? `Near you (${names.length} of ${room.members.size} in the Open World): ${names.join(', ')}` : `In ${room.world.name} (${names.length}): ${names.join(', ')}`);
+      sys(room.world.open ? `Near you (${names.length} of ${room.members.size} in the wilderness): ${names.join(', ')}` : `In ${room.world.name} (${names.length}): ${names.join(', ')}`);
       break;
     }
     case 'gems': sys(`You have ${p.gems} gems. (Level ${levelFor(p.xp || 0)})`); break;
-    case 'where': sys(room && room.world.open ? `You are in the Open World, ${features.bases.where(ws.player.pos[0])}.` : room ? `You are in ${room.world.name}${room.world.owner ? ', owned by ' + room.world.owner : ' (unclaimed)'}.` : 'Nowhere.'); break;
+    case 'where': sys(room && room.world.open ? `You are in the wilderness, ${features.bases.where(ws.player.pos[0])}.` : room ? `You are in ${room.world.name}${room.world.owner ? ', owned by ' + room.world.owner : ' (unclaimed)'}.` : 'Nowhere.'); break;
     case 'warp': case 'world': { if (parts[1]) enterWorld(ws, parts[1]); else sys('Usage: /warp <WORLD>'); break; }
     case 'access': {
       if (!room) break;
@@ -897,8 +898,7 @@ function handleCommand(ws, line) {
       const target = findByName(parts[1]);
       if (!target) { sys('Player not found.'); break; }
       if (!outranks(target.profile)) break;
-      send(target, { t: 'system', text: `You were kicked by ${p.name}.` });
-      if (target.roomRef) enterWorld(target, 'START');
+      leaveRoom(target); send(target, { t: 'exited', reason: `You were kicked by ${p.name}.` });
       sys(`Kicked ${target.profile.name}.`);
       break;
     }

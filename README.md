@@ -14,8 +14,8 @@ npm install
 npm start            # -> http://localhost:3000
 ```
 
-Open the URL, **Register** a name + password (or **Log In**), pick a world name, and
-play. On your own machine the **first account created becomes an admin**; others can
+Open the URL, **Register** a name + password (or **Log In**), and explore
+the Wilderness, or type a world name to visit or create a world. On your own machine the **first account created becomes an admin**; others can
 be promoted with `/setrole`, or with `/admin <code>` (the server prints the code when
 it starts, or set your own with `ADMIN_CODE`).
 
@@ -45,7 +45,12 @@ world name.
 
 ## What's in it
 
-- **World building** — 100×52 side-view worlds you enter **by name**, with separate
+- **The Wilderness** — where everyone starts: one endless world shared by all players,
+  with plains, forests, snow, deserts, lakes, caves and ores that get better with depth.
+  Anyone can build and break there. World Locks don't work in it; up to five Small, Big or
+  Huge Locks per player protect a base (`/base` takes you to the last one). You come back to
+  where you left, until you use `/respawn` or die, which takes you to the Main Door.
+- **Worlds of your own** — 100×52 side-view worlds you enter **by name**, with separate
   **foreground** (solid) and **background** (walk-through wallpaper) layers. Terrain is
   procedurally generated (rolling hills, dirt/stone strata, caves, buried ores & gem
   rocks, trees) and **persists to disk**.
@@ -107,6 +112,9 @@ server/        Node game server (authoritative)
   index.js       express host + ws protocol + rooms + all game logic
   world.js       2D fg/bg tile storage, generation, (de)serialization
   profiles.js    accounts, passwords, sessions, inventory, gems, roles
+  openworld.js   the Wilderness: endless terrain, made and stored in columns 32 tiles wide
+  openroom.js    who sees which columns, and saving them a few at a time
+  start.js       the areas around doors that nobody can change
   movement.js    anti-cheat: is this move physically possible?
   limits.js      rate limits
   moderation.js  bans + mutes
@@ -146,5 +154,8 @@ worlds/          saved worlds (created at runtime)
 data/            saved player profiles (created at runtime)
 ```
 
-Worlds and accounts are written to `worlds/` and `data/` (git-ignored).
+Worlds and accounts are written to `worlds/` and `data/` (git-ignored). The Wilderness is
+in `worlds/open/`, one small file for each column that somebody has changed; the rest is
+made again when needed. That is why its terrain must stay the same once a server has
+players: after a change to `generate` in `openworld.js`, old and new columns don't line up.
 
