@@ -10,6 +10,7 @@ import { MOBS, attackPower } from '../shared/mobs.js';
 import { DAY_MS } from '../shared/wild.js';
 import { makeMobs } from '../server/features/mobs.js';
 import { CRAFTING, SMELTING } from '../shared/recipes.js';
+import { wayOut } from '../shared/goals.js';
 
 const ADMIN = 'wilderness-admin';
 const server = makeServer(31000 + (process.pid % 9000), { ADMIN_CODE: ADMIN });
@@ -133,16 +134,26 @@ test('a new player is led from the first log to a locked base, and gear goes on 
   const p = await settler('Goals', x, { 5: 2, 3: 23, [ORE.coal]: 30, [ORE.iron]: 40, [SMALL_LOCK]: 1 });
   const me = () => p.log.filter((m) => m.t === 'me').at(-1), craft = (id) => CRAFTING.findIndex((r) => r.output[0] === id);
   const make = async (id) => { p.send({ t: 'craft', index: craft(id) }); await p.quiet(120); };
-  await make(501); assert.equal(me().goal.at, 3, 'wood, a pickaxe, stone and coal are done'); assert.equal(me().profile.equipped.tool, 501);
+  await make(501); assert.equal(me().goal.at, 4, 'out of the lobby, wood, a pickaxe, stone and coal are done'); assert.equal(me().profile.equipped.tool, 501);
   await make(502); assert.equal(me().profile.equipped.tool, 502, 'the better pickaxe is in use');
   await make(501); assert.equal(me().profile.equipped.tool, 502, 'a worse one is not');
-  await make(FURNACE); assert.equal(me().goal.at, 4);
+  await make(FURNACE); assert.equal(me().goal.at, 5);
   await put(p, x + 1, y, FURNACE); let d = await wrench(p, x + 1, y);
   const i = (id) => SMELTING.findIndex((r) => r.output[0] === id);
   for (let n = 0; n < 8; n++) d = await press(p, d, `make:${i(IRON_BAR)}`);
   d = await press(p, d, 'tab:gear'); d = await press(p, d, `make:${i(IRON_SWORD)}`);
-  assert.equal(me().goal.at, 5); assert.equal(me().profile.equipped.hand, IRON_SWORD);
+  assert.equal(me().goal.at, 6); assert.equal(me().profile.equipped.hand, IRON_SWORD);
   p.send({ t: 'dialog', id: d.id, button: '', fields: {} }); await p.quiet(60);
   await put(p, x - 2, y, SMALL_LOCK); assert.equal(me().goal, null, 'all done'); await p.close(); await sleep(300);
-  assert.equal(JSON.parse(fs.readFileSync(file('Goals'))).goal, undefined);
+  assert.equal(JSON.parse(fs.readFileSync(file('Goals'))).step, undefined);
+});
+
+test('the first goal is to leave the lobby, and only walking out of it counts', async () => {
+  const p = await Player.join(server, 'Lobby', 'OPENWORLD'); const me = () => p.log.filter((m) => m.t === 'me').at(-1), gems = me().profile.gems;
+  assert.equal(me().goal.at, 0);
+  const { safe } = p.log.find((m) => m.t === 'init'); assert.ok(safe, 'the browser is told where it is');
+  const { left, side } = wayOut(safe, ...p.pos); assert.ok(left > 0); assert.equal(side, 'right');
+  assert.equal(wayOut(safe, safe.x0 - 1, p.pos[1]).left, 0); assert.equal(wayOut(safe, safe.x0 + 3, p.pos[1]).side, 'left'); assert.equal(wayOut(null, 0, 0).left, 0);
+  await p.walk(safe.x1 - 1); assert.equal(me().goal.at, 0, 'still inside');
+  await p.walk(safe.x1 + 3); assert.equal(me().goal.at, 1); assert.equal(me().profile.gems, gems + 10); await p.close();
 });

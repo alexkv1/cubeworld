@@ -553,7 +553,7 @@ class Game {
         jumpHeld: this.keys.has('Space') || this.keys.has('KeyW') || this.keys.has('ArrowUp'),
       };
       this.player.advance(dt, input);
-      this.hud.tips.walked(this.player.x, this.safe);
+      this.hud.walked(this.player.x, this.player.y, this.safe);
       if (this.hud.signOpen && Math.hypot(this.player.x - this.reading[0] - 0.5, this.player.y - this.reading[1] - 1) > 3) this.hud.hideSign(); // walked away
       if (this.world.columns) this.hud.showDistance(this.player.x - this.spawnPoint[0]);
       this.updateCamera();

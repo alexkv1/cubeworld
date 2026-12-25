@@ -5,7 +5,8 @@ import { h, svg, art, craftArt, gem, note, dialogOpen, dismissDialog, closeDialo
 import { drawPortrait } from '/js/portrait.js';
 import { calm, settings, changeSettings } from '/js/settings.js';
 import { play } from '/js/sound.js';
-import { Tips, showGoal, showWaiting, hideWaiting, showGoing, hideGoing, showFresh, hideFresh } from '/js/welcome.js';
+import { Tips, showGoal, showWaiting, hideWaiting, showGoing, hideGoing, showFresh, hideFresh, showWay } from '/js/welcome.js';
+import { wayOut } from '/shared/goals.js';
 import { renderInventory, renderPanel, WRENCH } from '/js/panels.js';
 import { dropDialog, recycleDialog, packDialog, passwordDialog, menuDialog, controlsDialog, connectionDialog } from '/js/dialogs.js';
 import { getItem, itemName, isSeedId, seedGrowSeconds, formatDuration, FIST, SHOP, WORLD_LOCK, DIAMOND_LOCK } from '/shared/items.js';
@@ -246,6 +247,8 @@ export class HUD {
   // tips, and only shows in the wilderness, where all of it can be done.
   setGoal(goal) { this.goal = goal; this.showGoal(); }
   showGoal() { showGoal(this.goal && !this.tips.on && this.world.open ? this.goal : null, (panel) => { if (panel === 'shop') this.shopCat = 'world'; this.openPanel(panel); }); }
+  // Every frame: is the player out of the area nobody can change?
+  walked(x, y, safe) { const way = wayOut(safe, x, y); showWay(way); this.tips.walked(x, way.left); }
   // While hurt, the level bar in the player card shows health instead.
   showHealth(hp) {
     if (hp === this._hp) return;

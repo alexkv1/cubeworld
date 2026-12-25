@@ -130,6 +130,7 @@ button.plate { cursor: pointer; }
 body:has(#tips:not(.hidden), #fresh:not(.hidden)):has(#hud:not(.hidden)) #toasts { top: 250px; }
 #goal { position: absolute; left: 10px; top: 96px; width: 270px; border: 1px solid var(--cw-gold); border-radius: 14px; background: var(--plate); font-size: 14px; }
 #goal .top { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 8px; border: 0; background: none; text-align: left; cursor: pointer; } #goal .what { flex: 1; font-weight: 900; } #goal .at { color: var(--cw-gold); font-size: 13px; font-weight: 800; white-space: nowrap; } #goal .top svg { transform: rotate(180deg); } #goal.folded .top svg { transform: none; }
+#goal .first { display: none; margin-bottom: 8px; color: var(--cw-gold); } #goal.inside .first { display: block; } #tips .way { padding: 6px 12px; border-radius: 10px; background: var(--cw-deep); color: var(--cw-gold); }
 #goal .more { padding: 0 12px 12px; } #goal.folded .more { display: none; } #goal .cw-btn { width: 100%; margin-top: 10px; }
 #hp-xp.hurt i { background: #36c88f; } #hp-xp.low i { background: #ff5a6a; }
 kbd { display: inline-block; margin: 0; padding: 3px 10px; border: 2px solid var(--cw-line); border-bottom-width: 4px; border-radius: 8px; background: var(--cw-deep); font: inherit; font-size: 13px; font-weight: 900; }

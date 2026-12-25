@@ -1,5 +1,5 @@
 // What a new player meets around the game itself: the cards shown while signing
-// in, "Going into…", the six tips, and the note in a brand-new world.
+// in, "Going into…", the tips, and the note in a brand-new world.
 import { h, svg, art, gem, closeButton } from '/js/kit.js';
 import { drawPortrait } from '/js/portrait.js';
 import { BLOCKS, MAIN_DOOR } from '/shared/blocks.js';
@@ -37,7 +37,7 @@ const HINTS = [
 ];
 const WILD_HINTS = [
   'ores get rarer and better the deeper and further you go.',
-  'place a Small Lock to keep your base safe.',
+  'place a Small Lock to keep your base safe, at least 10 blocks outside the lobby.',
   'the Wrench on your lock lets friends build with you.',
   'your place is saved when you leave.',
   'lost? Choose Respawn in the menu.',
@@ -51,21 +51,23 @@ export function showGoing(world, wild) {
 }
 export function hideGoing() { $('going').classList.add('out'); }
 
-// ---------- the six tips ----------
+// ---------- the tips ----------
 // Each moves on when the player does the thing, or with Next.
 const TIPS = [
-  { does: 'walk', icon: 650, title: 'Walk', text: 'Hold A or D, or the arrow keys, and leave the door well behind you.', keys: () => ['A', 'D'], touch: 'Hold the arrows at the bottom left, and leave the door well behind you.' },
+  { does: 'walk', icon: 650, title: 'Walk', text: 'Hold A or D, or the arrow keys to walk.', keys: () => ['A', 'D'], touch: 'Hold the arrows at the bottom left to walk.' },
   { does: 'jump', icon: 604, title: 'Jump', text: 'Press W or Space. W also takes you through a door you stand in.', keys: () => ['W', 'Space'], touch: 'Tap the up arrow. It also takes you through a door you stand in.' },
+  { does: 'out', icon: 650, title: 'Leave the lobby', text: 'Nobody can break or build around the Main Door. Walk until you are out.', keys: () => [], touch: 'Nobody can break or build around the Main Door. Walk until you are out.' },
   { does: 'break', icon: FIST, title: 'Break a block', text: 'Pick the Fist and hold the mouse button on a block near you. Walk over what drops to keep it.', keys: () => ['1', 'Hold click'], touch: 'Pick the Fist, then hold your finger on a block near you. Walk over what drops to keep it.' },
   { does: 'build', icon: 6, title: 'Build', text: 'Pick Planks, then click an empty spot near you.', keys: (at) => [at(6), 'Click'], touch: 'Pick Planks, then tap an empty spot near you.' },
   { does: 'grow', icon: 1027, title: 'Grow something new', text: 'Plant a Red Wool Seed on the ground, then a Blue one on its tree. They mix into Purple!', keys: (at) => [at(1027), 'then', at(1031)], touch: 'Plant a Red Wool Seed, then a Blue one on its tree. They mix into Purple!' },
   { does: 'slots', icon: 121, title: 'Your eight slots', text: 'Fist and Wrench stay put. Fill the rest from your inventory, and press 1 to 8 to switch.', keys: () => ['B'], touch: 'Fist and Wrench stay put. Fill the rest from your inventory.' },
 ];
+const OUT = TIPS.findIndex((t) => t.does === 'out'), OUTSIDE = ['break', 'build', 'grow']; // what the lobby doesn't allow
 export class Tips {
   // bar: () => the ids on the hotbar. onEnd: they were finished or skipped.
   constructor(bar, onEnd) { this.bar = bar; this.onEnd = onEnd; this.at = -1; this.done = new Set(); }
   get on() { return this.at >= 0; }
-  start() { this.done.clear(); this.show(0); }
+  start() { this.done.clear(); this.waived = false; this.show(0); }
   stop() { clearTimeout(this.timer); this.at = -1; $('tips').classList.add('hidden'); this.onEnd(); }
   // on to the first one after i that the player has not done already
   next(i) { do i++; while (TIPS[i] && this.done.has(TIPS[i].does)); if (TIPS[i]) this.show(i); else this.stop(); }
@@ -76,9 +78,9 @@ export class Tips {
     this.badge = h('div.tile', null, art(tip.icon, 50));
     $('tips').replaceChildren(
       h('div.pair', null, this.badge, h('div', { role: 'status' }, h('h2', null, tip.title), h('p', null, touch() ? tip.touch : tip.text))),
-      h('footer', null, h('div', null, touch() ? null : tip.keys(slot).map((k) => (k === 'then' ? h('span', null, k) : h('kbd', null, k)))), h('span', null, `${i + 1} of ${TIPS.length}`),
+      h('footer', null, h('div', null, i === OUT ? h('b.way', null, wayText()) : touch() ? null : tip.keys(slot).map((k) => (k === 'then' ? h('span', null, k) : h('kbd', null, k)))), h('span', null, `${i + 1} of ${TIPS.length}`),
         !last && h('button.cw-btn', { id: 'tips-skip', onclick: () => this.stop() }, 'Skip'),
-        h('button.cw-btn.go', { id: 'tips-next', onclick: () => this.next(i) }, last ? 'Start playing' : 'Next')));
+        h('button.cw-btn.go', { id: 'tips-next', onclick: () => { if (i === OUT) this.waived = true; this.next(i); } }, last ? 'Start playing' : 'Next')));
     $('tips').classList.remove('hidden');
   }
   did(what) {
@@ -88,17 +90,27 @@ export class Tips {
     this.praised = true; this.badge.classList.add('did'); this.badge.append(svg('check', 30, { width: 3.6 }));
     this.timer = setTimeout(() => this.next(this.at), 1100);
   }
-  // safe: the part around START's door where nothing can be changed; the next tips need to be clear of it
-  walked(x, safe) {
-    if (!this.on || TIPS[this.at].does !== 'walk') return;
-    this.from ??= x; const clear = !safe || x < safe.x0 - 1 || x > safe.x1 + 2;
-    if (clear && Math.abs(x - this.from) > 1.5) this.did('walk');
+  // left: blocks to go until things can be broken and built, 0 when outside the lobby
+  walked(x, left) {
+    if (!this.on) return;
+    const { does } = TIPS[this.at];
+    if (does === 'walk') { this.from ??= x; if (Math.abs(x - this.from) > 1.5) this.did('walk'); }
+    if (!left) this.did('out');
+    else { this.done.delete('out'); if (OUTSIDE.includes(does) && !this.praised && !this.waived) this.show(OUT); } // back in the lobby
   }
 }
 
 // ---------- what to do next, after the tips ----------
 // goal: { at, have: [so far, needed] } or null. It folds to one line, and
 // is folded to begin with on phones.
+let way = { left: 0, side: 'right' };
+const wayText = () => (way.left ? `${way.left} block${way.left === 1 ? '' : 's'} ${way.side}` : 'You are out!');
+// How far it is out of the lobby, kept up to date on the tip and the goal card.
+export function showWay(next) {
+  if (next.left === way.left && next.side === way.side) return;
+  way = next; for (const e of document.querySelectorAll('.way')) e.textContent = wayText();
+  $('goal').classList.toggle('inside', way.left > 0);
+}
 let shownGoal = '', shownAt = -1, folded = false;
 export function showGoal(goal, onOpen) {
   const box = $('goal'), key = JSON.stringify(goal); box.classList.toggle('hidden', !goal);
@@ -106,11 +118,11 @@ export function showGoal(goal, onOpen) {
   const small = matchMedia('(max-width: 700px), (max-height: 480px)').matches;
   if (small && goal.at !== shownAt) folded = true;
   shownGoal = key; shownAt = goal.at;
-  const { icon, title, text, open } = GOALS[goal.at], [n, of] = goal.have || [];
+  const { icon, title, text, open, outside } = GOALS[goal.at], [n, of] = goal.have || [];
   const top = h('button.top', { 'aria-expanded': String(!folded), onclick: () => { folded = !folded; box.classList.toggle('folded', folded); top.setAttribute('aria-expanded', String(!folded)); } },
-    art(icon, 30), h('span.what', null, title), h('span.at', null, goal.have ? `${n} / ${of}` : `${goal.at + 1} of ${GOALS.length}`), svg('down', 16));
+    art(icon, 30), h('span.what', null, title), h('span.at' + (goal.at ? '' : '.way'), null, !goal.at ? wayText() : goal.have ? `${n} / ${of}` : `${goal.at + 1} of ${GOALS.length}`), svg('down', 16));
   box.classList.toggle('folded', folded);
-  box.replaceChildren(top, h('div.more', null, h('p', null, text), open && h('button.cw-btn.go', { onclick: () => onOpen(open) }, open === 'shop' ? 'Open the Store' : 'Open Craft')));
+  box.replaceChildren(top, h('div.more', null, outside && goal.at > 0 && h('p.first', null, 'First leave the lobby: ', h('b.way', null, wayText()), '.'), h('p', null, text), open && h('button.cw-btn.go', { onclick: () => onOpen(open) }, open === 'shop' ? 'Open the Store' : 'Open Craft')));
 }
 
 // ---------- a world nobody has used before ----------
