@@ -18,6 +18,7 @@ import {
   createSession, sessionValid, endSession, safeName, save as saveProfile, addItem, removeItem, hasItem,
   addGems, spendGems, roleRank, ROLES, canHold, slotsOf,
 } from './profiles.js';
+import { START, safeArea, isSafe } from './start.js';
 import { WORLDS_DIR, DATA_DIR, readJson, writeFileSafe } from './storage.js';
 import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
@@ -73,10 +74,10 @@ const online = new Map();
 
 function sanitizeWorldName(raw) {
   const n = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
-  return n || 'START';
+  return n || START;
 }
 // Nobody has ever changed anything in this world, and nobody is in it.
-const isUnused = (name) => !rooms.has(name) && !fs.existsSync(worldFile(name));
+const isUnused = (name) => name !== START && !rooms.has(name) && !fs.existsSync(worldFile(name));
 function worldFile(name) { return path.join(WORLDS_DIR, name + '.json'); }
 
 function loadOrCreateWorld(name) {
@@ -207,6 +208,7 @@ function rectsOverlap(a, b) { return a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y
 function canBuildAt(ws, x, y) {
   const w = ws.roomRef.world, p = ws.profile;
   if (isStaff(p)) return true;
+  if (isSafe(w, x, y)) return false;
   const L = findLockAt(w, x, y);
   if (L) return L.owner === p.name || !!L.isPublic || (L.access || []).includes(p.name);
   if (!w.owner) return true;
@@ -214,6 +216,8 @@ function canBuildAt(ws, x, y) {
   if (w.access.includes(p.name)) return true;
   return w.isPublic;
 }
+
+const lockedText = (ws, x, y) => (isSafe(ws.roomRef.world, x, y) ? 'The area around the door stays as it is. Walk a little further to build.' : 'This area is locked.');
 
 // --- position + reach ----------------------------------------------------
 const inReach = (ws, x, y) => canReach(ws.player, x, y);
@@ -271,7 +275,7 @@ function enterWorld(ws, rawWorld) {
     id: ws.player.id,
     n: ws.player.motion.n,
     world: { ...shown, ...features.initFields(room) },
-    spawn,
+    spawn, safe: isStaff(ws.profile) ? null : safeArea(room.world),
     players: others,
     drops: [...room.drops.values()],
     trees: room.world.trees.map(treeView),
@@ -349,7 +353,7 @@ function canBreakAt(ws, x, y, layer, cur) {
     if (L && L.owner !== ws.profile.name && !isStaff(ws.profile)) return { ok: false, msg: `Only ${L.owner} can remove this lock.` };
     return { ok: true };
   }
-  if (!canBuildAt(ws, x, y)) return { ok: false, msg: 'This area is locked.' };
+  if (!canBuildAt(ws, x, y)) return { ok: false, msg: lockedText(ws, x, y) };
   const full = layer === 'fg' && features.holds(w, x, y);
   if (full) return { ok: false, msg: full };
   return { ok: true };
@@ -453,6 +457,7 @@ function handlePlace(ws, x, y, item, layer) {
   }
 
   const special = layer === 'fg' ? blockSpecial(item) : null;
+  if ((special === 'worldlock' || special === 'lock') && w.name === START && !isStaff(ws.profile)) { notice(ws, 'START belongs to everyone, so locks don’t work here.'); return; }
   if (special === 'worldlock') {
     // Growtopia rule: only ONE World Lock per world.
     if (w.owner) {
@@ -473,7 +478,7 @@ function handlePlace(ws, x, y, item, layer) {
     broadcast(room, { t: 'lock_add', lock });
     broadcast(room, { t: 'system', text: `${ws.profile.name} placed a ${def.name} — area protected.` });
   } else if (!canBuildAt(ws, x, y)) {
-    notice(ws, 'This area is locked.'); return;
+    notice(ws, lockedText(ws, x, y)); return;
   }
 
   removeItem(ws.profile, item, 1);
@@ -491,7 +496,7 @@ function handlePlant(ws, x, y, seed) {
   const w = room.world;
   if (!isSeedId(seed) || !getItem(seed)) return;
   if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT || !inReach(ws, x, y)) return;
-  if (!canBuildAt(ws, x, y)) { send(ws, { t: 'system', text: 'This area is locked.' }); return; }
+  if (!canBuildAt(ws, x, y)) { notice(ws, lockedText(ws, x, y)); return; }
   if (!hasItem(ws.profile, seed, 1)) return;
   if (w.get(x, y, 'fg') !== 0) return; // trees occupy an empty foreground tile
 

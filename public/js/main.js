@@ -272,6 +272,8 @@ class Game {
     else if (d.kind === 'block') { this.net.send({ t: 'place', x: tx, y: ty, item: held, layer: this.layerMod() }); this.player.punch(a, dist); }
   }
 
+  // The part around START's door that nobody can change.
+  isSafe(x, y) { const a = this.safe; return !!a && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1; }
   // Is this tile free for the held block? A solid block can't go where you stand.
   canPlace(tx, ty, d) {
     const layer = this.layerMod(), p = this.player;
@@ -421,7 +423,7 @@ class Game {
       case 'init': {
         this.myId = m.id;
         this.world.load(m.world);
-        this.locks = m.locks || [];
+        this.locks = m.locks || []; this.safe = m.safe;
         this.remotes.clear(); this.entities.clear();
         this.player.spawn(m.spawn); this.moveN = m.n; this.spawnPoint = [m.spawn.x, m.spawn.y];
         for (const p of m.players) this.remotes.add(p);
@@ -522,7 +524,7 @@ class Game {
         jumpHeld: this.keys.has('Space') || this.keys.has('KeyW') || this.keys.has('ArrowUp'),
       };
       this.player.advance(dt, input);
-      this.hud.tips.walked(this.player.x);
+      this.hud.tips.walked(this.player.x, this.safe);
       if (this.hud.signOpen && Math.hypot(this.player.x - this.reading[0] - 0.5, this.player.y - this.reading[1] - 1) > 3) this.hud.hideSign(); // walked away
       this.updateCamera();
       this.updateAim();
@@ -660,7 +662,7 @@ class Game {
     if (!this.aim || (document.body.classList.contains('touch') && this.pointer === undefined)) return; // a lifted finger aims at nothing
     const sx = (this.aim.tx - cam.x) * TILE + cam.w / 2;
     const sy = (this.aim.ty - cam.y) * TILE + cam.h / 2;
-    let ok = this.aim.inReach;
+    let ok = this.aim.inReach && !(this.isSafe(this.aim.tx, this.aim.ty) && blockSpecial(this.world.get(this.aim.tx, this.aim.ty)) !== 'maindoor' && this.heldMode() !== 'use');
     const d = getItem(this.hud.getHeld());
     if (ok && d && d.kind === 'block') { // show the block where it would go
       if (this.canPlace(this.aim.tx, this.aim.ty, d)) {
