@@ -15,8 +15,12 @@ npm start            # -> http://localhost:3000
 ```
 
 Open the URL, **Register** a name + password (or **Log In**), pick a world name, and
-play. The **first account created becomes an admin**. Any account can elevate with
-`/admin cubicadmin` in chat (change the code with `ADMIN_CODE=... npm start`).
+play. On your own machine the **first account created becomes an admin**; others can
+be promoted with `/setrole`, or with `/admin <code>` (the server prints the code when
+it starts, or set your own with `ADMIN_CODE`).
+
+To put it on a server for real players, see [DEPLOY.md](DEPLOY.md). `npm test` runs
+the tests.
 
 Share the link on your LAN and others can join the same world by typing the same
 world name.
@@ -26,10 +30,11 @@ world name.
 | Input | Action |
 |---|---|
 | **A / D** (or ← →) | Move left / right |
-| **W / Space / ↑** | Jump — equip **Wings** for a mid-air double-jump + glide |
+| **W / ↑** | Jump, or enter the door / read the sign you stand in |
+| **Space** | Jump — equip **Wings** for a mid-air double-jump + glide |
 | **Mouse** | Aim at a tile |
-| **Left click (hold)** | Break the targeted block (multi-hit, with cracks + particles) |
-| **Right click** | Place the held block / plant the held seed / splice onto a tree |
+| **Left click (hold)** | With the Fist: break the targeted block. With a block or seed: place, plant or splice |
+| **Touch** | On-screen buttons to move, jump and switch to the background layer; tap the world to act |
 | **Shift** (held) | Target the **background** layer for break/place |
 | **1–0** / scroll | Select hotbar slot |
 | **B / P / C / G** | Backpack / Store / Craft & Splice / Wardrobe |
@@ -63,8 +68,10 @@ world name.
 - **World ownership** — place a **World Lock** to claim a world (Growtopia model):
   your name turns green, only you (+ staff) can build until you remove it.
 - **Chat, roles & moderation** — `player` / `mod` / `admin` with coloured name tags.
-  Commands: `/help /who /gems /pay /warp /me` and staff tools
-  `/kick /mute /unmute /tp /bring /give /grant /setrole /broadcast`.
+  Commands: `/help /who /gems /pay /warp /me /access` and staff tools
+  `/kick /mute /ban /tp /bring /ghost /give /grant /setrole /resetpw /broadcast`.
+- **Anti-cheat** — the server checks speed, jumps, walls and reach against the client's
+  own physics, limits how fast anyone can act, and allows one session per account.
 
 ## Project layout
 
@@ -72,22 +79,28 @@ world name.
 server/        Node game server (authoritative)
   index.js       express host + ws protocol + rooms + all game logic
   world.js       2D fg/bg tile storage, generation, (de)serialization
-  profiles.js    accounts, inventory, gems, roles (persisted per player)
+  profiles.js    accounts, passwords, sessions, inventory, gems, roles
+  movement.js    anti-cheat: is this move physically possible?
+  limits.js      rate limits
+  moderation.js  bans + mutes
+  storage.js     data folders, crash-safe JSON files
 shared/          code shared by server + browser (served at /shared)
   blocks.js      the 133-block registry (+ procedural-texture descriptors)
   items.js       every item: blocks, seeds, tools, wearables, packs, the shop
   recipes.js     splicing + crafting recipes
+  economy.js     recycling values
 public/          browser client (Canvas 2D)
   js/art/          all artwork, drawn in code: core (colour, outlines, joining), blocks,
                    items, wearables, sky
   js/textures.js   turns js/art into cached tiles + icons, and works out how blocks join
-  js/world.js      2D tile store + layered tile rendering
+  js/world.js      2D tile store, painted into cached 8×8 chunks
   js/player.js     2D platformer physics, jump/flight, auto-step
   js/avatar.js     player drawing + animation (wearables come from js/art/wearables.js)
   js/remote.js     other players
   js/entities.js   dropped items + growing trees
   js/particles.js  break effects
   js/ui.js         Register/Login, HUD, chat, hotbar, Store/Backpack/Craft/Wardrobe
+  js/sound.js      sound effects, made in code
   js/net.js        websocket client
   js/main.js       bootstrap, input, mouse-to-tile interaction, render loop
 worlds/          saved worlds (created at runtime)

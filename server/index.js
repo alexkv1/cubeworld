@@ -5,6 +5,7 @@
 
 import express from 'express';
 import { WebSocketServer } from 'ws';
+import crypto from 'crypto';
 import http from 'http';
 import net from 'net';
 import fs from 'fs';
@@ -13,30 +14,52 @@ import { fileURLToPath } from 'url';
 
 import { World, WIDTH, HEIGHT } from './world.js';
 import {
-  authenticate, save as saveProfile, addItem, removeItem, hasItem,
-  addGems, spendGems, roleRank, ROLES, profileExists,
+  register, loadProfile, passwordMatches, passwordProblem, setPassword, BusyError,
+  createSession, sessionValid, endSession, safeName, save as saveProfile, addItem, removeItem, hasItem,
+  addGems, spendGems, roleRank, ROLES,
 } from './profiles.js';
-import {
-  MAX_BLOCK_ID, getBlockDef, isUnbreakable, blockSpecial, isSolid,
-} from '../shared/blocks.js';
+import { WORLDS_DIR, readJson, writeFileSafe } from './storage.js';
+import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
+import { createMotion, resetMotion, checkMove, canReach, bodyOverlapsTile, REACH, HALF_W, BODY_H } from './movement.js';
+import { ConnectionLimits, KeyedLimiter } from './limits.js';
+import { getBlockDef, isUnbreakable, blockSpecial, isSolid } from '../shared/blocks.js';
+import { recycleValue } from '../shared/economy.js';
 const CRACK_TTL = 2000; // a crack resets if nobody hits the block for 2s (Growtopia)
 function playerPower(ws) { const t = ws.profile && ws.profile.equipped && ws.profile.equipped.tool; const d = t && getItem(t); return d && d.power ? d.power : 1; }
 import {
-  getItem, seedIdFor, blockIdOfSeed, isSeedId, SHOP_PRICE, hitsToBreak,
+  getItem, seedIdFor, blockIdOfSeed, isSeedId, SHOP_PRICE,
   PACK_BY_ID, ITEMS, ALL_COSMETICS, seedGrowSeconds, LOCK_UPGRADE, LOCK_DOWNGRADE,
 } from '../shared/items.js';
 import { spliceResult, CRAFTING } from '../shared/recipes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
-const WORLDS_DIR = path.join(ROOT, 'worlds');
 const PORT = process.env.PORT || 3000;
-const ADMIN_CODE = process.env.ADMIN_CODE || 'cubicadmin';
+const HOST = process.env.HOST || '0.0.0.0';
+const PRODUCTION = process.env.NODE_ENV === 'production';
+// Behind a reverse proxy the player's address comes from X-Forwarded-For. Only
+// turn this on when a proxy is really there, or anyone can fake their address.
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 300;
+const MAX_PER_WORLD = Number(process.env.MAX_PER_WORLD) || 60;
+const MAX_CONN_PER_IP = Number(process.env.MAX_CONN_PER_IP) || 12;
+const REGISTER_PER_HOUR = Number(process.env.REGISTER_PER_HOUR) || 10;
 
-fs.mkdirSync(WORLDS_DIR, { recursive: true });
+// Typing `/admin <code>` in chat makes a player admin. Without a decent code in
+// the environment, a new one is made up at every start and shown in this log.
+const ADMIN_CODE = (process.env.ADMIN_CODE || '').length >= 12 ? process.env.ADMIN_CODE : crypto.randomBytes(9).toString('base64url');
+const ADMIN_CODE_IS_RANDOM = ADMIN_CODE !== process.env.ADMIN_CODE;
 
 // --- HTTP ----------------------------------------------------------------
 const app = express();
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+  next();
+});
+app.get('/healthz', (req, res) => res.json({ ok: true, players: online.size, worlds: rooms.size }));
 app.use(express.static(path.join(ROOT, 'public')));
 app.use('/shared', express.static(path.join(ROOT, 'shared')));
 
@@ -44,8 +67,8 @@ app.use('/shared', express.static(path.join(ROOT, 'shared')));
 /** @type {Map<string, Room>} */
 const rooms = new Map();
 let nextPlayerId = 1;
-const mutes = new Map();  // nameLower -> untilMs
-const bans = new Map();   // nameLower -> untilMs
+/** Signed-in players: lower-case name -> connection. One connection per account. */
+const online = new Map();
 
 function sanitizeWorldName(raw) {
   const n = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
@@ -55,15 +78,19 @@ function worldFile(name) { return path.join(WORLDS_DIR, name + '.json'); }
 
 function loadOrCreateWorld(name) {
   const file = worldFile(name);
-  if (fs.existsSync(file)) {
-    try { return World.deserialize(JSON.parse(fs.readFileSync(file, 'utf8'))); }
-    catch (e) { console.error('load world', name, e.message); }
+  const saved = readJson(file); // a damaged file is set aside, not overwritten
+  if (!saved) return { world: new World(name), drops: [] };
+  try { return { world: World.deserialize(saved), drops: Array.isArray(saved.drops) ? saved.drops : [] }; }
+  catch (e) {
+    const aside = `${file}.damaged-${Date.now()}`;
+    fs.renameSync(file, aside);
+    console.error(`[world] ${name} could not be read (${e.message}); moved to ${aside}`);
+    return { world: new World(name), drops: [] };
   }
-  return new World(name);
 }
 
 class Room {
-  constructor(world) {
+  constructor({ world, drops }) {
     this.world = world;
     this.members = new Set();
     this.drops = new Map();     // dropId -> { id, kind, item, count, x, y, z, born }
@@ -71,10 +98,15 @@ class Room {
     this.cracks = new Map();    // "x,y,layer" -> { blockId, hits, needed, last } (shared break progress)
     this.dirty = false;
     this.saveTimer = null;
+    for (const d of drops) this.drops.set(this.nextDropId, { ...d, id: this.nextDropId++ });
   }
   save() {
-    try { fs.writeFileSync(worldFile(this.world.name), JSON.stringify(this.world.serialize())); this.dirty = false; }
-    catch (e) { console.error('save world', this.world.name, e.message); }
+    try {
+      writeFileSafe(worldFile(this.world.name), JSON.stringify({ ...this.world.serialize(), drops: [...this.drops.values()] }));
+      this.dirty = false;
+    } catch (e) { console.error('save world', this.world.name, e.message); }
+    // keep inventories in step with the world, so a crash can't duplicate items
+    for (const c of this.members) if (c.profile) saveProfile(c.profile);
   }
   markDirty() {
     this.dirty = true;
@@ -94,20 +126,43 @@ function getRoom(name) {
 // IPv6 HTTP listener (some systems bind `localhost` IPv6-only, which makes
 // Firefox — which resolves localhost to 127.0.0.1 — unable to connect).
 // perMessageDeflate OFF: payloads are tiny and it can hang some browsers.
-const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false });
+const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 4096 });
+const connectionsByIp = new Map();
+function clientIp(req) {
+  let ip = req.socket.remoteAddress || '';
+  // the last entry is the one our own proxy added; earlier ones can be made up
+  if (TRUST_PROXY && req.headers['x-forwarded-for']) ip = String(req.headers['x-forwarded-for']).split(',').pop().trim();
+  if (ip.startsWith('::ffff:')) return ip.slice(7);
+  return net.isIPv6(ip) && ip !== '::1' ? ip.split(':').slice(0, 4).join(':') : ip; // one IPv6 home = one /64
+}
 function handleUpgrade(req, socket, head) {
+  socket.on('error', () => {});
+  if ((connectionsByIp.get(clientIp(req)) || 0) >= MAX_CONN_PER_IP) { socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n'); return; }
   wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 }
-function send(ws, obj) { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(obj)); }
+// A client that stops reading would otherwise pile up messages in our memory.
+const MAX_BACKLOG = 2 * 1024 * 1024;
+function sendRaw(ws, data) {
+  if (ws.readyState !== ws.OPEN) return;
+  if (ws.bufferedAmount > MAX_BACKLOG) { ws.terminate(); return; }
+  ws.send(data);
+}
+function send(ws, obj) { sendRaw(ws, JSON.stringify(obj)); }
 function broadcast(room, obj, except = null) {
   const data = JSON.stringify(obj);
-  for (const c of room.members) if (c !== except && c.readyState === c.OPEN) c.send(data);
+  for (const c of room.members) if (c !== except) sendRaw(c, data);
 }
-function findByName(name) {
-  const low = String(name).toLowerCase();
-  for (const c of wss.clients) if (c.profile && c.profile.name.toLowerCase() === low) return c;
-  return null;
+function sys(ws, text) { send(ws, { t: 'system', text }); }
+// For refusals that a held mouse button would repeat many times a second.
+function notice(ws, text) {
+  const now = Date.now();
+  if (ws.lastNotice === text && now - ws.lastNoticeAt < 1500) return;
+  ws.lastNotice = text; ws.lastNoticeAt = now;
+  sys(ws, text);
 }
+function findByName(name) { return online.get(String(name || '').toLowerCase()) || null; }
+// The one true copy of a profile: the live one when online, else from disk.
+function findProfile(name) { const c = findByName(name); return c ? c.profile : loadProfile(name); }
 
 function treeView(t) {
   const now = Date.now();
@@ -122,6 +177,12 @@ function playerSnapshot(ws) {
 function sendMe(ws) {
   const p = ws.profile;
   send(ws, { t: 'me', profile: { name: p.name, role: p.role, gems: p.gems, xp: p.xp || 0, level: levelFor(p.xp || 0), inventory: p.inventory, equipped: p.equipped } });
+  // anything taken off or lost shows on everyone else's screen too
+  const look = JSON.stringify(p.equipped);
+  if (look !== ws.shownLook) {
+    ws.shownLook = look;
+    if (ws.roomRef) broadcast(ws.roomRef, { t: 'appearance', id: ws.player.id, equipped: p.equipped }, ws);
+  }
 }
 function levelFor(xp) { return Math.floor(Math.sqrt(xp / 40)) + 1; }
 function gainXp(ws, n) {
@@ -134,14 +195,6 @@ function gainXp(ws, n) {
 
 // --- permissions ---------------------------------------------------------
 function isStaff(profile) { return roleRank(profile.role) >= ROLES.mod; }
-function canBuild(ws) {
-  const w = ws.roomRef.world, p = ws.profile;
-  if (isStaff(p)) return true;
-  if (!w.owner) return true;
-  if (w.owner === p.name) return true;
-  if (w.access.includes(p.name)) return true;
-  return w.isPublic;
-}
 function findLockAt(w, x, y) {
   for (const L of w.locks) if (x >= L.x0 && x <= L.x1 && y >= L.y0 && y <= L.y1) return L;
   return null;
@@ -159,6 +212,16 @@ function canBuildAt(ws, x, y) {
   return w.isPublic;
 }
 
+// --- position + reach ----------------------------------------------------
+const inReach = (ws, x, y) => canReach(ws.player, x, y);
+// Move a player from the server side. The client confirms by echoing `n`; until
+// then its position updates still describe the old place and are ignored.
+function teleport(ws, pos, options) {
+  ws.player.pos = pos; ws.player.moved = true;
+  resetMotion(ws.player.motion, pos, options);
+  send(ws, { t: 'teleport', pos, n: ws.player.motion.n });
+}
+
 // --- world entry ---------------------------------------------------------
 function leaveRoom(ws) {
   const room = ws.roomRef;
@@ -167,21 +230,30 @@ function leaveRoom(ws) {
   room.members.delete(ws);
   broadcast(room, { t: 'leave', id: ws.player.id });
   if (room.members.size === 0) {
-    if (room.dirty) room.save();
+    if (room.dirty || room.drops.size) room.save();
+    clearTimeout(room.saveTimer);
     rooms.delete(room.world.name);
     console.log(`[world] unloaded ${room.world.name}`);
   }
 }
 
+function refuseEntry(ws, reason) {
+  if (ws.roomRef) sys(ws, reason);
+  else send(ws, { t: 'exited', reason }); // puts the World Menu back up
+}
+
 function enterWorld(ws, rawWorld) {
   const name = sanitizeWorldName(rawWorld);
   if (ws.roomRef && ws.roomRef.world.name === name) return;
+  if (rooms.has(name) && rooms.get(name).members.size >= MAX_PER_WORLD && !isStaff(ws.profile)) { refuseEntry(ws, `${name} is full right now. Try again in a moment.`); return; }
   leaveRoom(ws);
   const room = getRoom(name);
   ws.roomRef = room;
   const spawn = room.world.spawn;
   ws.player.pos = [spawn.x, spawn.y];
-  ws.player.facing = 1;
+  ws.player.facing = 1; ws.player.moved = false; ws.player.arrivedAt = null;
+  resetMotion(ws.player.motion, ws.player.pos);
+  ws.player.motion.checkpoints = [];
 
   const others = [];
   for (const c of room.members) others.push(playerSnapshot(c));
@@ -190,6 +262,7 @@ function enterWorld(ws, rawWorld) {
   send(ws, {
     t: 'init',
     id: ws.player.id,
+    n: ws.player.motion.n,
     world: room.world.serialize(),
     spawn,
     players: others,
@@ -204,7 +277,9 @@ function enterWorld(ws, rawWorld) {
 
 // --- block actions (2D: x, y + fg/bg layer) ------------------------------
 const MAX_STACK = 200; // Growtopia: a dropped stack holds up to 200
+const MAX_DROPS = 2000; // per world; the oldest make way
 function createDrop(room, kind, item, count, x, y) {
+  if (room.drops.size >= MAX_DROPS) { const oldest = room.drops.keys().next().value; room.drops.delete(oldest); broadcast(room, { t: 'drop_despawn', id: oldest }); }
   const id = room.nextDropId++;
   const drop = { id, kind, item, count, x, y, born: Date.now() };
   room.drops.set(id, drop);
@@ -255,7 +330,7 @@ function bulkSet(room, ws, cells, layer) {
 // Can this player break the block at x,y? (unbreakable / world lock / area lock / access)
 function canBreakAt(ws, x, y, layer, cur) {
   const w = ws.roomRef.world; const ghost = !!ws.player.ghost;
-  if (layer === 'fg' && isUnbreakable(cur) && !ghost) return { ok: false, msg: 'That block is unbreakable.' };
+  if (layer === 'fg' && isUnbreakable(cur) && !(ghost && roleRank(ws.profile.role) >= ROLES.admin)) return { ok: false, msg: 'That block is unbreakable.' };
   const special = layer === 'fg' ? blockSpecial(cur) : null;
   if (special === 'worldlock') {
     if (w.owner && w.owner !== ws.profile.name && !isStaff(ws.profile)) return { ok: false, msg: `World locked by ${w.owner}.` };
@@ -266,11 +341,11 @@ function canBreakAt(ws, x, y, layer, cur) {
     if (L && L.owner !== ws.profile.name && !isStaff(ws.profile)) return { ok: false, msg: `Only ${L.owner} can remove this lock.` };
     return { ok: true };
   }
-  if (!ghost && !canBuildAt(ws, x, y)) return { ok: false, msg: 'This area is locked.' };
+  if (!canBuildAt(ws, x, y)) return { ok: false, msg: 'This area is locked.' };
   return { ok: true };
 }
 
-// Actually remove a block (after cracks complete or a direct break) + drops.
+// Actually remove a block (after its cracks complete) + drops.
 function applyBreak(ws, x, y, layer) {
   const room = ws.roomRef; const w = room.world; const ghost = !!ws.player.ghost;
   const cur = w.get(x, y, layer); if (cur === 0) return;
@@ -311,16 +386,11 @@ function applyBreak(ws, x, y, layer) {
   }
 }
 
-// A single click sent as 'break' — the Main Door exit, plus a fallback direct break.
-function handleBreak(ws, x, y, layer) {
+// A single click sent as 'break': punching the Main Door leaves the world.
+// (Blocks only ever break through handleHit, one punch at a time.)
+function handleBreak(ws, x, y) {
   const room = ws.roomRef; if (!room) return;
-  layer = layer === 'bg' ? 'bg' : 'fg';
-  const cur = room.world.get(x, y, layer);
-  if (cur === 0) return;
-  if (layer === 'fg' && blockSpecial(cur) === 'maindoor') { leaveRoom(ws); send(ws, { t: 'exited' }); return; }
-  const chk = canBreakAt(ws, x, y, layer, cur);
-  if (!chk.ok) { send(ws, { t: 'system', text: chk.msg }); return; }
-  applyBreak(ws, x, y, layer);
+  if (blockSpecial(room.world.get(x, y, 'fg')) === 'maindoor' && inReach(ws, x, y)) { leaveRoom(ws); send(ws, { t: 'exited' }); }
 }
 
 // A held punch: shared, server-authoritative crack. Everyone's hits add up and
@@ -332,8 +402,9 @@ function handleHit(ws, x, y, layer) {
   const cur = w.get(x, y, layer);
   if (cur === 0) return;
   if (layer === 'fg' && blockSpecial(cur) === 'maindoor') return; // exit is a click, not a punch
+  if (!inReach(ws, x, y)) return;
   const chk = canBreakAt(ws, x, y, layer, cur);
-  if (!chk.ok) { send(ws, { t: 'system', text: chk.msg }); return; }
+  if (!chk.ok) { notice(ws, chk.msg); return; }
   const ghost = !!ws.player.ghost;
   const power = playerPower(ws);
   const hp = Math.max(1, getBlockDef(cur).hardness);
@@ -354,7 +425,16 @@ function handlePlace(ws, x, y, item, layer) {
   const def = getItem(item);
   if (!def || def.kind !== 'block') return;
   if (!hasItem(ws.profile, item, 1)) { send(ws, { t: 'system', text: "You don't have that block." }); return; }
+  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT || !inReach(ws, x, y)) return;
   if (w.get(x, y, layer) !== 0) return; // occupied
+  if (layer === 'bg' && blockSpecial(item)) { notice(ws, `${def.name} can't go in the background.`); return; }
+  if (layer === 'fg') {
+    if (w.trees.some((t) => t.x === x && t.y === y)) { notice(ws, 'A tree is growing there.'); return; }
+    if (isSolid(item)) {
+      if (x === Math.floor(w.spawn.x) && y < w.spawn.y && y >= w.spawn.y - 2) { notice(ws, 'Keep the space above the Main Door clear.'); return; }
+      for (const c of room.members) if (!c.player.ghost && bodyOverlapsTile(c.player.pos, x, y)) { if (c !== ws) notice(ws, 'Someone is standing there.'); return; }
+    }
+  }
 
   const special = layer === 'fg' ? blockSpecial(item) : null;
   if (special === 'worldlock') {
@@ -377,7 +457,7 @@ function handlePlace(ws, x, y, item, layer) {
     broadcast(room, { t: 'lock_add', lock });
     broadcast(room, { t: 'system', text: `${ws.profile.name} placed a ${def.name} — area protected.` });
   } else if (!canBuildAt(ws, x, y)) {
-    send(ws, { t: 'system', text: 'This area is locked.' }); return;
+    notice(ws, 'This area is locked.'); return;
   }
 
   removeItem(ws.profile, item, 1);
@@ -392,6 +472,7 @@ function handlePlant(ws, x, y, seed) {
   const room = ws.roomRef; if (!room) return;
   const w = room.world;
   if (!isSeedId(seed) || !getItem(seed)) return;
+  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT || !inReach(ws, x, y)) return;
   if (!canBuildAt(ws, x, y)) { send(ws, { t: 'system', text: 'This area is locked.' }); return; }
   if (!hasItem(ws.profile, seed, 1)) return;
   if (w.get(x, y, 'fg') !== 0) return; // trees occupy an empty foreground tile
@@ -434,6 +515,8 @@ function handleHarvest(ws, entityId) {
   const i = w.trees.findIndex((t) => t.id === entityId);
   if (i < 0) return;
   const tree = w.trees[i];
+  if (!inReach(ws, tree.x, tree.y)) { notice(ws, 'Move closer to harvest that tree.'); return; }
+  if (!canBuildAt(ws, tree.x, tree.y)) { notice(ws, 'This area is locked.'); return; }
   const progress = (Date.now() - tree.planted) / (tree.growSeconds * 1000);
   if (progress < 1) { send(ws, { t: 'system', text: 'That tree is still growing.' }); return; }
 
@@ -461,6 +544,7 @@ function hasAccess(ws) {
 function handleInteract(ws, x, y) {
   const room = ws.roomRef; if (!room) return;
   const w = room.world;
+  if (!inReach(ws, x, y)) return;
   const cur = w.get(x, y, 'fg');
   const special = blockSpecial(cur);
   if (special === 'maindoor') { leaveRoom(ws); send(ws, { t: 'exited' }); return; }
@@ -470,16 +554,22 @@ function handleInteract(ws, x, y) {
     return;
   }
   if (special === 'door' || special === 'portal') {
+    if (special === 'portal' && ws.player.arrivedAt === `${x},${y}`) return; // step out of it before using it again
     const d = w.doors[`${x},${y}`] || {};
     if (d.locked && !hasAccess(ws)) { send(ws, { t: 'system', text: '🔒 That door is locked — you need access.' }); return; }
     const target = (d.target || '').trim();
     if (!target) { // no destination set: same-world door just re-spawns you at the main door
-      const s = w.spawn; ws.player.pos = [s.x, s.y]; send(ws, { t: 'teleport', pos: [s.x, s.y] }); return;
+      teleport(ws, [w.spawn.x, w.spawn.y]); return;
     }
     if (target[0] === ':') { // :LABEL -> teleport to a door with that label in this world
       const label = target.slice(1);
       for (const [k, dd] of Object.entries(w.doors)) {
-        if (dd.label === label && k !== `${x},${y}`) { const [dx, dy] = k.split(',').map(Number); ws.player.pos = [dx + 0.5, dy]; send(ws, { t: 'teleport', pos: [dx + 0.5, dy] }); return; }
+        if (dd.label === label && k !== `${x},${y}`) {
+          const [dx, dy] = k.split(',').map(Number);
+          teleport(ws, [dx + 0.5, isSolid(w.get(dx, dy, 'fg')) ? dy : dy + 0.999]); // stand in it, or on it when solid
+          ws.player.arrivedAt = k;
+          return;
+        }
       }
       send(ws, { t: 'system', text: `No door labelled "${label}" here.` }); return;
     }
@@ -488,7 +578,7 @@ function handleInteract(ws, x, y) {
   }
 }
 function handleDoorData(ws, x, y, m) {
-  const room = ws.roomRef; if (!room) return;
+  const room = ws.roomRef; if (!room || !inReach(ws, x, y)) return;
   const w = room.world;
   const special = blockSpecial(w.get(x, y, 'fg'));
   if (special !== 'door' && special !== 'portal' && special !== 'gate') { send(ws, { t: 'system', text: 'Point the wrench at a door, portal or entrance.' }); return; }
@@ -500,23 +590,23 @@ function handleDoorData(ws, x, y, m) {
   send(ws, { t: 'system', text: `✔ ${getItem(w.get(x, y, 'fg')).name} set${w.doors[key].target ? ' → ' + w.doors[key].target : ''}${w.doors[key].locked ? ' 🔒' : ''}.` });
 }
 function handleSignData(ws, x, y, text) {
-  const room = ws.roomRef; if (!room) return;
+  const room = ws.roomRef; if (!room || !inReach(ws, x, y)) return;
   const w = room.world;
   if (blockSpecial(w.get(x, y, 'fg')) !== 'sign') { send(ws, { t: 'system', text: 'Point the wrench at a sign.' }); return; }
   if (!canBuildAt(ws, x, y)) { send(ws, { t: 'system', text: "You don't have access to edit this sign." }); return; }
   w.signs[`${x},${y}`] = String(text || '').slice(0, 140);
   room.markDirty();
-  send(ws, { t: 'system', text: '✔ Sign updated.' });
+  broadcast(room, { t: 'signdata', x, y, text: w.signs[`${x},${y}`] });
+  sys(ws, '✔ Sign updated.');
 }
 
-// Recycle an item into gems (Growtopia-style): value scales with its hardness/rarity.
+// Recycle an item into gems (Growtopia-style); see shared/economy.js for values.
 function handleRecycle(ws, item) {
   const def = getItem(item);
   if (!def || !hasItem(ws.profile, item, 1)) return;
   if (blockSpecial(item) === 'worldlock') { send(ws, { t: 'system', text: "You can't recycle locks." }); return; }
-  const rar = ITEMS[item] && ITEMS[item].rarity ? ITEMS[item].rarity : 1;
-  const base = def.kind === 'block' ? Math.max(1, Math.ceil((def.hardness || 2) / 2)) : (def.kind === 'seed' ? 2 : 3);
-  const value = base + rar * 2;
+  const value = recycleValue(item);
+  if (value <= 0) { notice(ws, `${def.name} isn't worth any gems.`); return; }
   removeItem(ws.profile, item, 1); addGems(ws.profile, value);
   sendMe(ws); saveProfile(ws.profile);
   send(ws, { t: 'system', text: `♻ Recycled ${def.name} for ${value} gems.` });
@@ -559,9 +649,11 @@ function handleDrop(ws, item, count) {
   const def = getItem(item); if (!def) return;
   const have = ws.profile.inventory[item] || 0;
   count = Math.max(1, Math.min(have, count | 0 || 1));
+  const x = ws.player.pos[0] + ws.player.facing * 0.6, y = ws.player.pos[1] - 0.3;
+  if (x < 0 || x >= WIDTH || isSolid(room.world.get(Math.floor(x), Math.floor(y), 'fg'))) { notice(ws, "There's no room to drop that here."); return; }
   if (count <= 0 || !removeItem(ws.profile, item, count)) return;
-  const px = ws.player.pos[0], py = ws.player.pos[1];
-  spawnDrop(room, 'item', item, count, px + ws.player.facing * 0.6, py - 0.3);
+  spawnDrop(room, 'item', item, count, x, y);
+  room.markDirty();
   sendMe(ws);
 }
 
@@ -616,22 +708,14 @@ function handleEquip(ws, item) {
     p.equipped[slot] = (p.equipped[slot] === item) ? null : item;
   } else return;
   sendMe(ws); saveProfile(ws.profile);
-  if (ws.roomRef) broadcast(ws.roomRef, { t: 'appearance', id: ws.player.id, equipped: p.equipped }, ws);
 }
 
 // --- chat + commands -----------------------------------------------------
-function isMuted(profile) {
-  const until = mutes.get(profile.name.toLowerCase());
-  if (!until) return false;
-  if (Date.now() > until) { mutes.delete(profile.name.toLowerCase()); return false; }
-  return true;
-}
-
 function handleChat(ws, text) {
   text = String(text || '').slice(0, 200).replace(/[\u0000-\u001f\u007f]/g, "").trim();
   if (!text) return;
   if (text[0] === '/') return handleCommand(ws, text.slice(1));
-  if (isMuted(ws.profile)) { send(ws, { t: 'system', text: 'You are muted.' }); return; }
+  if (getMute(ws.profile.name)) { sys(ws, 'You are muted.'); return; }
   const room = ws.roomRef; if (!room) return;
   const w = room.world;
   const isOwner = w.owner === ws.profile.name;
@@ -644,13 +728,18 @@ function handleCommand(ws, line) {
   const p = ws.profile;
   const room = ws.roomRef;
   const sys = (text) => send(ws, { t: 'system', text });
+  // staff can only act on people below their own rank
+  const outranks = (profile) => {
+    if (roleRank(p.role) > roleRank(profile.role) || profile === p) return true;
+    sys(`${profile.name} is ${profile.role}; you can't do that to them.`); return false;
+  };
 
   switch (cmd) {
     case 'help': {
-      let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /ghost';
-      if (roleRank(p.role) >= ROLES.mod) h += ' | MOD: /kick /mute <name> [sec] /unmute <name> /tp <name> /bring <name>';
-      if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /give /grant /setrole /broadcast /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
-      sys(h + ' | /admin <code> to elevate');
+      let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /access';
+      if (roleRank(p.role) >= ROLES.mod) h += ' | MOD: /kick /mute <name> [sec] /unmute <name> /tp <name> /bring <name> /ghost /ban <name> [hours] [reason] /unban <name>';
+      if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /give /grant /setrole /resetpw <name> /broadcast /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
+      sys(h);
       break;
     }
     case 'who': {
@@ -669,9 +758,12 @@ function handleCommand(ws, line) {
       const sub = (parts[1] || '').toLowerCase();
       const who = parts[2];
       if (sub === 'add' && who) {
-        if (!w.access.includes(who)) w.access.push(who);
+        const profile = findProfile(who); // only real accounts, spelled the way they are
+        if (!profile) { sys(`There is no player called ${who}.`); break; }
+        if (w.access.length >= 50) { sys('The access list is full (50 players).'); break; }
+        if (!w.access.includes(profile.name)) w.access.push(profile.name);
         broadcast(room, { t: 'ownership', owner: w.owner, access: w.access, isPublic: w.isPublic });
-        room.markDirty(); sys(`Gave ${who} access to this world.`);
+        room.markDirty(); sys(`Gave ${profile.name} access to this world.`);
       } else if ((sub === 'remove' || sub === 'rem') && who) {
         w.access = w.access.filter((n) => n.toLowerCase() !== who.toLowerCase());
         broadcast(room, { t: 'ownership', owner: w.owner, access: w.access, isPublic: w.isPublic });
@@ -681,25 +773,30 @@ function handleCommand(ws, line) {
       }
       break;
     }
-    case 'me': { if (room && parts.length > 1) broadcast(room, { t: 'system', text: `* ${p.name} ${parts.slice(1).join(' ')}` }); break; }
+    case 'me': { if (getMute(p.name)) { sys('You are muted.'); break; } if (room && parts.length > 1) broadcast(room, { t: 'system', text: `* ${p.name} ${parts.slice(1).join(' ')}` }); break; }
     case 'ghost': {
-      ws.player.ghost = !ws.player.ghost;
-      send(ws, { t: 'ghost', on: ws.player.ghost });
-      if (room) broadcast(room, { t: 'appearance', id: ws.player.id, ghost: ws.player.ghost }, ws);
+      if (roleRank(p.role) < ROLES.mod) { sys('No permission.'); break; }
+      setGhost(ws, !ws.player.ghost);
       sys(ws.player.ghost ? 'You are now a ghost 👻 — fly with W/S, noclip through blocks, faded to others.' : 'You are no longer a ghost.');
       break;
     }
     case 'pay': {
       const target = findByName(parts[1]); const amt = parseInt(parts[2], 10);
       if (!target || !(amt > 0)) { sys('Usage: /pay <name> <amount>'); break; }
+      if (target === ws) { sys('You can’t pay yourself.'); break; }
       if (!spendGems(p, amt)) { sys('Not enough gems.'); break; }
       addGems(target.profile, amt); sendMe(ws); sendMe(target); saveProfile(p); saveProfile(target.profile);
       sys(`Paid ${amt} gems to ${target.profile.name}.`); send(target, { t: 'system', text: `${p.name} paid you ${amt} gems!` });
       break;
     }
     case 'admin': {
-      if (parts[1] === ADMIN_CODE) { p.role = 'admin'; saveProfile(p); sendMe(ws); sys('You are now an ADMIN.'); if (room) broadcast(room, { t: 'appearance', id: ws.player.id, role: 'admin' }); }
-      else sys('Invalid code.');
+      if (!adminLimit.take(ws.ip)) { sys('Too many tries. Wait a while.'); break; }
+      const given = crypto.createHash('sha256').update(String(parts[1] || '')).digest();
+      if (crypto.timingSafeEqual(given, crypto.createHash('sha256').update(ADMIN_CODE).digest())) {
+        p.role = 'admin'; saveProfile(p); sendMe(ws); sys('You are now an ADMIN.');
+        console.log(`[admin] ${p.name} became admin with the code (${ws.ip})`);
+        if (room) broadcast(room, { t: 'appearance', id: ws.player.id, role: 'admin' });
+      } else sys('Invalid code.');
       break;
     }
     // --- moderator ---
@@ -707,6 +804,7 @@ function handleCommand(ws, line) {
       if (roleRank(p.role) < ROLES.mod) { sys('No permission.'); break; }
       const target = findByName(parts[1]);
       if (!target) { sys('Player not found.'); break; }
+      if (!outranks(target.profile)) break;
       send(target, { t: 'system', text: `You were kicked by ${p.name}.` });
       if (target.roomRef) enterWorld(target, 'START');
       sys(`Kicked ${target.profile.name}.`);
@@ -716,13 +814,34 @@ function handleCommand(ws, line) {
       if (roleRank(p.role) < ROLES.mod) { sys('No permission.'); break; }
       const target = findByName(parts[1]); const secs = parseInt(parts[2], 10) || 300;
       if (!target) { sys('Player not found.'); break; }
-      mutes.set(target.profile.name.toLowerCase(), Date.now() + secs * 1000);
+      if (!outranks(target.profile)) break;
+      mute(target.profile.name, Math.min(secs, 30 * 86400), p.name);
       sys(`Muted ${target.profile.name} for ${secs}s.`); send(target, { t: 'system', text: `You were muted for ${secs}s.` });
       break;
     }
     case 'unmute': {
       if (roleRank(p.role) < ROLES.mod) { sys('No permission.'); break; }
-      mutes.delete(String(parts[1] || '').toLowerCase()); sys(`Unmuted ${parts[1]}.`);
+      sys(unmute(parts[1] || '') ? `Unmuted ${parts[1]}.` : `${parts[1]} wasn't muted.`);
+      break;
+    }
+    case 'ban': {
+      if (roleRank(p.role) < ROLES.mod) { sys('No permission.'); break; }
+      const profile = findProfile(parts[1]);
+      if (!profile) { sys('Usage: /ban <name> [hours] [reason]'); break; }
+      if (profile === p || !outranks(profile)) break;
+      const timed = /^\d+$/.test(parts[2] || '');
+      const hours = timed ? Math.min(Number(parts[2]), 24 * 3650) : 24;
+      const reason = parts.slice(timed ? 3 : 2).join(' ').slice(0, 120);
+      ban(profile.name, hours * 3600, p.name, reason);
+      const target = findByName(profile.name);
+      if (target) disconnect(target, 4003, banText(getBan(profile.name)));
+      console.log(`[ban] ${p.name} banned ${profile.name} for ${hours}h ${reason}`);
+      sys(`Banned ${profile.name} for ${hours} hour(s).`);
+      break;
+    }
+    case 'unban': {
+      if (roleRank(p.role) < ROLES.mod) { sys('No permission.'); break; }
+      sys(unban(parts[1] || '') ? `Unbanned ${parts[1]}.` : `${parts[1]} isn't banned.`);
       break;
     }
     case 'tp': {
@@ -730,15 +849,16 @@ function handleCommand(ws, line) {
       const target = findByName(parts[1]);
       if (!target || !target.roomRef) { sys('Player not found.'); break; }
       if (target.roomRef !== room) enterWorld(ws, target.roomRef.world.name);
-      send(ws, { t: 'teleport', pos: target.player.pos });
+      if (ws.roomRef === target.roomRef) teleport(ws, [...target.player.pos]);
       break;
     }
     case 'bring': {
       if (roleRank(p.role) < ROLES.mod) { sys('No permission.'); break; }
       const target = findByName(parts[1]);
       if (!target || !room) { sys('Player not found.'); break; }
+      if (!outranks(target.profile)) break;
       if (target.roomRef !== room) enterWorld(target, room.world.name);
-      send(target, { t: 'teleport', pos: ws.player.pos });
+      if (target.roomRef === room) teleport(target, [...ws.player.pos]);
       sys(`Brought ${target.profile.name}.`);
       break;
     }
@@ -762,10 +882,23 @@ function handleCommand(ws, line) {
     case 'setrole': {
       if (roleRank(p.role) < ROLES.admin) { sys('No permission.'); break; }
       const target = findByName(parts[1]); const role = parts[2];
-      if (!target || !(role in ROLES)) { sys('Usage: /setrole <name> <player|mod|admin>'); break; }
-      target.profile.role = role; sendMe(target); saveProfile(target.profile);
+      if (!target || !Object.hasOwn(ROLES, role)) { sys('Usage: /setrole <name> <player|mod|admin>'); break; }
+      target.profile.role = role; sendMe(target);
+      if (target.player.ghost && roleRank(role) < ROLES.mod) setGhost(target, false); saveProfile(target.profile);
       if (target.roomRef) broadcast(target.roomRef, { t: 'appearance', id: target.player.id, role });
       sys(`${target.profile.name} is now ${role}.`); send(target, { t: 'system', text: `You are now ${role}.` });
+      break;
+    }
+    case 'resetpw': {
+      if (roleRank(p.role) < ROLES.admin) { sys('No permission.'); break; }
+      const profile = findProfile(parts[1]);
+      if (!profile) { sys('Usage: /resetpw <name>'); break; }
+      if (profile === p) { sys('Use the ⚙ button in the World Menu for your own password.'); break; }
+      if (!outranks(profile)) break;
+      const temporary = crypto.randomBytes(9).toString('base64url');
+      changePassword(profile.name, temporary)
+        .then(() => sys(`${profile.name}'s temporary password is ${temporary} — pass it on privately and ask them to change it.`))
+        .catch((e) => { console.error('[resetpw]', e); sys('That didn’t work. Please try again.'); });
       break;
     }
     case 'broadcast': case 'sb': {
@@ -834,88 +967,265 @@ function handleCommand(ws, line) {
   }
 }
 
+function setGhost(ws, on) {
+  ws.player.ghost = on;
+  send(ws, { t: 'ghost', on });
+  teleport(ws, ws.player.pos); // both sides switch rules at the same moment
+  if (ws.roomRef) broadcast(ws.roomRef, { t: 'appearance', id: ws.player.id, ghost: on }, ws);
+}
+
+// --- accounts ------------------------------------------------------------
+const loginLimit = new KeyedLimiter(20 / 600, 20);          // tries per address: 20, then one every 30 s
+const accountLimit = new KeyedLimiter(8 / 600, 8);          // tries per address on one account
+const registerLimit = new KeyedLimiter(REGISTER_PER_HOUR / 3600, REGISTER_PER_HOUR);
+const adminLimit = new KeyedLimiter(5 / 3600, 5);
+setInterval(() => { for (const l of [loginLimit, accountLimit, registerLimit, adminLimit]) l.sweep(); }, 60000).unref();
+
+function banText(entry) {
+  const hours = Math.max(1, Math.ceil((entry.until - Date.now()) / 3600e3));
+  return `You are banned for ${hours > 72 ? Math.ceil(hours / 24) + ' more days' : hours + ' more hour(s)'}.${entry.reason ? ' Reason: ' + entry.reason : ''}`;
+}
+
+// End a connection for good. The client shows `reason` and does not reconnect.
+function disconnect(ws, code, reason) {
+  signOut(ws);
+  send(ws, { t: 'kicked', reason });
+  ws.close(code);
+}
+function signOut(ws) {
+  leaveRoom(ws);
+  if (!ws.profile) return;
+  saveProfile(ws.profile);
+  const low = ws.profile.name.toLowerCase();
+  if (online.get(low) === ws) online.delete(low);
+  ws.profile = null;
+}
+
+async function changePassword(name, password) {
+  // hash first, then apply to whichever copy of the profile is live by then
+  const scratch = { sessions: [] };
+  await setPassword(scratch, password);
+  const profile = findProfile(name);
+  Object.assign(profile, scratch);
+  saveProfile(profile);
+  return profile;
+}
+
+// m: { mode: 'login' | 'register', name, password } or { mode: 'resume', name, token }
+async function handleLogin(ws, m) {
+  if (ws.profile || ws.authBusy) return;
+  const fail = (error, expired = false) => send(ws, { t: 'auth', ok: false, error, expired });
+  const name = safeName(m.name);
+  ws.authBusy = true;
+  try {
+    if (!online.has(name.toLowerCase()) && online.size >= MAX_PLAYERS) { fail('The server is full right now. Try again in a moment.'); return; }
+
+    if (m.mode === 'resume') {
+      const profile = findProfile(name);
+      if (!profile || !sessionValid(profile, m.token)) {
+        // tokens can't be guessed, but don't let anyone hammer the disk either
+        if (!loginLimit.take(ws.ip)) { ws.close(4008); return; }
+        fail('Please log in again.', true); return;
+      }
+      signIn(ws, profile.name, m.token);
+      return;
+    }
+
+    if (m.mode === 'register') {
+      const problem = passwordProblem(name, m.password);
+      if (problem) { fail(problem); return; }
+      if (!registerLimit.take(ws.ip)) { fail('Too many new accounts from your network. Try again later.'); return; }
+      const res = await register(String(m.name || ''), m.password, { firstIsAdmin: !PRODUCTION });
+      if (res.error) { fail(res.error); return; }
+      console.log(`[register] ${res.profile.name} (${ws.ip})`);
+      signIn(ws, res.profile.name);
+      return;
+    }
+
+    if (typeof m.password !== 'string' || m.password.length > 128) { fail('Wrong name or password.'); return; }
+    if (!accountLimit.take(`${ws.ip}|${name.toLowerCase()}`) || !loginLimit.take(ws.ip)) { fail('Too many tries. Wait a minute and try again.'); return; }
+    const profile = findProfile(name);
+    if (!profile) { fail('No account with that name — Register first.'); return; }
+    if (!profile.passHash) { fail('This account has no password yet. Ask an admin to reset it.'); return; }
+    if (!(await passwordMatches(profile, m.password))) { fail('Wrong name or password.'); return; }
+    signIn(ws, profile.name);
+  } catch (e) {
+    if (e instanceof BusyError) fail('Lots of people are logging in. Try again in a few seconds.');
+    else { console.error('[login]', e); fail('Something went wrong. Please try again.'); }
+  } finally { ws.authBusy = false; }
+}
+
+// Attach an account to a connection. There is only ever one connection and one
+// copy of the profile per account, so items can't be duplicated by logging in twice.
+function signIn(ws, name, token = null) {
+  if (ws.readyState !== ws.OPEN) return;
+  const banned = getBan(name);
+  if (banned) { send(ws, { t: 'auth', ok: false, error: banText(banned) }); return; }
+  const previous = findByName(name);
+  const profile = findProfile(name);
+  if (previous) disconnect(previous, 4001, 'You signed in somewhere else.');
+  ws.profile = profile;
+  online.set(profile.name.toLowerCase(), ws);
+  if (!token) { token = createSession(profile); saveProfile(profile); }
+  ws.sessionToken = token;
+  ws.shownLook = JSON.stringify(profile.equipped);
+  send(ws, { t: 'auth', ok: true, name: profile.name, token });
+  sendMe(ws);
+}
+
+// m: { old, password }
+async function handlePasswordChange(ws, m) {
+  const done = (ok, text, token) => send(ws, { t: 'password', ok, text, token });
+  if (ws.authBusy) return;
+  ws.authBusy = true;
+  try {
+    const name = ws.profile.name;
+    const problem = passwordProblem(name, m.password);
+    if (problem) { done(false, problem); return; }
+    if (!accountLimit.take(`${ws.ip}|${name.toLowerCase()}`)) { done(false, 'Too many tries. Wait a minute and try again.'); return; }
+    if (typeof m.old !== 'string' || m.old.length > 128 || !(await passwordMatches(ws.profile, m.old))) { done(false, 'Your current password is not right.'); return; }
+    const profile = await changePassword(name, m.password);
+    if (ws.profile !== profile) return; // signed out meanwhile
+    ws.sessionToken = createSession(profile); saveProfile(profile);
+    done(true, 'Password changed. Other devices were signed out.', ws.sessionToken);
+  } catch (e) {
+    if (!(e instanceof BusyError)) console.error('[password]', e);
+    done(false, 'That didn’t work. Please try again.');
+  } finally { ws.authBusy = false; }
+}
+
+// --- movement ------------------------------------------------------------
+const clock = () => performance.now() / 1000;
+const finite = (v, lo, hi, fallback) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback);
+
+// m: { pos: [x, y], facing, held, ts, n, anim: { punch, pa, pd } }
+function handleMove(ws, m) {
+  const room = ws.roomRef, pl = ws.player;
+  if (!room || m.n !== pl.motion.n || !Array.isArray(m.pos) || m.pos.length !== 2) return;
+  const to = [Number(m.pos[0]), Number(m.pos[1])];
+  const w = room.world, name = ws.profile.name;
+  const res = checkMove(pl.motion, {
+    world: w, from: pl.pos, to, ts: m.ts, now: clock(), ghost: pl.ghost, equipped: ws.profile.equipped,
+    passGates: !w.owner || w.owner === name || w.access.includes(name) || isStaff(ws.profile),
+  });
+  if (!res.ok) { rejectMove(ws, res.why); return; }
+
+  const facing = m.facing < 0 ? -1 : 1;
+  if (to[0] !== pl.pos[0] || to[1] !== pl.pos[1] || facing !== pl.facing) pl.moved = true;
+  pl.pos = to; pl.facing = facing; pl.held = m.held | 0;
+  if (m.anim && m.anim.punch) { pl.punch = [finite(m.anim.pa, -10, 10, 0), finite(m.anim.pd, 0, REACH, 1)]; pl.moved = true; }
+  if (pl.arrivedAt) { const [ax, ay] = pl.arrivedAt.split(',').map(Number); if (!bodyOverlapsTile(to, ax, ay)) pl.arrivedAt = null; }
+}
+
+// Put the player back where they last legally were. One or two of these can
+// happen to anyone on a bad connection; a steady stream means a modified client.
+const STRIKE_LIMIT = 40, STRIKE_WINDOW = 60000;
+function rejectMove(ws, why) {
+  const now = Date.now(), c = ws.strikes;
+  if (now - c.since > STRIKE_WINDOW) { c.since = now; c.count = 0; }
+  c.count++; stats.corrections++;
+  if (c.count === 10) console.warn(`[anti-cheat] ${ws.profile.name} (${ws.ip}): 10 refused moves in a minute, last: ${why}`);
+  if (c.count >= STRIKE_LIMIT) {
+    console.warn(`[anti-cheat] disconnected ${ws.profile.name} (${ws.ip}): ${why}`);
+    disconnect(ws, 4004, 'Disconnected: your game kept sending impossible movement.');
+    return;
+  }
+  teleport(ws, ws.player.pos, { freshJump: false });
+}
+const stats = { corrections: 0 };
+
+// Everyone's movement goes out together, 15 times a second, instead of one
+// message per player per step: with n players that is n messages, not n².
+function sendMoves() {
+  for (const room of rooms.values()) {
+    const p = [];
+    for (const c of room.members) {
+      const pl = c.player;
+      if (!pl.moved && !pl.wasMoving) continue; // one extra update after stopping, so walking animations end
+      const row = [pl.id, Math.round(pl.pos[0] * 1000) / 1000, Math.round(pl.pos[1] * 1000) / 1000, pl.facing];
+      if (pl.punch) row.push(1, Math.round(pl.punch[0] * 100) / 100, Math.round(pl.punch[1] * 100) / 100);
+      p.push(row);
+      pl.wasMoving = pl.moved; pl.moved = false; pl.punch = null;
+    }
+    if (p.length && room.members.size > 1) broadcast(room, { t: 'moves', p });
+  }
+}
+
 // --- connection ----------------------------------------------------------
+const HANDLERS = {
+  enter: (ws, m) => enterWorld(ws, m.world),
+  exit: (ws) => { leaveRoom(ws); send(ws, { t: 'exited' }); },
+  logout: (ws) => { endSession(ws.profile, ws.sessionToken); signOut(ws); },
+  password: handlePasswordChange,
+  move: handleMove,
+  hit: (ws, m) => handleHit(ws, m.x | 0, m.y | 0, m.layer),
+  break: (ws, m) => handleBreak(ws, m.x | 0, m.y | 0),
+  interact: (ws, m) => handleInteract(ws, m.x | 0, m.y | 0),
+  doordata: (ws, m) => handleDoorData(ws, m.x | 0, m.y | 0, m),
+  signdata: (ws, m) => handleSignData(ws, m.x | 0, m.y | 0, m.text),
+  place: (ws, m) => handlePlace(ws, m.x | 0, m.y | 0, m.item | 0, m.layer),
+  plant: (ws, m) => handlePlant(ws, m.x | 0, m.y | 0, m.seed | 0),
+  harvest: (ws, m) => handleHarvest(ws, m.id | 0),
+  buy: (ws, m) => handleBuy(ws, m.item | 0, m.qty | 0),
+  drop: (ws, m) => handleDrop(ws, m.item | 0, m.count | 0),
+  convert: (ws, m) => handleConvert(ws, m.item | 0),
+  recycle: (ws, m) => handleRecycle(ws, m.item | 0),
+  craft: (ws, m) => handleCraft(ws, m.index | 0),
+  equip: (ws, m) => handleEquip(ws, m.item === null ? null : (m.item | 0)),
+  chat: (ws, m) => handleChat(ws, m.text),
+};
+const SIGN_IN_TIMEOUT = 120000;
+
 wss.on('connection', (ws, req) => {
   ws.isAlive = true;
   ws.roomRef = null;
   ws.profile = null;
-  ws.player = { id: nextPlayerId++, pos: [0, 10], facing: 1, anim: null, held: 0 };
+  ws.ip = clientIp(req);
+  ws.limits = new ConnectionLimits();
+  ws.strikes = { since: 0, count: 0 };
+  ws.connectedAt = Date.now();
+  ws.player = { id: nextPlayerId++, pos: [0, 10], facing: 1, held: 0, ghost: false, motion: createMotion(), moved: false, wasMoving: false, punch: null, arrivedAt: null };
+  connectionsByIp.set(ws.ip, (connectionsByIp.get(ws.ip) || 0) + 1);
   ws.on('pong', () => { ws.isAlive = true; });
-  console.log(`[conn] client connected${req && req.socket ? ' from ' + req.socket.remoteAddress : ''} (player #${ws.player.id})`);
   send(ws, { t: 'welcome', id: ws.player.id });
 
   ws.on('message', (data) => {
+    if (ws.readyState !== ws.OPEN) return;
+    if (ws.limits.flooding()) {
+      console.warn(`[flood] dropped ${ws.profile ? ws.profile.name : 'a connection'} (${ws.ip})`);
+      ws.close(4008); signOut(ws); return;
+    }
     let m; try { m = JSON.parse(data); } catch { return; }
     if (!m || typeof m.t !== 'string') return;
-
-    try {
-    // auth gate
-    if (m.t === 'login') {
-      console.log(`[login] ${m.mode || 'auto'}: "${m.name}" -> world "${m.world}"`);
-      // explicit register / login modes for clearer UX
-      if (m.mode === 'register' && profileExists(m.name)) {
-        send(ws, { t: 'auth', ok: false, error: 'That name is already taken — switch to Log In.' }); return;
-      }
-      if (m.mode === 'login' && !profileExists(m.name)) {
-        send(ws, { t: 'auth', ok: false, error: 'No account with that name — Register first.' }); return;
-      }
-      const res = authenticate(m.name, m.password || '');
-      if (!res.ok) { console.log('[login] rejected:', res.error); send(ws, { t: 'auth', ok: false, error: res.error }); return; }
-      const low = res.profile.name.toLowerCase();
-      if (bans.has(low) && Date.now() < bans.get(low)) { send(ws, { t: 'auth', ok: false, error: 'You are banned.' }); return; }
-      ws.profile = res.profile;
-      send(ws, { t: 'auth', ok: true });
-      sendMe(ws);
-      // Growtopia flow: don't auto-enter — the client shows the World Menu and
-      // sends 'enter' when the player picks a world. (m.world still honoured.)
-      if (m.world) enterWorld(ws, m.world);
+    if (m.t === 'login') { handleLogin(ws, m); return; }
+    if (!ws.profile || !Object.hasOwn(HANDLERS, m.t)) return;
+    if (!ws.limits.allow(m.t)) {
+      if (m.t === 'chat') notice(ws, 'You’re sending messages too fast.');
+      else if (m.t === 'enter') refuseEntry(ws, 'Slow down a little, then try again.');
       return;
     }
-    if (!ws.profile) return; // must log in first
-
-    switch (m.t) {
-      case 'enter': enterWorld(ws, m.world); break;
-      case 'exit': leaveRoom(ws); send(ws, { t: 'exited' }); break;
-      case 'move': {
-        if (!ws.roomRef) break;
-        if (Array.isArray(m.pos) && m.pos.length === 2) ws.player.pos = m.pos.map(Number);
-        ws.player.facing = m.facing < 0 ? -1 : 1;
-        ws.player.anim = m.anim || null; ws.player.held = m.held | 0;
-        broadcast(ws.roomRef, { t: 'move', id: ws.player.id, pos: ws.player.pos, facing: ws.player.facing, anim: ws.player.anim, held: ws.player.held }, ws);
-        break;
-      }
-      case 'hit': handleHit(ws, m.x | 0, m.y | 0, m.layer); break;
-      case 'break': handleBreak(ws, m.x | 0, m.y | 0, m.layer); break;
-      case 'interact': handleInteract(ws, m.x | 0, m.y | 0); break;
-      case 'doordata': handleDoorData(ws, m.x | 0, m.y | 0, m); break;
-      case 'signdata': handleSignData(ws, m.x | 0, m.y | 0, m.text); break;
-      case 'place': handlePlace(ws, m.x | 0, m.y | 0, m.item | 0, m.layer); break;
-      case 'plant': handlePlant(ws, m.x | 0, m.y | 0, m.seed | 0); break;
-      case 'harvest': handleHarvest(ws, m.id | 0); break;
-      case 'buy': handleBuy(ws, m.item | 0, m.qty | 0); break;
-      case 'drop': handleDrop(ws, m.item | 0, m.count | 0); break;
-      case 'convert': handleConvert(ws, m.item | 0); break;
-      case 'recycle': handleRecycle(ws, m.item | 0); break;
-      case 'craft': handleCraft(ws, m.index | 0); break;
-      case 'equip': handleEquip(ws, m.item === null ? null : (m.item | 0)); break;
-      case 'chat': handleChat(ws, m.text); break;
-    }
-    } catch (err) {
-      console.error(`[error] while handling "${m.t}":`, err);
-      // Never leave the client hanging: surface the failure.
-      if (!ws.profile) send(ws, { t: 'auth', ok: false, error: 'Server error: ' + err.message });
-      else send(ws, { t: 'system', text: 'Server error: ' + err.message });
+    try { HANDLERS[m.t](ws, m); }
+    catch (err) {
+      console.error(`[error] while handling "${m.t}" from ${ws.profile && ws.profile.name}:`, err);
+      sys(ws, 'Something went wrong with that. Please try again.');
     }
   });
 
-  ws.on('close', () => { if (ws.profile) saveProfile(ws.profile); leaveRoom(ws); });
-  ws.on('error', (e) => { console.error('[ws error]', e && e.message); leaveRoom(ws); });
+  ws.on('close', () => {
+    signOut(ws);
+    const left = connectionsByIp.get(ws.ip) - 1;
+    if (left > 0) connectionsByIp.set(ws.ip, left); else connectionsByIp.delete(ws.ip);
+  });
+  ws.on('error', (e) => { console.error('[ws error]', e && e.message); });
 });
 
 // --- ticks: drop pickup, growth, keepalive, autosave ---------------------
 // player hitbox (matches client player.js) + drop cell half-size; pickup needs real contact
-const P_HW = 0.31, P_H = 0.94, DROP_HALF = 0.5;
-setInterval(() => {
+const P_HW = HALF_W, P_H = BODY_H, DROP_HALF = 0.5;
+// A bug in one tick must not take the whole server down.
+function every(ms, name, fn) { setInterval(() => { try { fn(); } catch (e) { console.error(`[tick ${name}]`, e); } }, ms); }
+every(66, 'moves', sendMoves);
+every(300, 'world', () => {
   const now = Date.now();
   for (const room of rooms.values()) {
     // drops: pickup on contact, despawn after 180s
@@ -941,6 +1251,7 @@ setInterval(() => {
         if (d.kind === 'gem') { addGems(picker.profile, d.count); }
         else { addItem(picker.profile, d.item, d.count); }
         broadcast(room, { t: 'drop_pickup', id, by: picker.player.id });
+        room.markDirty();
         sendMe(picker);
       }
     }
@@ -958,25 +1269,37 @@ setInterval(() => {
       }
     }
   }
-}, 300);
+});
 
-setInterval(() => {
+every(15000, 'keepalive', () => {
   for (const ws of wss.clients) {
+    if (!ws.profile && !ws.authBusy && Date.now() - ws.connectedAt > SIGN_IN_TIMEOUT) { ws.close(4000); continue; }
     if (ws.isAlive === false) { ws.terminate(); continue; }
     ws.isAlive = false; try { ws.ping(); } catch {}
   }
-}, 15000);
+});
 
-setInterval(() => { for (const room of rooms.values()) if (room.dirty) room.save(); }, 30000);
+every(10000, 'autosave', () => {
+  for (const room of rooms.values()) if (room.dirty) room.save();
+  for (const ws of online.values()) saveProfile(ws.profile);
+});
 
-function shutdown() {
-  console.log('\n[server] saving + shutting down...');
+function saveAll() {
   for (const room of rooms.values()) room.save();
-  for (const ws of wss.clients) if (ws.profile) saveProfile(ws.profile);
-  process.exit(0);
+  for (const ws of online.values()) saveProfile(ws.profile);
+}
+let stopping = false;
+function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  console.log('\n[server] saving + shutting down...');
+  saveAll();
+  for (const ws of wss.clients) ws.close(1012); // "service restart": clients reconnect by themselves
+  setTimeout(() => process.exit(0), 300);
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+process.on('uncaughtException', (e) => { console.error('[fatal]', e); try { saveAll(); } finally { process.exit(1); } });
 
 function makeServer() {
   const s = http.createServer(app);
@@ -992,8 +1315,10 @@ function onFatalPort() {
 // Primary: IPv4 on all interfaces (covers 127.0.0.1 AND your LAN IP).
 const server4 = makeServer();
 server4.on('error', (e) => { if (e.code === 'EADDRINUSE') onFatalPort(); else { console.error('[fatal] server error:', e); process.exit(1); } });
-server4.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n  CubicWorld → http://localhost:${PORT}\n  (admin code: ${ADMIN_CODE})\n`);
+server4.listen(PORT, HOST, () => {
+  console.log(`\n  CubicWorld → http://localhost:${PORT}${PRODUCTION ? '  (production)' : ''}\n`);
+  if (ADMIN_CODE_IS_RANDOM) console.log(`  Admin code for this run: ${ADMIN_CODE}   (type /admin <code> in chat; set ADMIN_CODE, 12+ characters, to keep one)\n`);
+  if (HOST !== '0.0.0.0') return;
   // Some machines (VPN/firewall) silently drop IPv4 loopback. If so, Firefox
   // can't reach http://localhost — detect it and point to the IPv6 address.
   const probe = net.connect(PORT, '127.0.0.1');
@@ -1008,4 +1333,4 @@ function warnIPv6() {
 // Secondary: IPv6 loopback (::1), best-effort so localhost-as-::1 clients work.
 const server6 = makeServer();
 server6.on('error', (e) => { if (e.code !== 'EADDRINUSE') console.error('[warn] IPv6 listener:', e.message); });
-try { server6.listen(PORT, '::1'); } catch { /* ignore */ }
+if (HOST === '0.0.0.0') server6.listen(PORT, '::1');

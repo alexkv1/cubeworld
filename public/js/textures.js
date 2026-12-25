@@ -3,7 +3,7 @@
 import { BLOCK_COLOR, getBlockDef, tileForFace } from '/shared/blocks.js';
 import { getItem, isSeedId, blockIdOfSeed } from '/shared/items.js';
 import { U, LONE, LIGHT, rng, hashStr, glow, spark } from '/js/art/core.js';
-import { paintBlock, joinKey, ANIM, TALL, ART } from '/js/art/blocks.js';
+import { paintBlock, joinKey, ANIM, OBJECTS, TALL, ART } from '/js/art/blocks.js';
 import { ICONS, cutGem, crack, tree, dropFrame } from '/js/art/items.js';
 import { wearableIcon } from '/js/art/wearables.js';
 
@@ -43,11 +43,11 @@ export function itemIconURL(id, size = 40) { const k = id + '@' + size; let u = 
 // --- world tiles --------------------------------------------------------------
 // A sprite covers its tile plus half a tile on every side, leaving room for
 // grass blades, glows and drips.
-const _sprites = new Map();
+const _sprites = new Map(), SPRITE_BYTES = 96e6; // the oldest quarter goes when the limit is reached
 function code(e) { return e.n * 27 + e.e * 9 + e.s * 3 + e.w + e.nw * 81 + e.ne * 243 + e.se * 729 + e.sw * 2187; }
 export function tileSprite(name, T, e, variant, frame, back) {
   const k = `${name}|${T}|${code(e)}|${variant}|${frame}|${back ? 1 : 0}`; let c = _sprites.get(k); if (c) return c;
-  if (_sprites.size > 9000) _sprites.clear();
+  if (_sprites.size * T * T * 16 > SPRITE_BYTES) { let n = _sprites.size >> 2; for (const old of _sprites.keys()) { if (!n--) break; _sprites.delete(old); } }
   c = make(T * 2); const ctx = c.getContext('2d'); ctx.translate(T / 2, T / 2); ctx.scale(T / U, T / U);
   paintBlock(ctx, name, e, rng(hashStr(name) + variant * 7919), frame / FRAMES);
   if (back) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(22,28,66,0.52)'; ctx.fillRect(-U, -U, U * 3, U * 3); }
@@ -62,13 +62,21 @@ export function edgesAt(get, x, y, id) {
   return { n: log ? 1 : s(0, -1), e: s(1, 0), s: s(0, 1), w: s(-1, 0), nw: d(-1, -1), ne: d(1, -1), se: d(1, 1), sw: d(-1, 1) };
 }
 function cellHash(x, y) { let h = Math.imul(x + 374761, 668265263) ^ Math.imul(y + 1274126, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; }
-// Screen pixels per canvas unit. Set it to the canvas scale to keep tiles sharp.
-let res = 1; export function setTileScale(s) { res = s; }
-export function drawTile(ctx, get, x, y, id, sx, sy, T, time, back) {
-  const name = nameOf(id), v = cellHash(x, y);
+// Screen pixels per canvas unit. Set it to the canvas scale to keep sprites sharp.
+let res = 1; export function setTileScale(s) { if (s !== res) { res = s; _tree.clear(); _drop.clear(); _label.clear(); } }
+export function isAnimated(id) { return ANIM.has(nameOf(id)); }
+// A solid square that joins its neighbours without gaps.
+export function fillsTile(id) { const b = getBlockDef(id); return !!(b && b.opaque && b.solid && !OBJECTS.has(nameOf(id))); }
+// T is in canvas pixels: tiles are painted into chunks at screen resolution.
+export function drawTile(ctx, get, x, y, id, sx, sy, T, back) { ctx.drawImage(warmTile(get, x, y, id, T, back), sx - T / 2, sy - T / 2, T * 2, T * 2); }
+// The sprite for a tile that stands still, drawn now if it is new.
+export function warmTile(get, x, y, id, T, back) { return tileSprite(nameOf(id), T, edgesAt(get, x, y, id), cellHash(x, y) % VARIANTS, 0, back); }
+// An animated tile, with its frames looked up once and then kept.
+export function animatedTile(get, x, y, id, T) {
+  const name = nameOf(id), v = cellHash(x, y), e = edgesAt(get, x, y, id), frames = [];
   const flow = name === 'water' || name === 'lava' || name.startsWith('glow_');
-  const fr = ANIM.has(name) && !back ? Math.floor(((time / LOOP + (flow ? 0 : name.startsWith('grass') || name === 'leaves' ? -x * 0.08 : (v % 97) / 97)) % 1 + 1) % 1 * FRAMES) : 0;
-  ctx.drawImage(tileSprite(name, T * res, edgesAt(get, x, y, id), v % VARIANTS, fr, back), sx - T / 2, sy - T / 2, T * 2, T * 2);
+  const phase = flow ? 0 : name.startsWith('grass') || name === 'leaves' ? -x * 0.08 : (v % 97) / 97;
+  return { x, y, frame: (time) => Math.floor(((time / LOOP + phase) % 1 + 1) % 1 * FRAMES), sprite: (f) => frames[f] ??= tileSprite(name, T, e, v % VARIANTS, f, false) };
 }
 // Soft shadow the foreground casts on the wall behind it.
 export function wallShade(ctx, get, x, y, sx, sy, T) {
@@ -78,7 +86,43 @@ export function wallShade(ctx, get, x, y, sx, sy, T) {
 }
 
 // --- trees, cracks, gems --------------------------------------------------------
-export function drawTree(ctx, sx, sy, T, blockId, stage, time, bob) { ctx.save(); ctx.translate(sx, sy); ctx.scale(T / 100, T / 100); tree(ctx, BLOCK_COLOR[blockId] || '#5aa046', stage, time, bob, (c, s) => c.drawImage(blockCanvas(blockId, 48), -s / 2, -s / 2, s, s)); ctx.restore(); }
+// Drawn once per kind, stage and sway frame, then reused by every tree like it.
+const _tree = new Map(), SWAY = 24, SWAY_LOOP = Math.PI * 2 / 1.5, TREE_W = 2, TREE_H = 2.1;
+export function drawTree(ctx, sx, sy, T, blockId, stage, time, bob) {
+  const f = Math.floor((((time + bob / 1.5) / SWAY_LOOP) % 1 + 1) % 1 * SWAY), k = `${blockId}|${stage}|${f}|${T}`; let c = _tree.get(k);
+  if (!c) {
+    if (_tree.size > 400) _tree.clear();
+    c = make(Math.ceil(T * TREE_W * res), Math.ceil(T * TREE_H * res)); const x = c.getContext('2d'); x.scale(res, res); x.translate(T * TREE_W / 2, T * (TREE_H - 0.1)); x.scale(T / 100, T / 100);
+    tree(x, BLOCK_COLOR[blockId] || '#5aa046', stage, f / SWAY * SWAY_LOOP, 0, (q, s) => q.drawImage(blockCanvas(blockId, 48), -s / 2, -s / 2, s, s));
+    _tree.set(k, c);
+  }
+  ctx.drawImage(c, snap(sx - T * TREE_W / 2), snap(sy - T * (TREE_H - 0.1)), c.width / res, c.height / res);
+}
+const snap = (v) => Math.round(v * res) / res;
+
+// A dropped item on its tray, centred on x, y.
+const _drop = new Map();
+export function drawDrop(ctx, x, y, s, item, accent) {
+  const k = item + '@' + s; let c = _drop.get(k);
+  if (!c) {
+    const w = s + 4, i = s * 0.62; c = make(Math.ceil(w * res)); const q = c.getContext('2d'); q.scale(res, res);
+    dropFrame(q, w / 2, w / 2, s, accent); q.drawImage(itemIconCanvas(item, 80), w / 2 - i / 2, w / 2 - i / 2, i, i); _drop.set(k, c);
+  }
+  ctx.drawImage(c, snap(x - s / 2 - 2), snap(y - s / 2 - 2), c.width / res, c.height / res);
+}
+
+// Short text that is shown for many frames: names and stack counts. `paint` gets
+// a context whose origin is the middle of the text's baseline.
+const _label = new Map();
+export function drawLabel(ctx, x, y, font, text, style, pad, paint) {
+  const k = `${style}|${text}`; let c = _label.get(k);
+  if (!c) {
+    if (_label.size > 400) _label.clear();
+    ctx.font = font; const tw = ctx.measureText(text).width, w = Math.ceil(tw) + pad * 2; c = make(Math.ceil(w * res), Math.ceil(32 * res)); c.w = w;
+    const q = c.getContext('2d'); q.scale(res, res); q.translate(w / 2, 22); q.font = font; q.textAlign = 'center'; paint(q, tw); _label.set(k, c);
+  }
+  ctx.drawImage(c, snap(x - c.w / 2), snap(y - 22), c.width / res, c.height / res);
+}
 
 const _crack = new Map();
 export function crackCanvas(stage, size) { stage = Math.max(1, Math.min(4, stage | 0)); const k = stage + '@' + size; let c = _crack.get(k); if (c) return c; c = make(size); const ctx = c.getContext('2d'); ctx.scale(size / U, size / U); crack(ctx, stage); _crack.set(k, c); return c; }
@@ -91,8 +135,8 @@ const GEM_TIERS = [
 export function gemTier(count) { let i = 0; for (let k = 0; k < GEM_TIERS.length; k++) if (count >= GEM_TIERS[k].min) i = k; return { tier: GEM_TIERS[i], idx: i }; }
 const _gem = new Map();
 export function gemDropCanvas(count, baseSize = 28) {
-  const { tier, idx } = gemTier(count), k = idx + '@' + baseSize; let c = _gem.get(k); if (c) return c;
-  const px = Math.round(baseSize * (0.95 + idx * 0.1)); c = make(px); const ctx = c.getContext('2d'); ctx.scale(px / U, px / U);
+  const { tier, idx } = gemTier(count), k = idx + '@' + baseSize + '@' + res; let c = _gem.get(k); if (c) return c;
+  const px = Math.round(baseSize * (0.95 + idx * 0.1)); c = make(Math.round(px * res)); c.size = px; const ctx = c.getContext('2d'); ctx.scale(px * res / U, px * res / U);
   glow(ctx, 16, 17, 16, tier.top === 'rainbow' ? '#ff9ade' : tier.bot, 0.5);
   const S = [[[16, 16, 0.95]], [[10.6, 18, 0.66], [20.4, 15.6, 0.82]], [[9, 19, 0.62], [23, 19, 0.62], [16, 14.6, 0.82]], [[16, 9.6, 0.6], [8, 18, 0.6], [24, 18, 0.6], [16, 20, 0.78]], [[9.6, 11, 0.56], [22.4, 11, 0.56], [7.4, 21, 0.56], [24.6, 21, 0.56], [16, 17, 0.84]]][tier.n - 1];
   for (const [x, y, s] of S) cutGem(ctx, x, y, s, tier.top, tier.bot); const L = S[S.length - 1]; spark(ctx, L[0] - 5, L[1] - 6, 5);

@@ -18,12 +18,12 @@
         <button id="tab-login" class="active">Log In</button>
         <button id="tab-register">Register</button>
       </div>
-      <label>Player name <input id="in-name" maxlength="16" autocomplete="off" placeholder="2–16 letters/numbers" /></label>
-      <label>Password <input id="in-pass" type="password" autocomplete="off" placeholder="protects your account" /></label>
-      <label id="confirm-row" class="hidden">Confirm password <input id="in-pass2" type="password" autocomplete="off" placeholder="re-type password" /></label>
+      <label>Player name <input id="in-name" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="2–16 letters/numbers" /></label>
+      <label>Password <input id="in-pass" type="password" maxlength="128" autocomplete="current-password" placeholder="at least 8 characters" /></label>
+      <label id="confirm-row" class="hidden">Confirm password <input id="in-pass2" type="password" maxlength="128" autocomplete="new-password" placeholder="re-type password" /></label>
       <button id="btn-play">LOG IN</button>
-      <div id="login-error" class="error"></div>
-      <p class="hint">The first account created becomes <b>admin</b>. In chat, type <code>/admin cubicadmin</code> to elevate.</p>
+      <div id="login-error" class="error" role="alert"></div>
+      <p class="hint">You stay signed in on this device until you log out.</p>
     </div>
   </div>
 
@@ -36,7 +36,8 @@
           <div class="wm-name" id="wm-name">Player</div>
           <div class="wm-sub"><span id="wm-gems" class="gems">0</span> · <span id="wm-level">Lv 1</span></div>
         </div>
-        <button id="wm-logout" title="Log out">⎋</button>
+        <button id="wm-password" title="Change password" aria-label="Change password">⚙</button>
+        <button id="wm-logout" title="Log out" aria-label="Log out">⎋</button>
       </div>
       <div class="wm-door">🚪</div>
       <div class="wm-prompt">What world would you like to visit?</div>
@@ -44,6 +45,7 @@
         <input id="wm-input" maxlength="24" autocomplete="off" placeholder="WORLD NAME" />
         <button id="wm-enter">Enter World</button>
       </div>
+      <div id="wm-notice" class="error" role="status"></div>
       <div class="wm-hint">Type a name and hit Enter — an unused name becomes your new world!</div>
       <div class="wm-section">Top Worlds</div>
       <div id="wm-featured" class="wm-list"></div>
@@ -71,7 +73,14 @@
 
     <!-- top-right: gems + store -->
     <div id="hud-gems"><span id="stat-gems" class="gems">0</span><button id="btn-store" title="Store (P)">🛒</button></div>
+    <div id="hud-tools"><button class="qbtn" id="btn-chat" title="Chat (Enter)" aria-label="Chat">💬</button><button class="qbtn" id="btn-sound" title="Sound" aria-label="Mute sound">🔊</button></div>
     <span id="stat-level" class="hidden"></span>
+
+    <!-- on-screen buttons, shown on touch screens -->
+    <div id="touch">
+      <div><button data-key="KeyA" aria-label="Move left">◀</button><button data-key="KeyD" aria-label="Move right">▶</button></div>
+      <div><button id="btn-wall" aria-label="Build on the background wall">WALL</button><button data-key="KeyS" aria-label="Drop down">▼</button><button data-key="KeyW" aria-label="Jump, or enter a door">▲</button></div>
+    </div>
 
     <div id="held-name"></div>
 
@@ -135,6 +144,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Shown while the connection is down -->
+  <div id="net-status" class="hidden" role="status"><span class="spin"></span> Connection lost — reconnecting…</div>
 
   <!-- Sign / display popup -->
   <div id="sign-pop" class="hidden"></div>

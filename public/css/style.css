@@ -22,7 +22,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
   font-family: "Century Gothic", "Avenir Next", "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif;
   font-weight: 700; -webkit-user-select: none; user-select: none; }
-#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .hidden { display: none !important; }
 button { font-family: inherit; cursor: pointer; }
 canvas { image-rendering: auto; }
@@ -68,7 +68,7 @@ canvas { image-rendering: auto; }
 .wm-id { flex: 1; }
 .wm-name { font-weight: 900; font-size: 18px; }
 .wm-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
-#wm-logout { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); font-size: 16px; }
+#wm-logout, #wm-password { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); font-size: 16px; }
 .wm-door { text-align: center; font-size: 54px; margin: 10px 0 2px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.4)); }
 .wm-prompt { text-align: center; font-weight: 800; font-size: 17px; margin-bottom: 12px; }
 .wm-go { display: flex; gap: 8px; }
@@ -107,7 +107,10 @@ canvas { image-rendering: auto; }
 #hud-gems .gems { font-size: 16px; }
 #btn-store { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); font-size: 18px; }
 
-#held-name { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%);
+#hud-tools { position: absolute; top: 74px; right: 10px; display: flex; flex-direction: column; gap: 8px; }
+#hud-tools .qbtn { width: 44px; height: 44px; font-size: 18px; }
+
+#held-name { position: absolute; bottom: 146px; left: 50%; transform: translateX(-50%);
   background: rgba(10,20,40,.9); padding: 6px 16px; border-radius: 12px; font-weight: 800; font-size: 14px; opacity: 0; transition: opacity .2s; border: 1px solid var(--line); }
 #held-name.show { opacity: 1; }
 
@@ -178,7 +181,7 @@ canvas { image-rendering: auto; }
   padding: 8px 16px; border-radius: 10px; font-size: 14px; font-weight: 700; animation: pop .25s ease; }
 @keyframes pop { from { transform: scale(.9); opacity: 0; } }
 
-#controls-hint { position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%);
+#controls-hint { position: absolute; bottom: 116px; left: 50%; transform: translateX(-50%);
   font-size: 11px; color: var(--muted); background: rgba(8,18,38,.5); padding: 3px 12px; border-radius: 8px; white-space: nowrap; max-width: 96vw; overflow: hidden; }
 #controls-hint b { color: var(--ink); }
 
@@ -239,9 +242,41 @@ canvas { image-rendering: auto; }
 .mbtn { padding: 10px 20px; border-radius: 10px; border: 0; font-weight: 800; background: var(--sel); color: #052235; }
 .mbtn-ghost { padding: 10px 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--blue-d); color: var(--ink); }
 
+/* ---- connection lost ---- */
+#net-status { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px;
+  padding: 10px 18px; border-radius: 14px; background: rgba(16,34,64,.95); border: 2px solid var(--gold); color: var(--ink); font-size: 14px; box-shadow: var(--shadow); }
+#net-status .spin { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--gold); animation: net-spin .8s linear infinite; }
+@keyframes net-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #net-status .spin { animation-duration: 4s; } }
+
 /* ---- Sign / display popup ---- */
 #sign-pop { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 45;
   max-width: min(420px, 86vw); padding: 14px 20px; border-radius: 14px; cursor: pointer;
   background: linear-gradient(180deg, #caa04a, #9a7030); color: #2a1c08; border: 3px solid #6f4e1e;
   font-weight: 700; text-align: center; white-space: pre-wrap; box-shadow: 0 10px 34px rgba(0,0,0,0.45); }
 #sign-pop.hidden { display: none; }
+
+/* ---- On-screen buttons for touch ---- */
+#touch { display: none; }
+.touch #touch { position: absolute; left: 10px; right: 10px; bottom: 124px; display: flex; justify-content: space-between; align-items: flex-end; }
+#touch > div { display: flex; gap: 10px; }
+#touch button { width: 60px; height: 60px; border-radius: 14px; border: 1px solid var(--line); background: rgba(16,34,64,.86); color: var(--ink);
+  font-size: 22px; font-weight: 800; padding: 0; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+#touch #btn-wall { font-size: 13px; }
+#touch button.on { background: var(--blue); border-color: var(--sel); box-shadow: 0 0 0 2px rgba(25,185,255,.4); }
+.touch #controls-hint { display: none; }
+.touch #chat { bottom: auto; top: 112px; }
+.touch #chatlog { max-height: 96px; }
+@media (max-width: 600px) {
+  #hud-world { top: 112px; padding: 4px 12px; }
+  .touch #chat { top: 170px; }
+  #bottombar { gap: 4px; }
+  #bottombar .qbtn { width: 44px; height: 48px; }
+  #invbar { max-width: calc(96vw - 148px); }
+}
+@media (max-width: 600px) { .touch #held-name { bottom: 194px; } }
+@media (max-height: 480px) {
+  .touch #touch { bottom: 84px; }
+  .touch #inv-handle { bottom: 70px; padding: 4px 16px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

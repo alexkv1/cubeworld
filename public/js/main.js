@@ -6,13 +6,14 @@ import { RemotePlayers } from '/js/remote.js';
 import { EntityManager } from '/js/entities.js';
 import { Particles } from '/js/particles.js';
 import { drawSky } from '/js/art/sky.js';
-import { setTileScale } from '/js/textures.js';
-import { Net } from '/js/net.js';
+import { setTileScale, blockCanvas } from '/js/textures.js';
+import { play } from '/js/sound.js';
+import { Net, savedSession } from '/js/net.js';
 import { HUD } from '/js/ui.js';
 import { hitsToBreak, getItem, isSeedId, FIST } from '/shared/items.js';
-import { isUnbreakable, blockSpecial, BLOCK_COLOR } from '/shared/blocks.js';
+import { isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR } from '/shared/blocks.js';
 
-const TILE = 50; // bigger blocks (zoomed-in Growtopia feel)
+let TILE = 50; // tile size in CSS pixels; smaller on phones, see resize()
 const REACH = 5;
 const HIT_INTERVAL = 0.18;
 const MOVE_HZ = 15;
@@ -20,11 +21,12 @@ const MOVE_HZ = 15;
 class Game {
   constructor() {
     this.canvas = document.getElementById('game');
-    this.ctx = this.canvas.getContext('2d');
+    this.ctx = this.canvas.getContext('2d', { alpha: false });
     this.resize();
 
     this.world = new ClientWorld();
     this.player = new LocalPlayer(this.world);
+    this.player.onEvent = play;
     this.remotes = new RemotePlayers();
     this.entities = new EntityManager();
     this.particles = new Particles();
@@ -32,6 +34,8 @@ class Game {
     this.net = new Net();
     this.hud = new HUD({
       onLogin: (mode, n, p) => this.login(mode, n, p),
+      onLogout: () => this.logout(),
+      onPassword: (old, password) => this.net.send({ t: 'password', old, password }),
       onChat: (t) => this.net.send({ t: 'chat', text: t }),
       onBuy: (id, qty) => this.net.send({ t: 'buy', item: id, qty }),
       onCraft: (i) => this.net.send({ t: 'craft', index: i }),
@@ -43,10 +47,14 @@ class Game {
       onExit: () => { this.inGame = false; this.net.send({ t: 'exit' }); this.hud.showWorldMenu(); },
     });
 
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)'); // stops idle animation of tiles and sky
     this.keys = new Set();
     this.mouse = { x: 0, y: 0 };
     this.leftDown = false;
     this.inGame = false;
+    this.authed = false; this.offline = false; this.kicked = null;
+    this.credentials = null; this.session = null;
+    this.moveN = 0; // number of the last teleport, echoed in every move
     this.myId = 0; this.myName = ''; this.population = 1;
     this.cam = { x: 0, y: 0, w: 0, h: 0, TILE };
     this.locks = [];
@@ -57,14 +65,18 @@ class Game {
     this.last = performance.now();
     this.bindEvents();
     requestAnimationFrame((t) => this.loop(t));
+    this.resume();
   }
 
   resize() {
     // Render at device resolution (capped 2x) for sharp tiles/text on Retina &
     // phones, but keep all drawing in CSS pixels via a base context scale.
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(this.maxScale || 2, window.devicePixelRatio || 1);
     this.dpr = dpr;
     this.vw = innerWidth; this.vh = innerHeight;            // CSS pixels = drawing space
+    // about nine tiles across the short side of a phone, 50 px everywhere else,
+    // rounded so that half a tile is a whole number of screen pixels
+    TILE = Math.round(Math.max(36, Math.min(50, Math.min(this.vw, this.vh) / 9)) * dpr / 2) * 2 / dpr;
     this.canvas.width = Math.round(this.vw * dpr);
     this.canvas.height = Math.round(this.vh * dpr);
     this.canvas.style.width = this.vw + 'px';
@@ -74,25 +86,79 @@ class Game {
     setTileScale(dpr);                                     // tile sprites baked at device resolution
   }
 
-  login(mode, name, pass) {
-    this.myName = name;
-    this.authed = false;
+  // ---------- account + connection ----------
+  login(mode, name, password) {
     this.hud.loginError('Connecting…');
-    clearTimeout(this._connTimer);
-    this._connTimer = setTimeout(() => { if (!this.authed) this.hud.loginError('Still waiting for the server… check the `npm start` terminal. On Firefox, try http://[::1]:3000'); }, 7000);
-    const doSend = () => this.net.send({ t: 'login', mode, name, password: pass });
+    this.credentials = { mode, name, password };
+    this.connect();
+  }
+  // Sign in with the session remembered from last time, if there is one.
+  resume() {
+    this.session = savedSession.get();
+    if (!this.session) return;
+    this.credentials = null;
+    this.hud.loginError('Signing you in…');
+    this.connect();
+  }
+  connect() {
+    this.net.onOpen = () => this.signIn();
     this.net.onMessage = (m) => this.onMessage(m);
-    this.net.onOpen = doSend;
-    this.net.onError = () => { if (!this.authed) this.hud.loginError('Cannot reach the server. Is it running? npm start  (Firefox: try http://[::1]:3000)'); };
-    this.net.onClose = () => { if (this.inGame) this.hud.addSystem('Disconnected from server.'); else if (!this.authed) this.hud.loginError('Connection closed. Start the server (npm start), then reload.'); };
-    if (this.net.connected) doSend(); else this.net.connect();
+    this.net.onClose = (code) => this.onDisconnect(code);
+    if (this.net.connected) this.signIn(); else this.net.connect();
+  }
+  signIn() {
+    if (this.credentials) this.net.send({ t: 'login', ...this.credentials });
+    else if (this.session) this.net.send({ t: 'login', mode: 'resume', ...this.session });
+  }
+  onAuth(m) {
+    const back = this.offline;
+    this.setOffline(false);
+    if (!m.ok) {
+      if (m.expired) { this.session = null; savedSession.clear(); }
+      this.signedOut(m.error || 'Login failed.');
+      return;
+    }
+    this.authed = true; this.credentials = null; this._idSet = false;
+    this.net.settled();
+    this.myName = m.name;
+    this.session = { name: m.name, token: m.token };
+    savedSession.set(this.session);
+    if (back && this.inGame) this.net.send({ t: 'enter', world: this.hud.world.name }); // pick up where we left off
+    else this.hud.showWorldMenu();
+  }
+  onDisconnect() {
+    if (this.kicked) { const why = this.kicked; this.kicked = null; this.signedOut(why); return; }
+    if (this.authed) { this.setOffline(true); this.net.retry(); return; }
+    if (this.session && !this.credentials) { this.hud.loginError('Can’t reach the server. Trying again…'); this.net.retry(); return; }
+    if (this.credentials) this.hud.loginError('Can’t reach the server. Check your connection and try again.');
+  }
+  // The world stays on screen but frozen until the connection is back.
+  setOffline(on) { this.offline = on; this.hud.setOffline(on); if (on) { this.stopPrimary(); this.keys.clear(); } }
+  signedOut(message = '') {
+    this.authed = false; this.inGame = false; this.credentials = null; this.session = null;
+    this.setOffline(false);
+    this.hud.closePanel(); this.hud.closeModal(); this.hud.closeDrawer();
+    this.hud.showLogin();
+    this.hud.loginError(message);
+  }
+  logout() {
+    this.net.send({ t: 'logout' });
+    this.net.close();
+    this.session = null; savedSession.clear();
+    this.signedOut();
   }
 
   // ---------- events ----------
   bindEvents() {
     addEventListener('resize', () => this.resize());
+    // a key released while the window is in the background never reports it
+    const release = () => { this.keys.clear(); this.stopPrimary(); };
+    addEventListener('blur', release);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.canvas.addEventListener('mousemove', (e) => {
+    // mouse, pen and touch. One pointer aims; the on-screen buttons track their own.
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (this.pointer !== undefined && e.pointerId !== this.pointer) return;
       this.mouse.x = e.clientX; this.mouse.y = e.clientY;
       // drag up from the bottom of the screen -> open the inventory drawer
       if (this.drag && this.drag.bottom && !this.busy()) {
@@ -101,12 +167,25 @@ class Game {
         }
       }
     });
-    this.canvas.addEventListener('mousedown', (e) => {
-      if (!this.inGame || this.busy()) return;
-      this.mouse.x = e.clientX; this.mouse.y = e.clientY;
-      if (e.button === 0) { this.drag = { x: e.clientX, y: e.clientY, bottom: e.clientY > innerHeight * 0.72 }; this.onPrimary(); }
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') document.body.classList.add('touch');
+      if (!this.inGame || this.busy() || e.button !== 0 || this.pointer !== undefined) return;
+      this.pointer = e.pointerId; try { this.canvas.setPointerCapture(e.pointerId); } catch {}
+      this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.updateAim(); // a finger has not hovered here first
+      this.drag = { x: e.clientX, y: e.clientY, bottom: e.clientY > innerHeight * 0.72 }; this.onPrimary();
     });
-    addEventListener('mouseup', (e) => { if (e.button === 0) { this.stopPrimary(); this.drag = null; } });
+    const up = (e) => { if (e.pointerId === this.pointer) { this.pointer = undefined; this.stopPrimary(); this.drag = null; } };
+    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    // on-screen buttons press the same keys as the keyboard
+    for (const b of document.querySelectorAll('#touch [data-key]')) {
+      const key = b.dataset.key, off = () => { b.classList.remove('on'); this.keys.delete(key); };
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); if (this.busy()) return;
+        b.setPointerCapture(e.pointerId); b.classList.add('on'); this.keys.add(key); if (key === 'KeyW') this.pressUp(true);
+      });
+      b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off);
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
     addEventListener('wheel', (e) => { if (this.inGame && !this.busy()) this.hud.cycleSlot(Math.sign(e.deltaY)); }, { passive: true });
     addEventListener('keydown', (e) => this.onKeyDown(e));
     addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -130,16 +209,20 @@ class Game {
     if ((c === 'Space' || c === 'KeyW' || c === 'ArrowUp')) {
       e.preventDefault();
       if (!e.repeat && this.inGame && !this.hud.panelOpen) {
-        const it = (c !== 'Space') ? this.interactableUnderPlayer() : null; // W/Up enters a door; Space always jumps
-        if (it) this.net.send({ t: 'interact', x: it.x, y: it.y });
-        else this.player.onJump();
+        this.pressUp(c !== 'Space'); // W/Up enters a door; Space always jumps
       }
     }
     this.keys.add(c);
   }
 
+  pressUp(enter) {
+    const it = enter ? this.interactableUnderPlayer() : null;
+    if (it) this.net.send({ t: 'interact', x: it.x, y: it.y });
+    else this.player.onJump();
+  }
+
   toolPower() { const t = this.player.equipped && this.player.equipped.tool; const d = t && getItem(t); return d ? d.power : 1; }
-  layerMod() { return (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) ? 'bg' : 'fg'; }
+  layerMod() { return (this.hud.wallMode || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) ? 'bg' : 'fg'; }
 
   // What does the held item do on click? Fist/tool = punch/break, block = place, seed = plant.
   heldMode() {
@@ -153,9 +236,19 @@ class Game {
   placeHeld(tx, ty) {
     const held = this.hud.getHeld();
     const d = getItem(held); if (!d) return;
+    if (d.kind === 'block' && !this.canPlace(tx, ty, d)) return;
     const a = this.aimAngle(tx, ty), dist = this.aimDist(tx, ty);
     if (d.kind === 'seed') { this.net.send({ t: 'plant', x: tx, y: ty, seed: held }); this.player.punch(a, dist); }
     else if (d.kind === 'block') { this.net.send({ t: 'place', x: tx, y: ty, item: held, layer: this.layerMod() }); this.player.punch(a, dist); }
+  }
+
+  // Is this tile free for the held block? A solid block can't go where you stand.
+  canPlace(tx, ty, d) {
+    const layer = this.layerMod(), p = this.player;
+    if (this.world.get(tx, ty, layer)) return false;
+    if (layer === 'fg' && this.entities.getTreeAt(tx, ty)) return false;
+    if (layer === 'bg' || !isSolid(d.blockId) || p.ghost) return true;
+    return !(p.x + 0.31 > tx && p.x - 0.31 < tx + 1 && p.y > ty + 0.01 && p.y - 0.94 < ty + 1);
   }
 
   // tiles the player's body overlaps that respond to "up"/enter
@@ -189,10 +282,10 @@ class Game {
     const heldDef = getItem(this.hud.getHeld());
     if (heldDef && heldDef.util === 'wrench') { if (this.aim.inReach) this.openWrench(this.aim.tx, this.aim.ty); return; }
     // punch the Main Door -> exit to the World Menu
-    if (this.aim.solid && blockSpecial(this.world.get(this.aim.solid.x, this.aim.solid.y, 'fg')) === 'maindoor') {
-      this.inGame = false; this.net.send({ t: 'break', x: this.aim.solid.x, y: this.aim.solid.y, layer: 'fg' }); this.hud.showWorldMenu(); return;
-    }
     const mode = this.heldMode();
+    if (mode === 'fist' && this.aim.inReach && !this.player.ghost && blockSpecial(this.world.get(this.aim.tx, this.aim.ty, 'fg')) === 'maindoor') {
+      this.inGame = false; this.net.send({ t: 'break', x: this.aim.tx, y: this.aim.ty, layer: 'fg' }); this.hud.showWorldMenu(); return;
+    }
     if (mode === 'fist') {
       if (this.aim.tree && this.entities.treeReady(this.aim.tree)) { this.net.send({ t: 'harvest', id: this.aim.tree }); return; }
       if (this.aim.inReach) this.leftDown = true; // hold to break
@@ -248,6 +341,7 @@ class Game {
     if (this.breakTimer >= HIT_INTERVAL) {
       this.breakTimer = 0;
       this.player.punch(this.aimAngle(tx, ty), this.aimDist(tx, ty)); // swing the fist regardless
+      play(indestructible ? 'thud' : 'hit');
       if (indestructible) { this.particles.burst(tx + 0.5, ty + 0.5, '#aab0ba', 2); return; } // thud, no damage
       // server owns the shared crack; it broadcasts progress + the final break
       this.net.send({ t: 'hit', x: tx, y: ty, layer: useLayer });
@@ -260,11 +354,17 @@ class Game {
     switch (m.t) {
       case 'welcome': this.myId = m.id; break;
       case 'auth':
-        if (!m.ok) this.hud.loginError(m.error || 'Login failed.');
-        else { this.authed = true; clearTimeout(this._connTimer); this.hud.showWorldMenu(); }
+        this.onAuth(m);
         break;
-      case 'exited': this.inGame = false; this.hud.showWorldMenu(); break;
+      case 'kicked': this.kicked = m.reason; break;
+      case 'password':
+        if (m.ok) { this.session.token = m.token; savedSession.set(this.session); }
+        this.hud.passwordResult(m);
+        break;
+      case 'exited': this.inGame = false; this.hud.showWorldMenu(m.reason); break;
       case 'me': {
+        if (this._level && m.profile.level > this._level) play('level');
+        this._level = m.profile.level;
         this.hud.setProfile(m.profile);
         if (!this._idSet) { this.player.setIdentity(m.profile.name, m.profile.role, m.profile.equipped); this._idSet = true; }
         else this.player.setCosmetics(m.profile.equipped);
@@ -272,12 +372,11 @@ class Game {
         break;
       }
       case 'init': {
-        clearTimeout(this._connTimer);
         this.myId = m.id;
         this.world.load(m.world);
         this.locks = m.locks || [];
         this.remotes.clear(); this.entities.clear();
-        this.player.spawn(m.spawn);
+        this.player.spawn(m.spawn); this.moveN = m.n;
         for (const p of m.players) this.remotes.add(p);
         for (const d of m.drops) this.entities.addDrop(d);
         for (const tr of m.trees) this.entities.addTree(tr);
@@ -294,7 +393,9 @@ class Game {
       }
       case 'join': if (m.id !== this.myId) { this.remotes.add(m); this.population++; this.hud.setPopulation(this.population); } break;
       case 'leave': this.remotes.remove(m.id); this.population = Math.max(1, this.population - 1); this.hud.setPopulation(this.population); break;
-      case 'move': if (m.id !== this.myId) this.remotes.move(m.id, m.pos, m.facing, m.anim); break;
+      case 'moves':
+        for (const [id, x, y, facing, punch, pa, pd] of m.p) if (id !== this.myId) this.remotes.move(id, [x, y], facing, punch ? { punch, pa, pd } : null);
+        break;
       case 'appearance': if (m.id !== this.myId) this.remotes.appearance(m.id, m); break;
       case 'block': {
         const layer = m.layer || 'fg';
@@ -302,6 +403,7 @@ class Game {
         this.world.set(m.x, m.y, m.type, layer);
         if (m.type === 0) { this.world.clearCrack(m.x, m.y, 'fg'); this.world.clearCrack(m.x, m.y, 'bg'); }
         if (m.type === 0 && prev) this.particles.burst(m.x + 0.5, m.y + 0.5, BLOCK_COLOR[prev] || '#999', 10);
+        if (this.nearView(m.x, m.y)) play(m.type ? 'place' : 'break');
         break;
       }
       case 'crack': {
@@ -311,6 +413,7 @@ class Game {
       }
       case 'crack_reset': this.world.clearCrack(m.x, m.y, m.layer || 'fg'); break;
       case 'signtext': this.hud.showSign(m.text); break;
+      case 'signdata': this.world.signs[`${m.x},${m.y}`] = m.text; break;
       case 'doordata': this.world.doors[`${m.x},${m.y}`] = m.door; break;
       case 'blockbulk': {
         const layer = m.layer || 'fg';
@@ -324,7 +427,11 @@ class Game {
       case 'drop_spawn': this.entities.addDrop(m.e); break;
       case 'drop_bulk': for (const e of m.drops) this.entities.addDrop(e); break;
       case 'drop_update': this.entities.updateDrop(m.id, m.count); break;
-      case 'drop_pickup': this.entities.removeDrop(m.id); break;
+      case 'drop_pickup': {
+        const d = this.entities.drops.get(m.id), by = this.remotes.players.get(m.by);
+        if (d && m.by === this.myId) play(d.kind === 'gem' ? 'gem' : 'item');
+        this.entities.removeDrop(m.id, by); break;
+      }
       case 'drop_despawn': this.entities.despawnDrop(m.id); break;
       case 'tree_spawn': this.entities.addTree(m); break;
       case 'tree_update': this.entities.applyTreeUpdate(m); break;
@@ -342,16 +449,19 @@ class Game {
       case 'ghost': this.player.setGhost(m.on); break;
       case 'lock_add': this.locks.push(m.lock); break;
       case 'lock_remove': this.locks = this.locks.filter((l) => l.id !== m.id); break;
-      case 'teleport': this.player.teleport(m.pos); break;
+      case 'teleport': this.moveN = m.n; this.player.teleport(m.pos); break;
     }
   }
+
+  nearView(x, y) { return Math.abs(x - this.cam.x) < this.cam.w / 2 / TILE + 2 && Math.abs(y - this.cam.y) < this.cam.h / 2 / TILE + 2; }
 
   // ---------- loop ----------
   loop(now) {
     requestAnimationFrame((t) => this.loop(t));
-    const dt = Math.min((now - this.last) / 1000, 0.05);
+    const dt = Math.max(0, Math.min((now - this.last) / 1000, 0.1));
+    if (this.inGame) this.watchSpeed(now - this.last);
     this.last = now;
-    if (this.inGame) {
+    if (this.inGame && !this.offline) {
       const busy = this.busy();
       const input = busy ? { jumpHeld: false } : {
         left: this.keys.has('KeyA') || this.keys.has('ArrowLeft'),
@@ -360,7 +470,7 @@ class Game {
         sprint: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'),
         jumpHeld: this.keys.has('Space') || this.keys.has('KeyW') || this.keys.has('ArrowUp'),
       };
-      this.player.update(dt, input);
+      this.player.advance(dt, input);
       this.updateCamera();
       this.updateAim();
       this.updatePrimary(dt);
@@ -371,6 +481,16 @@ class Game {
       this.sendMove(dt);
     }
     this.render();
+    this.hud.tick(now);
+  }
+
+  // A device that can't keep up at full sharpness gets a lower resolution, which
+  // is far less noticeable than stutter. `ms` = time since the previous frame.
+  watchSpeed(ms) {
+    if (ms > 250 || document.hidden) { this.slow = 0; return; } // was in the background
+    this.slow = (this.slow || 0) + (ms > 24 ? ms : -ms * 2); // sustained: mostly slow frames for about 3 s
+    if (this.slow < 0) this.slow = 0;
+    if (this.slow > 3000 && this.dpr > 1) { this.slow = 0; this.maxScale = this.dpr > 1.5 ? 1.5 : 1; this.resize(); }
   }
 
   updateCamera() {
@@ -389,7 +509,7 @@ class Game {
     const tick = this._wingAcc >= 0.03; if (tick) this._wingAcc = 0;
     if (!tick) return;
     const p = this.player, le = this.wingEffectOf(p.equipped);
-    if (le && !p.onGround) this.particles.trail(p.x - p.facing * 0.14, p.y - 0.52, le, 2);
+    if (le && !p.onGround) this.particles.trail(p.rx - p.facing * 0.14, p.ry - 0.52, le, 2);
     for (const e of this.remotes.players.values()) {
       if (!e.airborne) continue;
       const re = this.wingEffectOf(e.cosmetics);
@@ -402,7 +522,7 @@ class Game {
     if (this.moveAccum < 1 / MOVE_HZ) return;
     this.moveAccum = 0;
     const p = this.player;
-    this.net.send({ t: 'move', pos: [p.x, p.y], facing: p.facing, anim: { moving: p.moving, punch: p.consumePunch(), pa: p.punchAngle, pd: p.punchDist }, held: this.hud.getHeld() || 0 });
+    this.net.send({ t: 'move', pos: [p.x, p.y], facing: p.facing, anim: { moving: p.moving, punch: p.consumePunch(), pa: p.punchAngle, pd: p.punchDist }, held: this.hud.getHeld() || 0, ts: p.simT, n: this.moveN });
   }
 
   render() {
@@ -410,10 +530,19 @@ class Game {
     // sky gradient (darkens underground)
     const depth = this.inGame ? Math.max(0, Math.min(1, (cam.y / this.world.h - 0.44) * 2)) : 0;
     const horizon = this.inGame ? (this.world.h * 0.32 - cam.y) * TILE + cam.h / 2 : this.vh * 0.8;
-    drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, performance.now() / 1000, depth);
-    if (!this.inGame) return;
-
-    this.world.draw(ctx, cam);
+    const time = this.calm.matches ? 0 : performance.now() / 1000;
+    const sky = () => drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, time, depth);
+    if (!this.inGame) {
+      // the menus cover the sky, so a few frames a second are plenty behind them
+      if (performance.now() - (this._skyAt || 0) > 100) { this._skyAt = performance.now(); sky(); }
+      return;
+    }
+    this.world.prepare(cam, this.dpr);
+    // only paint sky where the ground leaves gaps for it
+    const rows = this.world.skyRows;
+    if (rows > 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, this.vw, rows); ctx.clip(); sky(); ctx.restore(); }
+    if (rows < this.vh) { ctx.fillStyle = '#10122c'; ctx.fillRect(0, rows, this.vw, this.vh - rows); }
+    this.world.draw(ctx, cam, this.dpr, time);
     this.drawLocks(ctx, cam);
     this.entities.drawTrees(ctx, cam);
     this.entities.drawDrops(ctx, cam);
@@ -471,11 +600,18 @@ class Game {
   }
 
   drawAim(ctx, cam) {
-    if (!this.aim) return;
+    if (!this.aim || (document.body.classList.contains('touch') && this.pointer === undefined)) return; // a lifted finger aims at nothing
     const sx = (this.aim.tx - cam.x) * TILE + cam.w / 2;
     const sy = (this.aim.ty - cam.y) * TILE + cam.h / 2;
+    let ok = this.aim.inReach;
+    const d = getItem(this.hud.getHeld());
+    if (ok && d && d.kind === 'block') { // show the block where it would go
+      if (this.canPlace(this.aim.tx, this.aim.ty, d)) {
+        ctx.globalAlpha = this.layerMod() === 'bg' ? 0.35 : 0.55; ctx.drawImage(blockCanvas(d.blockId, Math.round(TILE * this.dpr)), sx, sy, TILE, TILE); ctx.globalAlpha = 1;
+      } else ok = false;
+    }
     ctx.lineWidth = 2;
-    ctx.strokeStyle = this.aim.inReach ? 'rgba(255,255,255,0.8)' : 'rgba(255,90,90,0.6)';
+    ctx.strokeStyle = ok ? 'rgba(255,255,255,0.8)' : 'rgba(255,90,90,0.6)';
     ctx.strokeRect(sx + 1, sy + 1, TILE - 2, TILE - 2);
   }
 }
