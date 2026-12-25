@@ -11,12 +11,10 @@ export function makeStars(g, now = Date.now) {
   let due = now() + FIRST, star = null; // star: { room, mob, x }
   const tell = (room, to = null) => { const m = { t: 'star', at: star ? star.x : null }; if (to) g.send(to, m); else for (const c of room.members) g.send(c, m); };
 
-  // The open ground at column x, or null if someone has locked or roofed it.
+  // Untouched ground at column x with room around it, or null: never on a tree, a roof or locked land.
   function ground(w, x) {
-    let y = w.surfaceAt(x) - 1;
-    for (let i = 0; i < 12 && isSolid(w.get(x, y, 'fg')); i++) y--;
-    for (let i = 0; i < 12 && !isSolid(w.get(x, y + 1, 'fg')); i++) y++;
-    if (w.get(x, y, 'fg') || !isSolid(w.get(x, y + 1, 'fg')) || lockAt(w.locks, x, y)) return null;
+    const y = w.surfaceAt(x) - 1;
+    if (w.get(x, y, 'fg') || !isSolid(w.get(x, y + 1, 'fg')) || lockAt(w.locks, x, y) || w.trees.some((t) => Math.abs(t.x - x) < 2)) return null;
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [-1, -1], [1, -1]]) if (isSolid(w.get(x + dx, y + dy, 'fg'))) return null;
     return y;
   }
