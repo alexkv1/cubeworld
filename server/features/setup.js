@@ -34,7 +34,7 @@ export function makeSetup(g) {
         { t: 'input', name: 'target', label: 'Where it leads', value: d.target, max: 40, ph: 'WORLD, WORLD:LABEL or :LABEL' },
         { t: 'note', text: `Type a world’s name, or : and the label of another door here. Leave it empty for the main door.${others.length ? ` Labels here: ${others.slice(0, 8).join(', ')}` : ''}` },
         { t: 'input', name: 'label', label: `This ${name.toLowerCase()}’s label`, value: d.label, max: 24, ph: 'A name of its own' },
-        { t: 'check', name: 'outside', label: 'Doors in other worlds can lead here', value: !!d.outside },
+        { t: 'check', name: 'outside', label: 'Doors in other worlds, and other people’s doors, can lead here', value: !!d.outside },
       ]),
       { t: 'check', name: 'locked', label: gate ? 'Only players with access may pass' : 'Only players with access may use it', value: locked },
     ], ok: 'Save', cancel: 'Cancel' }, guard(ws, x, y, id, (b, f, room) => {

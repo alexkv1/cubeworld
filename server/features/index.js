@@ -21,6 +21,7 @@ import { makeStars } from './stars.js';
 import { makeBases } from './bases.js';
 import { makeTreasure } from './treasure.js';
 import { makeSetup } from './setup.js';
+import { makeHazards } from './hazards.js';
 
 export function makeFeatures(core) {
   // core: send, broadcast, find, online, rooms, enterWorld, leaveRoom, teleport, travel, near, barredAt, canBuildAt, outranks, country,
@@ -36,16 +37,20 @@ export function makeFeatures(core) {
   g.saveRoom = (room, ws) => room.save(ws); // the Open World saves only what is near the player
   g.cleanChat = (s) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
   g.removeFrom = (ws, by, why) => { const { name } = ws.roomRef.world; core.leaveRoom(ws); core.send(ws, { t: 'exited', kicked: true, world: name, by, reason: why }); };
-  // At most `n` calls of a kind per `ms`, per account connection.
+  // What to remember about a player for a while, even if they connect again.
+  const memos = new Map(); let swept = 0;
+  g.memo = (ws) => { const k = ws.profile.name; let m = memos.get(k); if (!m) memos.set(k, m = {}); m.used = Date.now(); return m; };
+  const forget = (now) => { if (now - swept < 60000) return; swept = now; for (const [k, m] of memos) if (now - m.used > 3600000) memos.delete(k); };
+  // At most `n` calls of a kind per `ms`, per account.
   g.tooFast = (ws, kind, n, ms) => {
-    const now = Date.now(), all = (ws.pace ||= {}), times = (all[kind] || []).filter((t) => now - t < ms);
+    const now = Date.now(), all = (g.memo(ws).pace ||= {}), times = (all[kind] || []).filter((t) => now - t < ms);
     if (times.length >= n) { all[kind] = times; return true; }
     times.push(now); all[kind] = times; return false;
   };
-  g.dialogs = makeDialogs(core.send);
+  g.dialogs = makeDialogs(core.send, g.memo);
   g.trade = makeTrade(g); g.social = makeSocial(g); g.worlds = makeWorlds(g); g.blocks = makeBlocks(g);
   g.items = makeItems(g); g.progress = makeProgress(g); g.guilds = makeGuilds(g, core.dataDir);
-  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.furnace = makeFurnace(g); g.goal = makeGoals(g); g.stars = makeStars(g); g.setup = makeSetup(g); g.bases = makeBases(g); g.treasure = makeTreasure(g);
+  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.furnace = makeFurnace(g); g.goal = makeGoals(g); g.stars = makeStars(g); g.setup = makeSetup(g); g.bases = makeBases(g); g.treasure = makeTreasure(g); g.hazards = makeHazards(g);
   g.track = (ws, stat, n = 1) => { g.progress.track(ws, stat, n); g.guilds.track(ws, stat, n); };
 
   g.menu = (ws, what) => {
@@ -77,7 +82,7 @@ export function makeFeatures(core) {
     // extra fields for the 'init' message; replaces the private tile data
     initFields: (room) => ({ tiles: room.world.open ? {} : g.blocks.publicTiles(room.world.tiles), meta: g.worlds.publicMeta(room.world) }),
     entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); g.mobs.entered(ws); g.stars.entered(ws); },
-    left: (ws) => { g.trade.leave(ws); g.items.stop(ws); g.games.leave(ws); if (ws.dialog) g.dialogs.close(ws); },
+    left: (ws) => { g.trade.leave(ws); g.items.stop(ws); g.games.leave(ws); g.mobs.left(ws); if (ws.dialog) g.dialogs.close(ws); },
     publicTiles: g.blocks.publicTiles, mobsIn: g.mobs.inColumn, bases: g.bases,
     holds: g.blocks.holds,
     placed: g.blocks.placed,
@@ -90,8 +95,8 @@ export function makeFeatures(core) {
     cleanChat: g.cleanChat,
     busy: (ws) => !!ws.trade,
     moved: (ws) => { g.games.moved(ws); g.progress.explored(ws); }, stopRace: g.games.stopRace,
-    tick: (now) => { g.items.tick(now); g.games.tick(now); g.events.tick(now); g.blocks.tick(now); },
-    fastTick: (now) => { g.mobs.tick(now); g.stars.tick(now); },
+    tick: (now) => { forget(now); g.items.tick(now); g.games.tick(now); g.events.tick(now); g.blocks.tick(now); },
+    fastTick: (now) => { g.mobs.tick(now); g.hazards.tick(now); g.stars.tick(now); },
     save: g.guilds.save,
   };
 }
