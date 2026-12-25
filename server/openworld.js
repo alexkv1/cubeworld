@@ -252,18 +252,19 @@ export class OpenWorld {
   }
   loadAround(x, r, onDrops) { for (let cx = columnOf(x) - r; cx <= columnOf(x) + r; cx++) this.load(cx, onDrops); }
 
-  // Everything but the tiles, sorted by column.
-  extras(drops) {
+  // Everything but the tiles, sorted by column. `only`: skip the other columns.
+  extras(drops, only = null) {
+    const wanted = only && new Set(only.map((c) => c && c.cx)), here = (x) => !wanted || wanted.has(columnOf(x));
     const all = new Map(), of = (x) => { const cx = columnOf(x); let e = all.get(cx); if (!e) all.set(cx, e = {}); return e; };
-    for (const t of this.trees) (of(t.x).trees ||= []).push(without(t));
-    for (const l of this.locks) (of(l.x).locks ||= []).push(without(l));
-    for (const kind of ['signs', 'doors', 'tiles']) for (const k in this[kind]) (of(parseInt(k, 10))[kind] ||= {})[k] = this[kind][k];
-    for (const d of drops) (of(d.x).drops ||= []).push(without(d));
+    for (const t of this.trees) if (here(t.x)) (of(t.x).trees ||= []).push(without(t));
+    for (const l of this.locks) if (here(l.x)) (of(l.x).locks ||= []).push(without(l));
+    for (const kind of ['signs', 'doors', 'tiles']) for (const k in this[kind]) if (here(parseInt(k, 10))) (of(parseInt(k, 10))[kind] ||= {})[k] = this[kind][k];
+    for (const d of drops) if (here(d.x)) (of(d.x).drops ||= []).push(without(d));
     return all;
   }
   // The columns that differ from what is stored: [[column, its extras], …]
   unsaved(drops, only = null) {
-    const all = this.extras(drops), out = [];
+    const all = this.extras(drops, only), out = [];
     for (const c of only || this.columns.values()) {
       if (!c) continue;
       const e = all.get(c.cx), text = e ? JSON.stringify(e) : EMPTY;

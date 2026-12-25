@@ -66,6 +66,7 @@ export function makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot, treeV
       ws.column = cx; if (cx === null) return;
       if (!this.people.has(cx)) this.people.set(cx, new Set());
       this.people.get(cx).add(ws);
+      (this.world.columns.get(cx).guests ||= new Set()).add(ws); // until the column is stored
     }
     sendColumn(ws, c) {
       const here = (e) => columnOf(e.x) === c.cx, [fg, bg] = this.world.packed(c), w = this.world;
@@ -92,15 +93,29 @@ export function makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot, treeV
     // --- saving ------------------------------------------------------------------------
     // What needs storing is found by comparing, so changes needn't be reported.
     markDirty() {}
+    // Store columns, and with them everybody who was there since the last time,
+    // even if they have gone far away: a crash can't copy what they dropped,
+    // picked up or built.
+    storeAll(columns) {
+      const people = new Set();
+      try {
+        for (const [c, extras] of this.world.unsaved(this.drops.values(), columns)) {
+          this.world.store(c, extras);
+          for (const d of [-1, 0, 1]) { // reach goes a little into the next column
+            const { guests } = this.world.columns.get(c.cx + d) || {}; if (!guests) continue;
+            for (const p of guests) { people.add(p); if (p.column !== c.cx + d) guests.delete(p); }
+          }
+        }
+      } finally { for (const p of people) if (p.profile) saveProfile(p.profile); }
+    }
     // Store the surroundings of one player, or everything.
     save(ws = null) {
       const near = ws && [-1, 0, 1].map((d) => this.world.columns.get(columnOf(ws.player.pos[0]) + d));
-      try { for (const [c, extras] of this.world.unsaved(this.drops.values(), near)) this.world.store(c, extras); }
+      try { this.storeAll(near); }
       catch (e) { console.error('save the open world', e.message); }
       for (const c of ws ? this.nearby(ws.player.pos[0]) : this.members) if (c.profile) saveProfile(c.profile);
     }
-    // A few columns at a time, so saving never holds up the game. Players nearby
-    // are saved with them: a crash can't duplicate what they picked up or built.
+    // A few columns at a time, so saving never holds up the game.
     tick(now) {
       if (now - this.tidiedAt > SAVE_EVERY) { this.tidiedAt = now; this.tidy(now); }
       else if (now - this.checkedAt > SAVE_EVERY && !this.queue.length) {
@@ -109,13 +124,8 @@ export function makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot, treeV
         for (const ws of this.members) this.remember(ws);
       }
       if (this.queue.length) {
-        const batch = this.queue.splice(0, SAVE_BATCH), people = new Set();
-        try {
-          for (const [c, extras] of this.world.unsaved(this.drops.values(), batch)) {
-            this.world.store(c, extras); for (const p of this.nearby(c.cx * 32)) people.add(p);
-          }
-        } catch (e) { console.error('save the open world', e.message); }
-        for (const p of people) if (p.profile) saveProfile(p.profile);
+        try { this.storeAll(this.queue.splice(0, SAVE_BATCH)); }
+        catch (e) { console.error('save the open world', e.message); }
       }
       if (this.shown !== this.members.size) {
         this.shown = this.members.size; const text = JSON.stringify({ t: 'pop', n: this.shown }); for (const c of this.members) sendRaw(c, text);
@@ -126,7 +136,7 @@ export function makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot, treeV
       const gone = new Set();
       for (const c of this.world.columns.values()) { if (c.viewers.size) c.idle = 0; else if (!c.idle) c.idle = now; else if (now - c.idle > IDLE_MS) gone.add(c.cx); }
       if (!gone.size) return;
-      try { for (const [c, extras] of this.world.unsaved(this.drops.values(), [...gone].map((cx) => this.world.columns.get(cx)))) this.world.store(c, extras); }
+      try { this.storeAll([...gone].map((cx) => this.world.columns.get(cx))); }
       catch (e) { console.error('save the open world', e.message); return; } // still in memory: try again later
       this.world.unload(gone);
       for (const [id, d] of this.drops) if (gone.has(columnOf(d.x))) this.drops.delete(id);

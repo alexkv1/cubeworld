@@ -15,17 +15,17 @@ export function makeEvents(g, now = Date.now) {
 
   function entered(ws) {
     const e = current(); if (!e) return;
-    ws.giftAt ||= now() + 45000; // the first gift comes soon after signing in
+    g.memo(ws).giftAt ||= now() + 45000; // the first gift comes soon after signing in, but not after every time
     if (ws.eventSeen !== e.key) { ws.eventSeen = e.key; g.say(ws, `${e.icon} ${e.name} is on! Keep playing and gifts will land near you. Type /event for the rewards.`); }
   }
   // One gift per active player every few minutes; standing still earns nothing.
   function tick(t) {
     const e = current(); if (!e) return;
     for (const ws of g.online()) {
-      const room = ws.roomRef; if (!room || !ws.giftAt || t < ws.giftAt) continue;
-      const [px, py] = ws.player.pos, was = ws.giftFrom; ws.giftAt = next();
+      const room = ws.roomRef, memo = g.memo(ws); if (!room || !memo.giftAt || t < memo.giftAt) continue;
+      const [px, py] = ws.player.pos, was = memo.giftFrom; memo.giftAt = next();
       if (was && Math.abs(was[0] - px) + Math.abs(was[1] - py) < 2) continue;
-      ws.giftFrom = [px, py]; const spot = land(room.world, px, py); if (!spot) continue;
+      memo.giftFrom = [px, py]; const spot = land(room.world, px, py); if (!spot) continue;
       g.spawnDrop(room, 'item', e.gift, 1, spot[0] + 0.5, spot[1] + 0.5); g.broadcast(room, { t: 'fx', k: 'gift', x: spot[0] + 0.5, y: spot[1] + 0.5 });
       g.say(ws, `${e.icon} A ${getItem(e.gift).name} landed near you!`);
     }
