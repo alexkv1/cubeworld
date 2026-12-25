@@ -1,6 +1,7 @@
 // Building blocks for the menus: element builder, line icons, item art, number
 // stepper and dialogs. The looks live in css/dialog.css and css/style.css.
 import { itemIconURL, iconCanvas } from '/js/textures.js';
+import { rarityOf, rarityInfo } from '/shared/items.js';
 
 // h('button.cw-btn.go', { onclick }, 'Buy') builds an element. Text is always
 // added as text, never as HTML, so names and signs from players are safe.
@@ -36,6 +37,7 @@ const PATHS = {
   arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>',
   back: '<path d="M20 12H5M11 6l-6 6 6 6"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
   check: '<path d="M5 12.5l5 5L19 7"/>',
   turn: '<path d="M4 12a8 8 0 1 1 2.5 5.8M4 19v-5h5"/>',
   chat: '<path d="M4 5h16v11H11l-4 4v-4H4z"/>',
@@ -64,6 +66,10 @@ export function chips(options, current, pick) {
   return h('div.chips', { role: 'group' }, options.map(([id, label]) => h('button.chip', { 'aria-pressed': String(id === current), 'data-k': 'chip-' + id, onclick: () => pick(id) }, label)));
 }
 
+// The item's rarity on a dark pill, in the rarity's colour.
+export function rarityTag(id) { const r = rarityInfo(rarityOf(id)); return h('span.tag', { style: { color: r.color } }, r.name); }
+export const rarityColor = (id) => rarityInfo(rarityOf(id)).color;
+
 // − [ 12 ] +  Returns the element; call .set(n) to change it from outside.
 export function stepper({ value = 1, max, label, onChange }) {
   const clamp = (n) => Math.max(1, Math.min(max, Math.floor(n) || 1));
@@ -78,6 +84,13 @@ export function stepper({ value = 1, max, label, onChange }) {
   input.onfocus = () => input.select();
   el.set(value);
   return el;
+}
+
+// The stepper plus "1", "Half" and "All" buttons.
+export function amountPicker(have, label, onChange) {
+  const step = stepper({ value: 1, max: have, label, onChange });
+  const jump = (text, n) => h('button.cw-btn', { onclick: () => step.set(n) }, text);
+  return [step, h('div.thirds', null, jump('1', 1), jump('Half', Math.ceil(have / 2)), jump('All', have))];
 }
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), textarea, select, a[href], [tabindex="0"]';
@@ -105,6 +118,7 @@ export function dialog({ title, icon, body = [], foot = [], size = '', head = tr
     },
   };
   const dismiss = () => d.close();
+  d.dismiss = () => { if (closable) d.close(); };
   const box = h('div.cw-dialog' + (size ? '.' + size : ''), null,
     head && h('div.cw-head', null, icon, h('h1.cw-title', null, title), closable && closeButton(dismiss)),
     h('div.cw-body', null, body), foot.length ? h('div.cw-foot', null, foot) : null);
@@ -116,4 +130,7 @@ export function dialog({ title, icon, body = [], foot = [], size = '', head = tr
   (focus || scrim).focus({ preventScroll: true });
   return d;
 }
+// Escape, for when the focus is somewhere else on the page.
+export function dismissDialog() { if (open.length) open[open.length - 1].dismiss(); }
+export const dialogOpen = () => open.length > 0;
 export function closeDialogs() { while (open.length) open[open.length - 1].close(true); }

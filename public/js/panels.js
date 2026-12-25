@@ -1,0 +1,233 @@
+// The big screens: Inventory, Store, Craft and Wardrobe. Each is built again
+// from the player's profile whenever something it shows changes; swap() keeps
+// the scroll position and the focus.
+import { h, svg, art, gem, price, chips, stepper, closeButton, rarityTag, rarityColor } from '/js/kit.js';
+import { getItem, itemName, SHOP, PACK_BY_ID, COSMETIC_SLOTS, WORLD_LOCK, DIAMOND_LOCK, rarityInfo, seedGrowSeconds, formatDuration, hitsToBreak } from '/shared/items.js';
+import { CRAFTING, SPLICE_LIST } from '/shared/recipes.js';
+import { blockSpecial } from '/shared/blocks.js';
+import { recycleValue } from '/shared/economy.js';
+
+export const WRENCH = 505;
+const WORN = { hat: 'on your head', face: 'on your face', back: 'on your back', hand: 'in your hand', feet: 'on your feet', body: 'over your body' };
+const SLOT_NAMES = { hat: 'Hat', face: 'Face', back: 'Back', hand: 'Hand', feet: 'Feet', body: 'Body' };
+const short = matchMedia('(max-height: 480px)'); // phones held sideways: the chips move into the title bar
+
+function swap(root, ...nodes) {
+  const at = root.contains(document.activeElement) ? document.activeElement.dataset.k : null, had = root.contains(document.activeElement);
+  const tops = new Map([...root.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollTop]));
+  root.replaceChildren(...nodes);
+  for (const el of root.querySelectorAll('[data-scroll]')) el.scrollTop = tops.get(el.dataset.scroll) || 0;
+  if (!had) return;
+  const next = at && root.querySelector(`[data-k="${at}"]:not(:disabled)`);
+  (next || root).focus({ preventScroll: true });
+}
+
+const owned = (hud, id) => hud.profile.inventory[id] || 0;
+const wornIn = (def) => (def.kind === 'tool' ? 'tool' : def.kind === 'cosmetic' ? def.slot : null);
+const isWorn = (hud, id) => { const slot = wornIn(getItem(id)); return !!slot && hud.profile.equipped[slot] === id; };
+const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]);
+const empty = (text, button) => h('div.nothing', null, h('p.cw-text', null, text), button);
+
+// ---------- what an item does, in a sentence or two ----------
+const SPECIAL = {
+  bounce: 'Launches anyone who steps on it high into the air.',
+  worldlock: 'Place it to claim a world. Only you, and players you allow, can build there.',
+  lock: 'Place it to protect the blocks around it.',
+  door: 'Leads to another door or another world. Use the Wrench to set where.',
+  portal: 'Takes you somewhere else when you touch it. Use the Wrench to set where.',
+  gate: 'Only lets in players with access. Use the Wrench to open it for everyone.',
+  sign: 'Shows a message. Use the Wrench to write on it.',
+  spike: 'Hurts anyone who touches it.',
+  checkpoint: 'Players who touch it come back here when they lose.',
+  platform: 'Jump up through it and land on top. Hold down to drop through.',
+};
+function rarities(roll) {
+  const names = [];
+  for (let r = roll.minRarity || 1; r <= roll.maxRarity; r++) names.push(rarityInfo(r).name);
+  return names.length > 2 ? `${names[0]} to ${names[names.length - 1]}` : names.join(' or ');
+}
+function describe(id) {
+  const d = getItem(id);
+  if (d.kind === 'seed') return `Plant it on soil. It grows in ${formatDuration(seedGrowSeconds(id))}.`;
+  if (id === WRENCH) return 'Sets up doors, portals, entrances and signs.';
+  if (d.kind === 'tool') return `Breaks blocks with ${d.power} times the strength of a fist.`;
+  if (d.kind === 'cosmetic') return d.fly ? 'Jump again in mid-air, and hold jump to glide.' : `Worn ${WORN[d.slot]}.`;
+  if (d.kind === 'pack') {
+    const r = PACK_BY_ID[id].roll;
+    if (r.type === 'gems') return `Holds between ${r.min} and ${r.max} gems.`;
+    if (r.type === 'blocks') return `Holds ${r.each} each of ${listed(r.pool.map(itemName))}.`;
+    return r.type === 'seed' ? `Holds ${r.count} random seeds: ${rarities(r)}.` : `Holds 1 random thing to wear: ${rarities(r)}.`;
+  }
+  if (id === DIAMOND_LOCK) return 'Worth 100 World Locks.';
+  const special = SPECIAL[blockSpecial(id)];
+  if (special) return special;
+  const hits = hitsToBreak(id);
+  return d.kind === 'block' ? `Place it in a world. Takes ${hits} ${hits === 1 ? 'punch' : 'punches'} to break.` : d.info || '';
+}
+const about = (hud, id, size) => h('div.about', null,
+  h('div.shown', null, art(id, size)),
+  h('div', null, h('h2', null, itemName(id)), rarityTag(id), h('span.have', null, owned(hud, id) ? `You have ${owned(hud, id).toLocaleString('en')}` : 'You have none')));
+
+// ---------- inventory ----------
+const GROUPS = [
+  ['all', 'All', () => true],
+  ['blocks', 'Blocks', (d) => d.kind === 'block'],
+  ['seeds', 'Seeds', (d) => d.kind === 'seed'],
+  ['wear', 'Clothes', (d) => d.kind === 'cosmetic'],
+  ['tools', 'Tools', (d) => d.kind === 'tool'],
+  ['other', 'Other', (d) => !['block', 'seed', 'cosmetic', 'tool'].includes(d.kind)],
+];
+
+export function renderInventory(hud, root) {
+  const all = Object.keys(hud.profile.inventory).map(Number).filter((id) => owned(hud, id) > 0 && getItem(id)).sort((a, b) => a - b);
+  const groups = GROUPS.filter(([id, , fits]) => id === 'all' || all.some((i) => fits(getItem(i))));
+  if (!groups.some(([id]) => id === hud.invGroup)) hud.invGroup = 'all';
+  const fits = groups.find(([id]) => id === hud.invGroup)[2], items = all.filter((id) => fits(getItem(id)));
+  if (!items.includes(hud.invSel)) hud.invSel = items[0] ?? null;
+  const again = () => renderInventory(hud, root);
+
+  const slot = (id) => {
+    const n = owned(hud, id), worn = isWorn(hud, id);
+    return h('button.cw-slot', {
+      'aria-pressed': String(id === hud.invSel), 'data-k': 'item-' + id, style: { '--rc': rarityColor(id) },
+      title: itemName(id), 'aria-label': `${itemName(id)}, ${n}${worn ? ', equipped' : ''}`,
+      onclick: () => { hud.invSel = id; again(); }, ondblclick: () => primary(hud, id)?.run(),
+    }, art(id, 54), n > 1 && h('span.n', null, n > 9999 ? `${Math.floor(n / 1000)}k` : String(n)), worn && h('span.worn', null, svg('check', 14, { width: 3.6 })));
+  };
+  const jump = (panel, icon, label) => h('button.cw-btn.jump', { onclick: () => hud.openPanel(panel), 'data-k': 'go-' + panel }, art(icon, 26), label);
+  swap(root,
+    h('header', null, art(121, 36), h('h1', null, 'Inventory'),
+      chips(groups.map(([id, label]) => [id, label]), hud.invGroup, (id) => { hud.invGroup = id; again(); }),
+      jump('wardrobe', 601, 'Wardrobe'), jump('craft', WRENCH, 'Craft'), closeButton(() => hud.closeDrawer(), 'Close inventory')),
+    h('div.split', null,
+      h('div.bag', { 'data-scroll': 'bag-' + hud.invGroup }, items.length ? items.map(slot) : empty('Your bag is empty. Break some blocks, or visit the Store.')),
+      hud.invSel !== null && itemDetail(hud, hud.invSel)));
+}
+
+// The green button: what you most likely want to do with this item.
+function primary(hud, id) {
+  const d = getItem(id);
+  if (d.kind === 'block' || d.kind === 'seed' || id === WRENCH || hud.canHold(id)) return { label: 'Hold', run: () => { hud.selectItem(id); hud.closeDrawer(); } };
+  if (wornIn(d)) return { label: isWorn(hud, id) ? 'Take off' : 'Equip', run: () => hud.cb.onEquip(id) };
+  return null;
+}
+function itemDetail(hud, id) {
+  const n = owned(hud, id), act = primary(hud, id);
+  const convert = id === WORLD_LOCK && n >= 100 ? 'Combine 100 into a Diamond Lock' : id === DIAMOND_LOCK ? 'Split 1 into 100 World Locks' : null;
+  return h('aside.detail', null, about(hud, id, 68),
+    h('p.info', null, describe(id)),
+    h('div.acts', null,
+      act && h('button.cw-btn' + (act.label === 'Take off' ? '' : '.go'), { onclick: act.run, 'data-k': 'act' }, act.label),
+      convert && h('button.cw-btn', { onclick: () => hud.cb.onConvert(id), 'data-k': 'convert' }, convert),
+      h('div.halves', null,
+        h('button.cw-btn.warn', { onclick: () => hud.askDrop(id), 'data-k': 'drop' }, svg('drop', 18), 'Drop'),
+        recycleValue(id) > 0 && h('button.cw-btn.recycle', { onclick: () => hud.askRecycle(id), 'data-k': 'recycle' }, svg('recycle', 18), 'Recycle'))));
+}
+
+// ---------- the window around Store, Craft and Wardrobe ----------
+const TABS = [['shop', 'Store', 705], ['craft', 'Craft', WRENCH], ['wardrobe', 'Wardrobe', 601]];
+const SCREENS = { shop: store, craft, wardrobe };
+
+export function renderPanel(hud, root) {
+  const [, title, icon] = TABS.find(([id]) => id === hud.panel);
+  const { filter, body, look } = SCREENS[hud.panel](hud, () => renderPanel(hud, root));
+  root.setAttribute('aria-label', title); root.tabIndex = -1;
+  swap(root, h('div.window.' + look, null,
+    h('header', null,
+      h('div.plain', null, art(icon, 30), h('h1', null, title)),
+      h('nav', { 'aria-label': 'Screens' }, TABS.map(([id, label, item]) => h('button.cw-btn.tab', { 'aria-current': id === hud.panel && 'page', 'aria-label': label, 'data-k': 'tab-' + id, onclick: () => hud.openPanel(id) }, art(item, 30), h('span', null, label)))),
+      short.matches && filter,
+      h('div.gem-pill', null, gem(26), hud.profile.gems.toLocaleString('en')),
+      closeButton(() => hud.closePanel())),
+    h('div.inside', null, body(short.matches ? null : filter))));
+}
+
+// ---------- Store ----------
+const SHELVES = [['blocks', 'Blocks'], ['wear', 'Clothes'], ['packs', 'Packs'], ['seeds', 'Seeds'], ['tools', 'Tools'], ['world', 'World'], ['mech', 'Mechanisms']];
+
+function store(hud, again) {
+  const goods = SHOP.filter((s) => s.cat === hud.shopCat);
+  const cur = goods.find((s) => s.id === hud.shopSel) || goods[0], def = getItem(cur.id), many = def.stack > 1 && def.kind !== 'pack';
+  if (hud.shopSel !== cur.id) { hud.shopSel = cur.id; hud.shopQty = 1; }
+  const pick = (id) => { hud.shopSel = id; hud.shopQty = 1; again(); };
+  const card = (s) => h('button.card', { 'aria-pressed': String(s === cur), 'data-k': 'item-' + s.id, onclick: () => pick(s.id), title: itemName(s.id) },
+    art(s.id, 62), h('span.name', null, itemName(s.id)), h('span.cost', null, s.price.toLocaleString('en')));
+
+  const total = h('div.total', null), action = h('div.buy', null);
+  const count = (n) => {
+    hud.shopQty = n;
+    const cost = cur.price * n, missing = cost - hud.profile.gems;
+    total.replaceChildren('Total', price(cost));
+    action.replaceChildren(missing > 0
+      ? h('div.short', { role: 'status' }, `You need ${missing.toLocaleString('en')} more gems`)
+      : h('button.cw-btn.main', { 'data-k': 'buy', onclick: () => hud.cb.onBuy(cur.id, hud.shopQty) }, 'Buy'));
+  };
+  const amount = many && stepper({ value: hud.shopQty, max: 100, label: 'How many to buy', onChange: count });
+  if (!many) count(1);
+
+  return {
+    look: 'store',
+    filter: chips(SHELVES, hud.shopCat, (id) => { hud.shopCat = id; again(); }),
+    body: (filter) => h('div.split', null,
+      h('div.main', null, filter, h('div.cards', { 'data-scroll': 'store-' + hud.shopCat }, goods.map(card))),
+      h('aside.detail', null, about(hud, cur.id, 96), h('p.info', null, describe(cur.id)), h('div.acts', null, amount, total, action))),
+  };
+}
+
+// ---------- Craft ----------
+function craft(hud, again) {
+  const lacking = (inputs) => inputs.find(([id, n]) => owned(hud, id) < n);
+  const part = ([id, n], i) => [i > 0 && svg('plus', 18), h('div.part', null, art(id, 44), h('div', null, h('div.name', null, itemName(id)),
+    h('div.count' + (owned(hud, id) >= n ? '.ok' : '.low'), null, `${owned(hud, id).toLocaleString('en')} / ${n}`)))];
+  const row = (inputs, [out, n], end) => h('div.recipe', null, h('div.parts', null, inputs.map(part)), svg('arrow', 24),
+    h('div.part.out', null, art(out, 50), h('div', null, h('div.name', null, itemName(out)), n > 1 && h('div.count', null, `×${n}`))), h('div.end', null, end));
+
+  let rows, tip = 'Uses items from your inventory.';
+  if (hud.craftTab === 'splice') {
+    tip = 'Plant one seed, then use the other on the growing tree.';
+    rows = SPLICE_LIST.map((s) => row([[s.a, 1], [s.b, 1]], [s.out, 1], h('div.why', null, svg('clock', 16), `Grows in ${formatDuration(seedGrowSeconds(s.out))}`)));
+  } else {
+    rows = CRAFTING.map((r, i) => {
+      const no = lacking(r.inputs);
+      if (no && hud.craftTab === 'can') return null;
+      return row(r.inputs, r.output, no ? h('div.why', null, `Need ${(no[1] - owned(hud, no[0])).toLocaleString('en')} more ${itemName(no[0])}`)
+        : h('button.cw-btn.go', { 'data-k': 'craft-' + i, 'aria-label': `Craft ${itemName(r.output[0])}`, onclick: () => hud.cb.onCraft(i) }, 'Craft'));
+    }).filter(Boolean);
+    if (!rows.length) rows = [empty('Nothing yet. Collect some blocks and come back.')];
+  }
+  return {
+    look: 'crafting',
+    filter: h('div.filter', null, chips([['craft', 'All recipes'], ['can', 'Can make now'], ['splice', 'Splicing']], hud.craftTab, (id) => { hud.craftTab = id; again(); }), h('span.tip', null, tip)),
+    body: (filter) => h('div.main', null, filter, h('div.recipes', { 'data-scroll': 'craft-' + hud.craftTab }, rows)),
+  };
+}
+
+// ---------- Wardrobe ----------
+function wardrobe(hud, again) {
+  const clothes = Object.keys(hud.profile.inventory).map(Number).filter((id) => owned(hud, id) > 0 && getItem(id)?.kind === 'cosmetic').sort((a, b) => a - b);
+  const slots = COSMETIC_SLOTS.filter((s) => clothes.some((id) => getItem(id).slot === s));
+  if (!slots.includes(hud.wearSlot)) hud.wearSlot = 'all';
+  const shown = clothes.filter((id) => hud.wearSlot === 'all' || getItem(id).slot === hud.wearSlot);
+  const worn = COSMETIC_SLOTS.map((s) => hud.profile.equipped[s]).filter(Boolean);
+
+  const place = (s) => {
+    const id = hud.profile.equipped[s], label = id ? `Take off ${itemName(id)}` : `${SLOT_NAMES[s]}: nothing`;
+    return h('button.place', { 'aria-label': label, title: label, disabled: !id, 'data-k': 'slot-' + s, style: id ? { '--rc': rarityColor(id) } : {}, onclick: () => hud.cb.onEquip(id) }, id ? art(id, 34) : h('i'), h('span', null, SLOT_NAMES[s]));
+  };
+  const card = (id) => {
+    const on = isWorn(hud, id);
+    return h('div.card' + (on ? '.on' : ''), { style: { '--rc': rarityColor(id) } }, art(id, 66), h('span.name', null, itemName(id)), rarityTag(id),
+      h('button.cw-btn' + (on ? '' : '.sel'), { 'data-k': 'wear-' + id, 'aria-label': `${on ? 'Take off' : 'Wear'} ${itemName(id)}`, onclick: () => hud.cb.onEquip(id) }, on ? 'Take off' : 'Wear'));
+  };
+  const visit = h('button.cw-btn.go', { onclick: () => { hud.shopCat = 'wear'; hud.openPanel('shop'); } }, 'Visit the Store');
+  return {
+    look: 'wardrobe',
+    filter: chips([['all', 'All'], ...slots.map((s) => [s, SLOT_NAMES[s]])], hud.wearSlot, (id) => { hud.wearSlot = id; again(); }),
+    body: (filter) => h('div.split', null,
+      h('div.look', null,
+        h('div.stage', null, h('canvas', { id: 'hero', role: 'img', 'aria-label': 'Your character' }), h('button.cw-btn.icon', { 'aria-label': 'Turn around', title: 'Turn around', 'data-k': 'turn', onclick: () => { hud.lookLeft = !hud.lookLeft; } }, svg('turn'))),
+        h('div.places', null, COSMETIC_SLOTS.map(place)),
+        h('button.cw-btn', { disabled: !worn.length, 'data-k': 'strip', onclick: () => worn.forEach((id) => hud.cb.onEquip(id)) }, 'Take everything off')),
+      h('div.main', null, filter, h('div.cards', { 'data-scroll': 'wear-' + hud.wearSlot }, shown.length ? shown.map(card) : empty('You have no clothes yet. Buy some, or open a Clothes Pack.', visit)))),
+  };
+}
