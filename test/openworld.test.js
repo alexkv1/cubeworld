@@ -90,11 +90,66 @@ test('world locks are refused, small locks protect a base, and only a few per pl
   assert.ok(n >= 2 && n <= 5, `${n} locks`); await hoarder.close();
 });
 
-test('nobody can lock or build around the Main Door', async () => {
-  const x = 30, a = await settler('Blocker', x, { [HUGE_LOCK]: 1 }), y = groundAt(x) - 4;
-  const from = a.log.length; assert.ok(!placed(await place(a, x + 2, y, HUGE_LOCK), HUGE_LOCK)); await system(a, from, /Walk at least 60/); await a.close();
-  const b = await settler('Digger', 3, { 6: 5 });
-  assert.ok(!placed(await place(b, 5, groundAt(5) - 1, 6), 6)); await b.close();
+test('the lobby, 60 blocks around the Main Door in every direction, can’t be changed', async () => {
+  const top = groundAt(0), g = (x) => groundAt(x) - 1, W = 6;
+  const p = await settler('Griefer', 58, { [W]: 20, 1006: 3, [SMALL_LOCK]: 2, 40: 1 }), init = p.log.find((m) => m.t === 'init');
+  assert.deepEqual(init.world.lobby, { x0: -60, y0: 0, x1: 60, y1: top + 60 }); assert.deepEqual(init.safe, init.world.lobby);
+  const refused = async (what, re) => { const from = p.log.length; p.send(what); await system(p, from, re); assert.ok(!p.log.slice(from).some((m) => ['block', 'crack', 'tree_spawn', 'lock_add'].includes(m.t)), JSON.stringify(what)); await sleep(1600); };
+  await refused({ t: 'hit', x: 59, y: g(59) + 1, layer: 'fg' }, /lobby can’t be changed. Walk 3 blocks right/);
+  await refused({ t: 'place', x: 60, y: g(60) - 1, item: W, layer: 'fg' }, /lobby/);
+  await refused({ t: 'place', x: 60, y: g(60) - 1, item: W, layer: 'bg' }, /lobby/);
+  await refused({ t: 'plant', x: 59, y: g(59), seed: 1006 }, /lobby/);
+  assert.ok(placed(await place(p, 61, g(61) - 1, W), W), 'one step further, anyone can build');
+  // the strip beside it stays free of locks
+  const from = p.log.length; assert.ok(!placed(await place(p, 61, g(61) - 2, SMALL_LOCK), SMALL_LOCK)); await system(p, from, /at least 73 blocks/); await p.close();
+  for (const [x, ok] of [[72, false], [73, true]]) { const q = await settler(`Edge${x}`, x - 2, { [SMALL_LOCK]: 1 }); assert.equal(placed(await place(q, x, g(x) - 1, SMALL_LOCK), SMALL_LOCK), ok, String(x)); await q.close(); }
+});
+
+test('staff own the lobby: they build it, set it up and close its doors', async () => {
+  const GATE = 144, y = groundAt(20) - 1, s = await settler('Mason', 20, { 6: 5, [STORAGE]: 1, 40: 1, [GATE]: 1, [SMALL_LOCK]: 1 });
+  await s.chat(`/admin ${ADMIN}`); await s.quiet(100);
+  for (const [dx, id] of [[1, 6], [2, STORAGE], [-1, 40], [-2, GATE]]) assert.ok(placed(await place(s, 20 + dx, y - 1, id), id), String(id));
+  await s.opens({ t: 'wrench', x: 19, y: y - 1 }); await s.pressed('ok', { text: 'Welcome' }); await s.quiet(100);
+  const v = await settler('Visitor', 20, { 6: 1 });
+  const read = v.log.length; v.send({ t: 'wrench', x: 19, y: y - 1 }); assert.equal((await v.wait('signtext', read)).text, 'Welcome');
+  for (const x of [18, 19, 21, 22]) for (let i = 0; i < 3; i++) { v.send({ t: 'hit', x, y: y - 1, layer: 'fg' }); await sleep(60); }
+  assert.ok(!v.log.some((m) => m.t === 'crack' || m.t === 'dialog'));
+  const { allowedAt } = await import('../shared/access.js'); assert.equal(allowedAt(v.world, [], 'Visitor', 18, y - 1), false); assert.equal(allowedAt(v.world, [], 'Visitor', 70, y), true);
+  for (let i = 0; i < 6 && s.at(21, y - 1); i++) { s.send({ t: 'hit', x: 21, y: y - 1, layer: 'fg' }); await sleep(180); }
+  assert.equal(s.at(21, y - 1), 0); await v.close(); await s.close();
+});
+
+test('a base that already reaches into the lobby stays, and its owner can take it down', async () => {
+  const x = -62, y = groundAt(x) - 1, W = 6, s = await settler('Oldtimer', -60, { [SMALL_LOCK]: 1, [W]: 3 });
+  await s.chat(`/admin ${ADMIN}`); await s.quiet(100);
+  assert.ok(placed(await place(s, x, y - 1, SMALL_LOCK), SMALL_LOCK)); assert.ok(placed(await place(s, -60, y - 1, W), W)); await s.close(); await sleep(60);
+  const f = profileFile('Oldtimer'), p = JSON.parse(fs.readFileSync(f)); p.role = 'player'; fs.writeFileSync(f, JSON.stringify(p));
+  const o = await Player.join(server, 'Oldtimer', 'OPENWORLD'), hit = async (hx, hy) => { for (let i = 0; i < 8; i++) { o.send({ t: 'hit', x: hx, y: hy, layer: 'fg' }); await sleep(150); } return o.at(hx, hy); };
+  assert.equal(o.at(x, y - 1), SMALL_LOCK); assert.notEqual(await hit(-60, y + 1), 0, 'not the land'); assert.ok(!placed(await place(o, -60, y - 2, W), W), 'nothing new');
+  assert.equal(await hit(-60, y - 1), 0, 'what they built'); assert.equal(await hit(x, y - 1), 0, 'and the lock'); await o.close();
+});
+
+test('pits from before the lobby was protected are filled once, and what was built stays', () => {
+  const w = new OpenWorld(), c = w.load(0), top = groundAt(20), dir = path.join(process.env.WORLDS_DIR, 'open'), file = path.join(dir, '0.json');
+  for (let y = top; y < top + 12; y++) for (const x of [20, 21, 25, 26]) w.set(x, y, 0);
+  w.set(25, top + 5, 6, 'bg'); w.set(20, top - 1, 6); w.set(28, top + 3, 0);
+  const [fg, bg] = w.packed(c), lock = { x: 30, y: top, x0: 28, x1: 31, y0: top - 2, y1: top + 4, owner: 'A', type: 'small' };
+  const load = (v) => { fs.writeFileSync(file, JSON.stringify({ v, fg, bg, extras: { locks: [lock] } })); const n = new OpenWorld(); n.load(0); return n; };
+  const old = load(2), now = load(3); fs.rmSync(file); land.loadAround(20, 1, () => {});
+  for (let y = top; y < top + 12; y++) for (const x of [20, 21]) { assert.equal(old.get(x, y), land.get(x, y)); assert.equal(now.get(x, y), 0, 'staff may dig rooms'); }
+  assert.equal(old.get(25, top + 5), 0, 'a room with a wall'); assert.equal(old.get(20, top - 1), 6, 'a house'); assert.equal(old.get(28, top + 3), 0, 'inside a lock');
+});
+
+test('you can walk out of the lobby both ways, and find a tree there', () => {
+  for (const way of [1, -1]) {
+    let tree = 0;
+    for (let x = 0; Math.abs(x) <= 75; x += way) {
+      land.loadAround(x, 1, () => {}); const open = (y) => !isSolid(land.get(x, y));
+      if (Math.abs(x) <= 61) { assert.ok(Math.abs(groundAt(x) - groundAt(x - way)) <= 2, `step at ${x}`); for (const up of [1, 2, 3]) assert.ok(open(groundAt(x) - up) || (up === 1 && open(groundAt(x) - 2)), `wall at ${x}`); assert.ok(!open(groundAt(x)) || x === 0, `hole at ${x}`); }
+      else if (land.get(x, groundAt(x) - 1, 'bg') === 5) tree ||= Math.abs(x);
+    }
+    assert.ok(tree && tree < 70, `first tree at ${tree}`);
+  }
 });
 
 test('players far apart do not hear each other, and meet when one travels to the other', async () => {

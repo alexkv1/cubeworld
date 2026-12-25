@@ -17,7 +17,7 @@ import { HUD } from '/js/ui.js';
 import { Features } from '/js/features.js';
 import { hitsToBreak, getItem, isSeedId, FIST, WRENCH } from '/shared/items.js';
 import { getBlockDef, isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
-import { allowedAt, barredFrom, wallsFor, inside, lockArea, lockInWay } from '/shared/access.js';
+import { allowedAt, barredFrom, wallsFor, inside, lockArea, lockInWay, nearDoor } from '/shared/access.js';
 
 let TILE = 50; // tile size in CSS pixels; smaller on phones, see resize()
 const REACH = 5;
@@ -74,7 +74,7 @@ class Game {
     this.cam = { x: 0, y: 0, w: 0, h: 0, TILE };
     this.locks = [];
     const staff = () => this.player.role === 'mod' || this.player.role === 'admin';
-    this.player.canPass = (x, y) => staff() || allowedAt(this.world, this.locks, this.myName, x, y);
+    this.player.staff = staff; this.player.canPass = (x, y) => staff() || allowedAt(this.world, this.locks, this.myName, x, y);
     this.player.wallsAt = (pos) => (staff() ? [] : wallsFor(this.locks, this.myName, pos)); // areas I'm kept out of
     this.aim = null; // { tx, ty, layer, inReach, tree }
     this.breakKey = null; this.breakAcc = 0; this.breakTimer = 0;
@@ -288,7 +288,7 @@ class Game {
   }
 
   // The part around a shared world's door that nobody can change.
-  isSafe(x, y) { const a = this.safe; return !!a && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1; }
+  isSafe(x, y) { const a = this.safe; return !!a && !this.player.staff() && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1; }
   // Is this tile free for the held block? A solid block can't go where you stand.
   canPlace(tx, ty, d) {
     const layer = this.layerMod(), p = this.player;
@@ -553,7 +553,7 @@ class Game {
         jumpHeld: this.keys.has('Space') || this.keys.has('KeyW') || this.keys.has('ArrowUp'),
       };
       this.player.advance(dt, input);
-      this.hud.tips.walked(this.player.x, this.safe);
+      this.hud.walked(this.player.x, this.player.y, this.world.lobby || this.safe);
       if (this.hud.signOpen && Math.hypot(this.player.x - this.reading[0] - 0.5, this.player.y - this.reading[1] - 1) > 3) this.hud.hideSign(); // walked away
       if (this.world.columns) this.hud.showDistance(this.player.x - this.spawnPoint[0]);
       this.updateCamera();
@@ -631,7 +631,7 @@ class Game {
     if (rows < this.vh) { ctx.fillStyle = '#10122c'; ctx.fillRect(0, rows, this.vw, this.vh - rows); }
     this.world.draw(ctx, cam, this.dpr, time);
     this.features.drawTiles(ctx, cam, this.dpr);
-    this.drawLocks(ctx, cam);
+    this.drawLobby(ctx, cam); this.drawLocks(ctx, cam);
     this.entities.drawTrees(ctx, cam);
     this.entities.drawDrops(ctx, cam);
     this.features.drawPets(ctx, cam, time, this.dpr);
@@ -672,6 +672,29 @@ class Game {
     this.hud.showHealth(p.hp);
   }
 
+  // Where the lobby of the wilderness ends: a dashed line down each side of it,
+  // with a sign at the height of the view.
+  drawLobby(ctx, cam) {
+    const a = this.world.lobby; if (!a) return;
+    const X = (x) => Math.round((x - cam.x) * TILE + cam.w / 2), Y = (y) => Math.round((y - cam.y) * TILE + cam.h / 2);
+    const top = Math.max(-20, Y(a.y0)), bottom = Math.min(cam.h + 20, Y(a.y1 + 1)); if (bottom < 0 || top > cam.h) return;
+    ctx.save(); ctx.setLineDash([12, 9]); ctx.lineCap = 'round';
+    const line = (x0, y0, x1, y1) => { for (const [color, width] of [['rgba(12,36,48,0.55)', 6], ['#ffd640', 3]]) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); } };
+    if (Y(a.y1 + 1) < cam.h + 4) line(Math.max(-20, X(a.x0)), bottom, Math.min(cam.w + 20, X(a.x1 + 1)), bottom);
+    for (const [edge, out] of [[a.x0, -1], [a.x1 + 1, 1]]) {
+      const x = X(edge); if (x < -260 || x > cam.w + 260) continue;
+      line(x, top, x, bottom); ctx.setLineDash([]);
+      const y = Math.max(top + 16, Math.min(bottom - 50, Math.round(cam.h * 0.22))); ctx.font = '800 14px Nunito, system-ui, sans-serif'; ctx.textAlign = 'left';
+      for (const [text, side, color] of [['Lobby', -out, '#ffd640'], ['Dig and build', out, '#7ee08f']]) {
+        const w = Math.ceil(ctx.measureText(text).width) + 24, left = side < 0 ? x - 12 - w : x + 12;
+        ctx.fillStyle = 'rgba(12,36,48,0.86)'; ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(left, y, w, 30, 15); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.fillText(text, left + 12, y + 20);
+      }
+      ctx.setLineDash([12, 9]);
+    }
+    ctx.restore();
+  }
+
   // Every lock shows its border and owner. The squares inside, and those a held
   // lock would protect, only show while you hold a lock or the Wrench.
   drawLocks(ctx, cam) {
@@ -687,7 +710,7 @@ class Game {
     }
     if (!lock || !this.aim || !this.aim.inReach) return;
     const { tx, ty } = this.aim, area = lockArea(tx, ty, lock.lockR), w = this.world;
-    const ok = this.canPlace(tx, ty, held) && !lockInWay(w, this.locks, this.myName, area) && !(w.open && Math.abs(tx - this.spawnPoint[0]) < w.noLocks);
+    const ok = this.canPlace(tx, ty, held) && !lockInWay(w, this.locks, this.myName, area) && !(w.noLocks && nearDoor(area, w.noLocks));
     this.drawArea(ctx, cam, area, ok ? '255,214,64' : '255,60,60', true, [8, 6]);
   }
   // -> was any of it on the screen?

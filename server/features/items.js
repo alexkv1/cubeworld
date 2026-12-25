@@ -18,7 +18,7 @@ export function makeItems(g) {
       case 'spray': {
         const t = room.world.trees.find((q) => q.x === x && q.y === y);
         if (!t || !g.near(ws, x, y)) return g.say(ws, 'Use the spray on a growing tree.');
-        if (!g.canBuildAt(ws, x, y)) return g.say(ws, 'This area is locked.');
+        if (!g.canBuildAt(ws, x, y)) return g.say(ws, g.lockedText(ws, x, y));
         if (Date.now() - t.planted >= t.growSeconds * 1000) return g.say(ws, 'This tree is already grown.');
         t.planted -= d.seconds * 1000; eat(); room.markDirty();
         g.broadcast(room, { t: 'tree_update', ...g.treeView(t) }); g.broadcast(room, { t: 'fx', k: 'spray', x: x + 0.5, y: y + 0.5 });
