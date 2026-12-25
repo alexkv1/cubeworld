@@ -15,6 +15,8 @@ import { makeGames } from './games.js';
 import { makeEvents } from './events.js';
 import { makeMobs } from './mobs.js';
 import { makeJobs } from './jobs.js';
+import { makeFurnace } from './furnace.js';
+import { makeStars } from './stars.js';
 import { makeSetup } from './setup.js';
 
 export function makeFeatures(core) {
@@ -39,7 +41,7 @@ export function makeFeatures(core) {
   g.dialogs = makeDialogs(core.send);
   g.trade = makeTrade(g); g.social = makeSocial(g); g.worlds = makeWorlds(g); g.blocks = makeBlocks(g);
   g.items = makeItems(g); g.progress = makeProgress(g); g.guilds = makeGuilds(g, core.dataDir);
-  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.setup = makeSetup(g);
+  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.furnace = makeFurnace(g); g.stars = makeStars(g); g.setup = makeSetup(g);
   g.track = (ws, stat, n = 1) => { g.progress.track(ws, stat, n); g.guilds.track(ws, stat, n); };
 
   g.menu = (ws, what) => {
@@ -64,11 +66,11 @@ export function makeFeatures(core) {
       strike: (ws, m) => (m.mob === undefined ? g.games.strike(ws, m.id) : g.mobs.strike(ws, m.mob)),
       worldlist: (ws) => g.worlds.sendList(ws),
     },
-    command: (ws, cmd, parts, rest) => (cmd === 'event' && (g.events.open(ws), true)) || g.mobs.command(ws, cmd, parts) || g.social.command(ws, cmd, parts, rest) || g.worlds.command(ws, cmd, parts) || g.guilds.command(ws, cmd, parts, rest),
+    command: (ws, cmd, parts, rest) => (cmd === 'event' && (g.events.open(ws), true)) || g.mobs.command(ws, cmd, parts) || g.stars.command(ws, cmd) || g.social.command(ws, cmd, parts, rest) || g.worlds.command(ws, cmd, parts) || g.guilds.command(ws, cmd, parts, rest),
     refuseEntry: g.worlds.refuse,
     // extra fields for the 'init' message; replaces the private tile data
     initFields: (room) => ({ tiles: g.blocks.publicTiles(room.world), meta: g.worlds.publicMeta(room.world) }),
-    entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); g.mobs.entered(ws); },
+    entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); g.mobs.entered(ws); g.stars.entered(ws); },
     left: (ws) => { g.trade.leave(ws); g.items.stop(ws); g.games.leave(ws); if (ws.dialog) g.dialogs.close(ws); },
     holds: g.blocks.holds,
     placed: g.blocks.placed,
@@ -80,9 +82,9 @@ export function makeFeatures(core) {
     hears: g.social.hears,
     cleanChat: g.cleanChat,
     busy: (ws) => !!ws.trade,
-    moved: g.games.moved, stopRace: g.games.stopRace,
+    moved: (ws) => { g.games.moved(ws); g.progress.explored(ws); }, stopRace: g.games.stopRace,
     tick: (now) => { g.items.tick(now); g.games.tick(now); g.events.tick(now); g.blocks.tick(now); },
-    fastTick: g.mobs.tick,
+    fastTick: (now) => { g.mobs.tick(now); g.stars.tick(now); },
     save: g.guilds.save,
   };
 }

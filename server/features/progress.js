@@ -7,6 +7,7 @@ const DAY = 86400000;
 const QUESTS = [
   ['break', 'Break blocks', 150], ['place', 'Place blocks', 100], ['plant', 'Plant seeds', 15], ['harvest', 'Harvest trees', 12],
   ['splice', 'Splice seeds', 3], ['fish', 'Catch fish', 4], ['provide', 'Collect from machines or animals', 4], ['craft', 'Craft items', 5], ['slay', 'Defeat monsters', 12],
+  ['ore', 'Mine ore', 25], ['smelt', 'Smelt or make things at a Furnace', 10], ['star', 'Help break a fallen star in the wilderness', 1],
 ];
 // [stat, goal, name, gems, tokens]
 const ACHIEVEMENTS = [
@@ -17,12 +18,16 @@ const ACHIEVEMENTS = [
   ['fish', 1, 'First Catch', 30, 0], ['fish', 100, 'Angler', 600, 2], ['trade', 1, 'Trader', 50, 0], ['trade', 50, 'Merchant', 600, 2],
   ['race', 1, 'Runner', 50, 0], ['race', 100, 'Speedster', 500, 2], ['battle', 1, 'Fighter', 50, 0], ['battle', 25, 'Champion', 500, 2], ['gift', 25, 'Gift Hunter', 200, 1],
   ['slay', 10, 'Monster Hunter', 60, 0], ['slay', 500, 'Cave Guardian', 800, 3], ['boss', 1, 'King Slayer', 300, 2],
+  ['ore', 25, 'Prospector', 60, 0], ['ore', 1000, 'Ore Baron', 1000, 3], ['smelt', 10, 'Blacksmith', 80, 0], ['smelt', 500, 'Forge Master', 900, 3],
+  ['deep', 40, 'Caver', 100, 0], ['deep', 95, 'Core Diver', 500, 2], ['far', 500, 'Explorer', 100, 0], ['far', 5000, 'Trailblazer', 1200, 4], ['star', 1, 'Star Catcher', 150, 1], ['star', 25, 'Stargazer', 1500, 5],
   ['doctor', 1, 'First Aid', 40, 0], ['doctor', 40, 'Chief Surgeon', 800, 3], ['cook', 1, 'Kitchen Helper', 40, 0], ['cook', 40, 'Master Chef', 800, 3],
   ['vend', 10, 'Shopper', 100, 0], ['friend', 1, 'Friendly', 50, 0], ['friend', 20, 'Popular', 500, 2], ['craft', 50, 'Crafter', 200, 1],
   ['quest', 10, 'Reliable', 300, 2], ['quest', 100, 'Devoted', 2500, 10], ['days', 7, 'Regular', 300, 2], ['days', 30, 'Veteran', 1500, 8],
 ];
-const VERB = { break: 'Break %n blocks', place: 'Place %n blocks', harvest: 'Harvest %n trees', splice: 'Splice %n times', fish: 'Catch %n fish', trade: 'Finish %n trades', slay: 'Defeat %n monsters', boss: 'Defeat the Slime King', doctor: 'Treat %n patients', cook: 'Cook %n orders', race: 'Finish %n races', battle: 'Win %n battles', gift: 'Open %n gifts', vend: 'Buy from vending machines %n times', friend: 'Make %n friends', craft: 'Craft %n times', quest: 'Finish %n daily quests', days: 'Play on %n days' };
-const describe = (k, n) => VERB[k].replace('%n', n === 1 ? '1' : n.toLocaleString('en-US')).replace(/1 (blocks|trees|times|trades|friends|days|races|battles|gifts|patients|orders)/, (_, w) => '1 ' + w.slice(0, -1));
+const VERB = { break: 'Break %n blocks', place: 'Place %n blocks', harvest: 'Harvest %n trees', splice: 'Splice %n times', fish: 'Catch %n fish', trade: 'Finish %n trades', slay: 'Defeat %n monsters', boss: 'Defeat the Slime King', ore: 'Mine %n ores', smelt: 'Use a Furnace %n times', deep: 'Go %n blocks deep in the wilderness', far: 'Walk %n blocks from the Main Door in the wilderness', star: 'Help break %n fallen stars', doctor: 'Treat %n patients', cook: 'Cook %n orders', race: 'Finish %n races', battle: 'Win %n battles', gift: 'Open %n gifts', vend: 'Buy from vending machines %n times', friend: 'Make %n friends', craft: 'Craft %n times', quest: 'Finish %n daily quests', days: 'Play on %n days' };
+const describe = (k, n) => VERB[k].replace('%n', n === 1 ? '1' : n.toLocaleString('en-US')).replace(/1 (blocks|trees|times|trades|friends|days|races|battles|gifts|patients|orders|ores|fallen stars)/, (_, w) => '1 ' + w.slice(0, -1));
+
+const GOALS = {}, NAMES = {}; for (const [k, n, name] of ACHIEVEMENTS) { (GOALS[k] ||= []).push(n); NAMES[k + n] = name; }
 
 export function makeProgress(g) {
   const today = () => Math.floor(Date.now() / DAY);
@@ -58,6 +63,13 @@ export function makeProgress(g) {
       if (ws.roomRef) g.broadcast(ws.roomRef, { t: 'emote', id: ws.player.id, icon: '🏆' });
     }
     if (changed) g.refresh(ws);
+  }
+
+  // How deep and how far a player has been in the wilderness. Called for every move.
+  function explored(ws) {
+    const w = ws.roomRef && ws.roomRef.world; if (!w || !w.open || ws.player.ghost) return;
+    const [x, y] = ws.player.pos, s = (ws.profile.stats ||= {}), far = Math.floor(Math.abs(x - w.spawn.x)), deep = Math.floor(y - w.surfaceAt(Math.floor(x)));
+    for (const [k, v] of [['far', far], ['deep', deep]]) if (v > (s[k] || 0)) { s[k] = v; if (GOALS[k].some((n) => n <= v && !(ws.profile.badges || []).includes(NAMES[k + n]))) check(ws, k); }
   }
 
   // First world visit of the day: a bonus that grows over a seven-day streak.
@@ -109,5 +121,5 @@ export function makeProgress(g) {
       p.slots = n + SLOT_STEP; g.refresh(ws); g.say(ws, `Your backpack now has ${p.slots} slots.`);
     });
   }
-  return { track, daily, openQuests, openAchievements, openTokens, openBackpack, done: (p) => (p.badges || []).length };
+  return { track, explored, daily, openQuests, openAchievements, openTokens, openBackpack, done: (p) => (p.badges || []).length };
 }

@@ -2,7 +2,7 @@
 // to get the item with gems (store, block packs, crafting from those), so no
 // buy-then-recycle loop can make a profit.
 import { ITEMS, SHOP, PACKS, getItem } from './items.js';
-import { CRAFTING } from './recipes.js';
+import { CRAFTING, SMELTING } from './recipes.js';
 import { blockSpecial } from './blocks.js';
 
 const cost = {}; // item id -> cheapest price in gems, when it can be bought at all
@@ -12,7 +12,7 @@ for (const s of SHOP) if (ITEMS[s.id].kind !== 'pack') offer(s.id, s.price);
 for (const p of PACKS) if (p.roll.type === 'blocks') for (const id of p.roll.pool) offer(id, p.price / (p.roll.pool.length * p.roll.each));
 for (let changed = true; changed;) {
   changed = false;
-  for (const { inputs, output: [id, n] } of CRAFTING) {
+  for (const { inputs, output: [id, n] } of [...CRAFTING, ...SMELTING]) {
     const total = inputs.reduce((sum, [input, count]) => sum + (cost[input] ?? Infinity) * count, 0);
     if (offer(id, total / n)) changed = true;
   }

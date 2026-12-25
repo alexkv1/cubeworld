@@ -223,11 +223,14 @@ export const COLLECTOR   = machine('Item Magnet', 'collector', 'collector', { li
 // jobs, see server/features/jobs.js
 export const CLINIC = machine('Clinic Bed', 'clinic', 'clinic');
 export const STOVE = machine('Stove', 'stove', 'stove', { light: true });
+export const FURNACE = machine('Furnace', 'furnace', 'furnace', { light: true });
+export const ORE = { coal: 98, iron: 99, gold: 100, diamond: 101, ruby: 102, emerald: 103, lapis: 104, amethyst: 105 };
+export const isOre = (id) => id >= ORE.coal && id <= ORE.amethyst;
 export const WEATHER_KIND = {
   [WEATHER_NIGHT]: 'night', [WEATHER_RAIN]: 'rain', [WEATHER_SNOW]: 'snow', [WEATHER_SUNSET]: 'sunset', [WEATHER_SPACE]: 'space',
 };
 // Specials whose dialog opens when you press Up in front of them.
-export const DIALOG_SPECIALS = new Set(['vending', 'display', 'storage', 'donation', 'mailbox', 'bulletin', 'passdoor', 'racestart', 'racefinish', 'battle', 'mannequin', 'collector', 'clinic', 'stove']);
+export const DIALOG_SPECIALS = new Set(['vending', 'display', 'storage', 'donation', 'mailbox', 'bulletin', 'passdoor', 'racestart', 'racefinish', 'battle', 'mannequin', 'collector', 'clinic', 'stove', 'furnace']);
 
 export const MAX_BLOCK_ID = BLOCKS.length - 1;
 

@@ -1,6 +1,8 @@
 // Splicing (Growtopia-style: two seeds -> a new seed) and crafting
 // (Cubic-Castles-style: materials -> item). Shared by server and browser.
-import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE, GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, SLIME_CROWN, BONE_SWORD } from './items.js';
+import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE, GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, SLIME_CROWN, BONE_SWORD,
+  IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, FIREWORK, SPRAY, SUPER_SPRAY } from './items.js';
+import { ORE, FURNACE } from './blocks.js';
 
 // --- splicing ------------------------------------------------------------
 // Combine two different seeds to discover a new seed. Keyed by the sorted
@@ -97,6 +99,9 @@ export const SPLICE_LIST = SPLICE_DEFS.map(([a, b, out]) => ({
 // inputs consumed -> output produced (optionally also costs gems).
 export const CRAFTING = [
   { inputs: [[5, 1]], output: [6, 4] },                 // 1 log -> 4 planks
+  { inputs: [[4, 20], [ORE.coal, 5]], output: [FURNACE, 1] }, // cobble + coal -> furnace
+  { inputs: [[6, 8], [5, 4]], output: [501, 1] },       // planks + logs -> wood pickaxe
+  { inputs: [[3, 20], [6, 6]], output: [502, 1] },      // stone + planks -> stone pickaxe
   { inputs: [[6, 4]], output: [39, 1] },                // 4 planks -> door
   { inputs: [[6, 6]], output: [40, 1] },                // 6 planks -> sign
   { inputs: [[4, 4]], output: [11, 4] },                // 4 cobble -> 4 stone bricks
@@ -118,4 +123,26 @@ export const CRAFTING = [
   { inputs: [[GEL, 20], [13, 4]], output: [SLIME_CROWN, 1] },     // gel + gold -> wakes the boss
   { inputs: [[EGG, 3], [MILK, 1]], output: [OMELETTE, 1] },
   { inputs: [[EGG, 2], [MILK, 2], [113, 1]], output: [CAKE, 1] }, // eggs, milk, hay
+];
+
+// --- at a Furnace (server/features/furnace.js) -----------------------------
+// Each step needs ore from further down than the one before.
+export const SMELTING = [
+  { tab: 'smelt', inputs: [[ORE.iron, 2], [ORE.coal, 1]], output: [IRON_BAR, 1], xp: 2 },
+  { tab: 'smelt', inputs: [[ORE.gold, 2], [ORE.coal, 1]], output: [GOLD_BAR, 1], xp: 4 },
+  { tab: 'smelt', inputs: [[8, 2], [ORE.coal, 1]], output: [10, 4], xp: 1 },      // sand -> glass
+  { tab: 'smelt', inputs: [[106, 4], [ORE.coal, 1]], output: [9, 6], xp: 1 },     // clay -> brick
+  { tab: 'gear', inputs: [[IRON_BAR, 8], [6, 4]], output: [IRON_SWORD, 1], xp: 20 },
+  { tab: 'gear', inputs: [[IRON_BAR, 14]], output: [IRON_ARMOR, 1], xp: 25 },
+  { tab: 'gear', inputs: [[IRON_BAR, 12], [6, 4]], output: [503, 1], xp: 25 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 6], [ORE.ruby, 10], [STINGER, 5]], output: [RUBY_SWORD, 1], xp: 60 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 8], [ORE.emerald, 14]], output: [EMERALD_ARMOR, 1], xp: 70 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 6], [ORE.diamond, 10]], output: [504, 1], xp: 80 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 10], [ORE.diamond, 16], [MAGMA_CORE, 6]], output: [DIAMOND_SWORD, 1], xp: 120 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 14], [ORE.diamond, 24], [FROST_SHARD, 10]], output: [DIAMOND_ARMOR, 1], xp: 140 },
+  { tab: 'gear', inputs: [[DIAMOND_SWORD, 1], [STAR_SHARD, 20], [MAGMA_CORE, 12]], output: [STAR_SWORD, 1], xp: 300 },
+  { tab: 'other', inputs: [[ORE.amethyst, 3], [GLOW_CAP, 1]], output: [POTION, 2], xp: 5 },
+  { tab: 'other', inputs: [[ORE.lapis, 2], [ORE.coal, 1]], output: [FIREWORK, 3], xp: 2 },
+  { tab: 'other', inputs: [[ORE.lapis, 6], [2, 10]], output: [SPRAY, 2], xp: 4 },
+  { tab: 'other', inputs: [[STAR_SHARD, 2], [ORE.emerald, 2]], output: [SUPER_SPRAY, 1], xp: 10 },
 ];

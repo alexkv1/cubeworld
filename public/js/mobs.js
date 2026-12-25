@@ -5,7 +5,9 @@ import { drawMob } from '/js/art/mobs.js';
 import { play } from '/js/sound.js';
 
 const DELAY = 0.13, FONT = 'Nunito, system-ui, sans-serif';
-const COLOR = { slime: '#58c94e', bat: '#a47ae6', shroom: '#e8584a', bones: '#f2ecdc', king: '#36b88a' };
+const COLOR = { slime: '#58c94e', bat: '#a47ae6', shroom: '#e8584a', bones: '#f2ecdc', king: '#36b88a', frost: '#8fdcff', scorp: '#d08a3a', magma: '#ff7a2a', star: '#ffe06a' };
+
+const LEVEL = ['#d8ecf4', '#ffe06a', '#ff9f43', '#ff5a6a']; // the stronger, the redder
 
 export class Mobs {
   constructor(game) { this.game = game; this.clear(); }
@@ -14,7 +16,7 @@ export class Mobs {
   // Returns true if the message was one of ours.
   onMessage(m) {
     switch (m.t) {
-      case 'mob': this.all.set(m.id, { kind: m.k, k: MOBS[m.k], x: m.x, y: m.y, hp: m.hp, face: 1, path: [{ t: this.t, x: m.x, y: m.y }], born: this.t, hurt: 0, shown: 0, phase: (m.id * 0.37) % 2 }); return true;
+      case 'mob': this.all.set(m.id, { kind: m.k, k: MOBS[m.k], x: m.x, y: m.y, hp: m.hp, lv: m.lv || 0, max: m.max || MOBS[m.k].hp, face: 1, path: [{ t: this.t, x: m.x, y: m.y }], born: this.t, hurt: 0, shown: 0, phase: (m.id * 0.37) % 2 }); return true;
       case 'mobs': for (const [id, x, y, face] of m.m) { const e = this.all.get(id); if (!e) continue; const last = e.path[e.path.length - 1]; if (Math.abs(x - last.x) + Math.abs(y - last.y) > 3) e.path.length = 0; else if (this.t - last.t > 0.2) e.path.push({ t: this.t - 0.066, x: last.x, y: last.y }); e.path.push({ t: this.t, x, y }); if (e.path.length > 16) e.path.shift(); e.face = face; } return true;
       case 'mobhit': {
         const e = this.all.get(m.id); if (!e) return true; e.hp = m.hp; e.hurt = 0.14; e.shown = 4; play('smack');
@@ -65,7 +67,8 @@ export class Mobs {
       if (x < -r || y < -T || x > cam.w + r || y > cam.h + (e.k.h + 1) * T) continue;
       ctx.globalAlpha = Math.min(1, (this.t - e.born) * 3);
       drawMob(ctx, e.kind, x, y, T, e.face, time + e.phase, { air: e.airT > 0, moving: e.moving }, e.hurt > 0, res); ctx.globalAlpha = 1;
-      if (e.shown > 0 && !e.k.boss) bar(ctx, x - T * 0.42, y - e.k.h * T - 13, T * 0.84, 7, e.hp / e.k.hp, '#ff5a6a');
+      if (e.shown > 0 && !e.k.boss) bar(ctx, x - T * 0.42, y - e.k.h * T - 13, T * 0.84, 7, e.hp / e.max, '#ff5a6a');
+      if (e.lv && !e.k.boss) { ctx.font = `900 12px ${FONT}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = '#0c2430'; const yy = y - e.k.h * T - (e.shown > 0 ? 19 : 6), what = `Lv ${e.lv}`; ctx.strokeText(what, x, yy); ctx.fillStyle = LEVEL[Math.min(3, e.lv >> 1)]; ctx.fillText(what, x, yy); ctx.textAlign = 'left'; }
     }
   }
   drawFront(ctx, cam) {
@@ -76,7 +79,7 @@ export class Mobs {
     for (const e of this.all.values()) {
       const x = (e.x - cam.x) * T + cam.w / 2; if (!e.k.boss || x < -T || x > cam.w + T) continue;
       const w = Math.min(230, cam.w - 60), y = Math.max(cam.h * 0.2, (e.y - e.k.h - 0.95 - cam.y) * T + cam.h / 2);
-      ctx.font = `900 16px ${FONT}`; ctx.lineWidth = 4; ctx.strokeStyle = '#0c2430'; ctx.strokeText(e.k.name, x, y - 7); ctx.fillStyle = '#ffd24a'; ctx.fillText(e.k.name, x, y - 7); bar(ctx, x - w / 2, y, w, 13, e.hp / e.k.hp, '#36c88f');
+      ctx.font = `900 16px ${FONT}`; ctx.lineWidth = 4; ctx.strokeStyle = '#0c2430'; ctx.strokeText(e.k.name, x, y - 7); ctx.fillStyle = '#ffd24a'; ctx.fillText(e.k.name, x, y - 7); bar(ctx, x - w / 2, y, w, 13, e.hp / e.max, '#36c88f');
     }
     ctx.textAlign = 'left';
   }
