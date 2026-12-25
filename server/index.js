@@ -29,7 +29,7 @@ const CRACK_TTL = 2000; // a crack resets if nobody hits the block for 2s (Growt
 function playerPower(ws) { const t = ws.profile && ws.profile.equipped && ws.profile.equipped.tool; const d = t && getItem(t); return d && d.power ? d.power : 1; }
 import {
   getItem, seedIdFor, blockIdOfSeed, isSeedId, SHOP_PRICE,
-  PACK_BY_ID, ITEMS, ALL_COSMETICS, seedGrowSeconds, LOCK_UPGRADE, LOCK_DOWNGRADE,
+  PACK_BY_ID, ITEMS, ALL_COSMETICS, PETS, seedGrowSeconds, LOCK_UPGRADE, LOCK_DOWNGRADE,
 } from '../shared/items.js';
 import { spliceResult, CRAFTING } from '../shared/recipes.js';
 
@@ -580,6 +580,7 @@ function handleInteract(ws, x, y) {
 }
 // Follow a door's destination: WORLD, :LABEL of a door here, or the Main Door.
 function travel(ws, x, y, to) {
+    features.stopRace(ws);
     const w = ws.roomRef.world;
     const target = (to || '').trim();
     if (!target) { // no destination set: same-world door just re-spawns you at the main door
@@ -702,6 +703,8 @@ function buyPack(ws, packId, price) {
   } else if (r.type === 'cosmetic') {
     const pool = ALL_COSMETICS.filter(rarityOk);
     for (let i = 0; i < (r.count || 1); i++) { const c = pick(pool); if (c) give(c.id, 1); }
+  } else if (r.type === 'pet') { // rarer pets hatch less often
+    give(pick(PETS.flatMap((d) => Array(6 - d.rarity).fill(d))).id, 1);
   } else if (r.type === 'seed') {
     const pool = Object.values(ITEMS).filter((d) => d.kind === 'seed' && rarityOk(d));
     for (let i = 0; i < (r.count || 1); i++) { const c = pick(pool); if (c) give(c.id, 1); }
@@ -767,7 +770,7 @@ function handleCommand(ws, line) {
   if (features.command(ws, cmd, parts, line.trim().slice(cmd.length).trim())) return;
   switch (cmd) {
     case 'help': {
-      let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /access /msg <name> <text> /r <text> /friends /trade <name> /guild /g <text> /home /top /respawn /emotes';
+      let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /access /msg <name> <text> /r <text> /friends /trade <name> /guild /g <text> /home /top /respawn /emotes /event';
       if (room && room.world.owner && canBuildAt(ws, 0, 0)) h += ' | WORLD: /kick /pull /ban /uba <name>';
       if (roleRank(p.role) >= ROLES.mod) h += ' | MOD: /kick /mute <name> [sec] /unmute <name> /tp <name> /bring <name> /ghost /ban <name> [hours] [reason] /unban <name>';
       if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /give /grant /setrole /resetpw <name> /broadcast /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
@@ -1144,7 +1147,7 @@ function handleMove(ws, m) {
 
   const facing = m.facing < 0 ? -1 : 1;
   if (to[0] !== pl.pos[0] || to[1] !== pl.pos[1] || facing !== pl.facing) pl.moved = true;
-  pl.pos = to; pl.facing = facing; pl.held = m.held | 0;
+  pl.pos = to; pl.facing = facing; features.moved(ws); pl.held = m.held | 0;
   if (m.anim && m.anim.punch) { pl.punch = [finite(m.anim.pa, -10, 10, 0), finite(m.anim.pd, 0, REACH, 1)]; pl.moved = true; }
   if (pl.arrivedAt) { const [ax, ay] = pl.arrivedAt.split(',').map(Number); if (!bodyOverlapsTile(to, ax, ay)) pl.arrivedAt = null; }
 }
@@ -1186,7 +1189,7 @@ function sendMoves() {
 // --- features (server/features/) -------------------------------------------
 const features = makeFeatures({
   send, broadcast, find: findByName, findProfile, online: () => [...online.values()], rooms, enterWorld, leaveRoom, teleport, travel,
-  canReach, canBuildAt, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
+  canReach, canBuildAt, bulkSet, despawnDrop: (room, id) => { if (room.drops.delete(id)) broadcast(room, { t: 'drop_despawn', id }); }, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
 });
 
 // --- connection ----------------------------------------------------------

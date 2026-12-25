@@ -5,14 +5,19 @@
 import { Dialogs, iconURL } from '/js/dialog.js';
 import { itemIconCanvas } from '/js/textures.js';
 import { dicePips } from '/js/art/extras.js';
+import { drawPet } from '/js/art/pets.js';
+import { drawCharacterCached } from '/js/avatar.js';
+import { parseColors, stripColors } from '/shared/colors.js';
+import { getItem } from '/shared/items.js';
+import { pal } from '/js/art/core.js';
 import { play, note } from '/js/sound.js';
 
 const TAU = Math.PI * 2;
 const FONT = '"Century Gothic", "Avenir Next", Nunito, ui-rounded, system-ui, sans-serif';
-const TILE_ITEM = { vending: [0.42, 0.39, 0.36], display: [0.5, 0.38, 0.5] }; // centre x, y and size, in tiles
+const TILE_ITEM = { vending: [0.42, 0.39, 0.36], display: [0.5, 0.38, 0.5], collector: [0.5, 0.62, 0.34] }; // centre x, y and size, in tiles
 const BUBBLE_MS = 6000, EMOTE_MS = 2600, NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const FIREWORK = ['#ff6b6b', '#ffd24a', '#52c76a', '#5cc8ff', '#c98aff', '#ff9ade'];
-const MENU = [['me', 'My card', 'player'], ['friends', 'Friends', 'friends'], ['quests', 'Quests', 'quest'], ['achievements', 'Achievements', 'trophy'], ['guild', 'Guild', 'guild'], ['tokens', 'Token store', 'token'], ['backpack', 'Backpack size', 'storage'], ['world', 'World lock', 'lock']];
+const MENU = [['me', 'My card', 'player'], ['friends', 'Friends', 'friends'], ['quests', 'Quests', 'quest'], ['event', 'Event', 'gift'], ['achievements', 'Achievements', 'trophy'], ['guild', 'Guild', 'guild'], ['tokens', 'Token store', 'token'], ['backpack', 'Backpack size', 'storage'], ['world', 'World lock', 'lock']];
 const rand = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
 export class Features {
@@ -27,6 +32,7 @@ export class Features {
   reset() {
     this.tiles = new Map(); // "x,y" -> { x, y, ...public tile data }
     this.meta = {}; this.bubbles = new Map(); this.emotes = new Map(); this.lines = new Map(); this.sparks = []; this.step = null; this.columns = null;
+    this.pets = new Map(); this.race = null; this.battle = { on: false, hearts: new Map() };
   }
 
   // Returns true if the message was one of ours.
@@ -41,12 +47,17 @@ export class Features {
       case 'dice': { const t = this.tiles.get(`${m.x},${m.y}`); if (t) t.roll = performance.now(); if (this.game.nearView(m.x, m.y)) play('dice'); return true; }
       case 'spawnpoint': this.game.player.spawnX = m.x; this.game.player.spawnY = m.y; return true;
       case 'emote': this.emotes.set(m.id, { icon: m.icon, at: performance.now() }); return true;
-      case 'pm': this.line(m.from ? `✉ ${m.from}` : `✉ to ${m.to}`, m.text, '#ff9ade'); if (m.from) { hud.toast(`${m.from}: ${m.text}`); play('message'); } return true;
-      case 'shout': this.line(`📢 ${m.from}${m.world ? ` (${m.world})` : ''}`, m.text, '#ffd24a'); hud.toast(`📢 ${m.from}: ${m.text}`); return true;
+      case 'pm': this.line(m.from ? `✉ ${m.from}` : `✉ to ${m.to}`, m.text, '#ff9ade'); if (m.from) { hud.toast(`${m.from}: ${stripColors(m.text)}`); play('message'); } return true;
+      case 'shout': this.line(`📢 ${m.from}${m.world ? ` (${m.world})` : ''}`, m.text, '#ffd24a'); hud.toast(`📢 ${m.from}: ${stripColors(m.text)}`); return true;
       case 'guildchat': this.line(`[${m.guild}] ${m.from}`, m.text, '#b9a2ff'); return true;
       case 'fish': if (m.x === null) this.lines.delete(m.id); else { this.lines.set(m.id, { x: m.x, y: m.y, bit: 0 }); play('splash'); } return true;
       case 'bite': { const l = this.lines.get(m.id); if (l) l.bit = performance.now(); if (m.id === this.game.myId) { play('bite'); hud.toast('🎣 A bite! Click now!'); } return true; }
       case 'fx': this.effect(m); return true;
+      case 'race':
+        if (m.on) this.race = { from: m.go ? performance.now() : null }; else { this.race = m.ms ? { took: m.ms, until: performance.now() + 4000 } : null; if (m.ms) play('level'); }
+        if (m.go) play('bite'); return true;
+      case 'battle': this.battle = { on: m.on, hearts: new Map(m.hearts), starts: m.starts === null ? 0 : performance.now() + m.starts }; return true;
+      case 'struck': { const p = this.spot(m.id); if (p) { this.game.particles.burst(p.x, p.y - 0.5, '#ff5a6a', 9); play(m.id === this.game.myId ? 'hurt' : 'hit'); } return true; }
     }
     return false;
   }
@@ -58,7 +69,7 @@ export class Features {
   // a chat line with a coloured name, built from text nodes only
   line(name, text, color) {
     const el = document.createElement('div'), n = document.createElement('span'); el.className = 'line'; n.className = 'nm'; n.style.color = color; n.textContent = name + ': ';
-    el.append(n, text); this.game.hud.pushLine(el);
+    el.append(n, ...parseColors(text).map(([c, t]) => { const e = document.createElement('span'); if (c) e.style.color = c; e.textContent = t; return e; })); this.game.hud.pushLine(el);
   }
   say(id, text) { this.bubbles.set(id, { text, at: performance.now(), canvas: null }); }
 
@@ -74,10 +85,24 @@ export class Features {
   // --- things that move on their own ---------------------------------------------
   effect(m) {
     const R = rand(m.seed || Math.random() * 1e6), add = (o) => this.sparks.push({ age: 0, grav: 4, drag: 1.6, size: 0.09, ...o });
-    if (m.k === 'spray') for (let i = 0; i < 16; i++) add({ x: m.x, y: m.y, vx: (R() - 0.5) * 3, vy: -R() * 2.4, life: 0.6 + R() * 0.5, color: ['#a8ff9a', '#5cc234', '#e8ffd8'][i % 3] });
+    if (m.k === 'gift') { play('pop'); for (let i = 0; i < 22; i++) add({ x: m.x, y: m.y, vx: (R() - 0.5) * 4, vy: -1 - R() * 4, life: 0.8 + R() * 0.5, color: ['#fff6c0', '#ffd24a', '#ffffff'][i % 3] }); }
+    else if (m.k === 'spray') for (let i = 0; i < 16; i++) add({ x: m.x, y: m.y, vx: (R() - 0.5) * 3, vy: -R() * 2.4, life: 0.6 + R() * 0.5, color: ['#a8ff9a', '#5cc234', '#e8ffd8'][i % 3] });
     else if (m.k === 'confetti') { play('pop'); for (let i = 0; i < 70; i++) add({ x: m.x, y: m.y, vx: (R() - 0.5) * 9, vy: -4 - R() * 7, life: 1.6 + R(), grav: 9, drag: 1.8, size: 0.13, spin: R() * 12, color: FIREWORK[i % 6] }); }
     else if (m.k === 'firework') { play('launch'); add({ x: m.x, y: m.y, vx: (R() - 0.5) * 1.5, vy: -8.6, life: 0.85, grav: 3, drag: 0, size: 0.16, color: '#fff3b0', boom: R }); }
     if (this.sparks.length > 900) this.sparks.splice(0, this.sparks.length - 900);
+  }
+  // The fighter under a point in tiles, while a battle is on and I am in it.
+  targetAt(wx, wy) { const id = this.battle.on && this.battle.hearts.has(this.game.myId) ? this.playerAt(wx, wy) : null; return id !== this.game.myId && this.battle.hearts.has(id) ? id : null; }
+  // Pets trail behind their owner at shoulder height and catch up smoothly.
+  movePets(dt) {
+    const g = this.game, seen = new Set(), step = (id, p, item) => {
+      const d = item && getItem(item); if (!d) return; seen.add(id);
+      const tx = p.x - p.facing * 0.85, ty = p.y - 0.42; let q = this.pets.get(id);
+      if (!q || q.item !== item || Math.abs(q.x - tx) + Math.abs(q.y - ty) > 8) this.pets.set(id, q = { x: tx, y: ty, item, look: d.tile, color: d.color, facing: 1 });
+      const k = 1 - Math.exp(-dt * 5); q.x += (tx - q.x) * k; q.y += (ty - q.y) * k; q.facing = p.facing; q.ghost = p.ghost;
+    };
+    step(g.myId, this.spot(g.myId), g.player.equipped?.pet); for (const [id, p] of g.remotes.players) step(id, p, p.cosmetics.pet);
+    for (const id of this.pets.keys()) if (!seen.has(id)) this.pets.delete(id);
   }
   boom(p) {
     play('boom'); const R = p.boom, a = FIREWORK[(R() * 6) | 0], b = FIREWORK[(R() * 6) | 0];
@@ -89,7 +114,7 @@ export class Features {
       p.age += dt; if (p.age >= p.life) { if (p.boom) booms.push(p); continue; }
       list[n++] = p; const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy = p.vy * k + p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
     }
-    list.length = n; booms.forEach((p) => this.boom(p)); this.music();
+    this.movePets(dt); list.length = n; booms.forEach((p) => this.boom(p)); this.music();
   }
   // Notes play column by column, left to right, over and over. The shared clock
   // keeps everyone in the world at about the same place in the tune.
@@ -130,7 +155,10 @@ export class Features {
       if (Math.abs(t.x + 0.5 - cam.x) > hw || Math.abs(t.y + 0.5 - cam.y) > hh) continue;
       const sx = (t.x - cam.x) * T + cam.w / 2, sy = (t.y - cam.y) * T + cam.h / 2, spot = TILE_ITEM[t.k];
       if (spot && t.item) { const s = spot[2] * T; ctx.drawImage(this.icon(t.item, Math.round(s * res)), sx + spot[0] * T - s / 2, sy + spot[1] * T - s / 2, s, s); }
-      else if (t.k === 'dice') {
+      else if (t.k === 'mannequin') {
+        const look = (this._stands ||= new Map()); let c = look.get(`${t.x},${t.y}`); if (!c) look.set(`${t.x},${t.y}`, c = {});
+        drawCharacterCached(ctx, sx + T / 2, sy + T * 0.9, T * 0.86, { facing: 1, walkPhase: 0, moving: false, punchT: 0, cosmetics: { ...t.wear, skin: '#e2b478' }, doll: true, name: 'mannequin', noName: true, time: 1 }, c);
+      } else if (t.k === 'dice') {
         const rolling = t.roll && now - t.roll < 600; ctx.save(); ctx.translate(sx, sy); ctx.scale(T / 32, T / 32); dicePips(ctx, rolling ? 1 + Math.floor(now / 70) % 6 : t.n); ctx.restore();
       } else if (t.k === 'music') {
         const lit = t.lit ? Math.max(0, 1 - (now - t.lit) / 350) : 0;
@@ -144,6 +172,29 @@ export class Features {
   }
   icon(id, px) { const k = id + '@' + px, all = (this._icons ||= new Map()); let c = all.get(k); if (!c) { if (all.size > 300) all.clear(); c = itemIconCanvas(id, px); all.set(k, c); } return c; }
   text(ctx, x, y, s, size) { ctx.font = `900 ${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(20,12,50,0.9)'; ctx.strokeText(s, x, y); ctx.fillStyle = '#fff'; ctx.fillText(s, x, y); ctx.textAlign = 'left'; }
+
+  // Between the tiles and the players.
+  drawPets(ctx, cam, time, res) {
+    const T = cam.TILE;
+    for (const [id, p] of this.pets) {
+      const x = (p.x - cam.x) * T + cam.w / 2, y = (p.y + Math.sin(time * 2.4 + id) * 0.06 - cam.y) * T + cam.h / 2;
+      if (x > -T && y > -T && x < cam.w + T && y < cam.h + T) { ctx.globalAlpha = p.ghost ? 0.5 : 1; drawPet(ctx, x, y, T * 0.62, p.look, p.color, p.facing, time + id, res); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  drawGames(ctx, cam, X, Y, now) {
+    const T = cam.TILE;
+    for (const [id, n] of this.battle.hearts) {
+      const p = this.spot(id); if (!p) continue;
+      ctx.font = `${Math.round(T * 0.3)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText('❤️'.repeat(n), X(p.x), Y(p.y - 1.98)); ctx.textAlign = 'left';
+    }
+    let text = null; const r = this.race, fmt = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(Math.floor(ms / 10) % 100).padStart(2, '0')}`;
+    if (r && r.took) { if (now < r.until) text = '🏁 ' + fmt(r.took); else this.race = null; } else if (r) text = '⏱ ' + fmt(r.from ? now - r.from : 0);
+    else if (this.battle.on) text = '⚔ Fight!'; else if (this.battle.starts > now) text = `⚔ ${Math.ceil((this.battle.starts - now) / 1000)}`;
+    if (!text) return;
+    ctx.font = `900 24px ${FONT}`; const w = Math.max(130, ctx.measureText(text).width + 34), x = cam.w / 2, y = Math.round(cam.h * 0.3); ctx.fillStyle = 'rgba(12,36,48,0.88)'; ctx.strokeStyle = '#49a7c6'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 22, w, 44, 13); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffd24a'; ctx.textAlign = 'center'; ctx.fillText(text, x, y + 8); ctx.textAlign = 'left';
+  }
 
   // In front of the players: lines, sparks, weather, then what people say.
   drawFront(ctx, cam, time, depth, res) {
@@ -161,7 +212,7 @@ export class Features {
       const s = p.size * T; ctx.globalAlpha = Math.min(1, 2 * (1 - p.age / p.life)); ctx.fillStyle = p.color; const w = p.spin ? s * Math.abs(Math.cos(p.age * p.spin)) : s; ctx.fillRect(x - w / 2, y - s / 2, w, s);
     }
     ctx.globalAlpha = 1;
-    this.drawWeather(ctx, cam, time, depth);
+    this.drawWeather(ctx, cam, time, depth); this.drawGames(ctx, cam, X, Y, now);
     for (const [id, e] of this.emotes) {
       const age = now - e.at, p = age < EMOTE_MS && this.spot(id); if (!p) { this.emotes.delete(id); continue; }
       const k = Math.min(1, age / 160), s = Math.round(T * 0.62); ctx.save(); ctx.globalAlpha = Math.min(1, (EMOTE_MS - age) / 400); ctx.translate(X(p.x), Y(p.y - 1.75) - Math.sin(age / 200) * 3); ctx.scale(k, k);
@@ -192,18 +243,23 @@ export class Features {
   }
 }
 
-// A speech bubble as a ready-made picture, wrapped to about 200 px.
+// A speech bubble as a ready-made picture, wrapped to about 200 px. Text is
+// measured in one font, so colours don't change where lines break.
 function bubble(ctx, text, res) {
-  const font = `bold 14px ${FONT}`, lines = []; ctx.font = font; let line = '';
-  const fits = (s) => ctx.measureText(s).width <= 200;
-  for (let word of text.split(' ')) {
-    if (line && fits(line + ' ' + word)) { line += ' ' + word; continue; }
-    if (line) lines.push(line);
-    while (!fits(word)) { let n = word.length; while (n > 1 && !fits(word.slice(0, n))) n--; lines.push(word.slice(0, n)); word = word.slice(n); }
-    line = word;
+  const font = `bold 14px ${FONT}`, lines = [[]]; ctx.font = font; const wide = (s) => ctx.measureText(s).width; let at = 0, count = 0;
+  for (const [color, part] of parseColors(text)) for (let word of part.split(/(?<= )/)) {
+    while (word) {
+      if (at + wide(word.trimEnd()) > 200 && at > 0) { lines.push([]); at = 0; }
+      let n = word.length; while (n > 1 && wide(word.slice(0, n).trimEnd()) > 200) n--;
+      const s = word.slice(0, n); lines[lines.length - 1].push({ s, color, x: at }); at += wide(s); word = word.slice(n);
+    }
+    count++;
   }
-  lines.push(line); if (lines.length > 5) { lines.length = 5; lines[4] = lines[4].slice(0, -1) + '…'; }
-  const w = Math.ceil(Math.max(...lines.map((l) => ctx.measureText(l).width))) + 22, h = lines.length * 18 + 14, c = document.createElement('canvas'); c.width = Math.ceil((w + 4) * res); c.height = Math.ceil((h + 12) * res);
+  if (!count) return document.createElement('canvas');
+  if (lines.length > 5) { lines.length = 5; lines[4].push({ s: '…', color: null, x: 200 }); }
+  const widths = lines.map((l) => { const e = l[l.length - 1]; return e ? e.x + wide(e.s.trimEnd()) : 0; }), w = Math.ceil(Math.max(...widths)) + 22, h = lines.length * 18 + 14, c = document.createElement('canvas'); c.width = Math.ceil((w + 4) * res); c.height = Math.ceil((h + 12) * res);
   const q = c.getContext('2d'); q.scale(res, res); q.translate(2, 2); q.beginPath(); q.roundRect(0, 0, w, h, 11); q.moveTo(w / 2 - 7, h - 1); q.lineTo(w / 2, h + 8); q.lineTo(w / 2 + 7, h - 1);
-  q.lineJoin = 'round'; q.strokeStyle = '#1b3450'; q.lineWidth = 3; q.stroke(); q.fillStyle = '#ffffff'; q.fill(); q.font = font; q.fillStyle = '#14283f'; q.textAlign = 'center'; lines.forEach((l, i) => q.fillText(l, w / 2, 20 + i * 18)); return c;
+  q.lineJoin = 'round'; q.strokeStyle = '#1b3450'; q.lineWidth = 3; q.stroke(); q.fillStyle = '#ffffff'; q.fill(); q.font = font; q.textAlign = 'left';
+  lines.forEach((l, i) => l.forEach((e) => { q.fillStyle = e.color ? pal(e.color).dp : '#14283f'; q.fillText(e.s, (w - widths[i]) / 2 + e.x, 20 + i * 18); }));
+  return c;
 }

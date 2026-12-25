@@ -7,6 +7,7 @@ import { paintBlock, joinKey, ANIM, OBJECTS, TALL, ART } from '/js/art/blocks.js
 import { ICONS, cutGem, crack, tree, dropFrame } from '/js/art/items.js';
 import { wearableIcon } from '/js/art/wearables.js';
 import '/js/art/extras.js'; // adds machines, hand items and dialog icons
+import '/js/art/pets.js';
 
 export const TILE = 16;
 export { dropFrame };
@@ -32,6 +33,7 @@ export function itemIconCanvas(id, size = 40, t) {
   const d = getItem(id);
   if (!d) return iconCanvas('dirt', size);
   if (isSeedId(id)) return iconCanvas('seed', size, BLOCK_COLOR[blockIdOfSeed(id)]);
+  if (d.slot === 'pet') return iconCanvas(d.tile, size, d.color);
   if (d.kind === 'cosmetic') { const c = make(size); wearableIcon(c.getContext('2d'), d, size, t); return c; }
   if (d.kind === 'pack') return iconCanvas('pack', size, id);
   if (d.kind === 'block') return iconCanvas(nameOf(d.blockId), size);

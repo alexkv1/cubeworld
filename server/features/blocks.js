@@ -32,6 +32,8 @@ export function makeBlocks(g) {
       case 'music': return { k: d.k, n: d.n, i: d.i };
       case 'mailbox': case 'donation': return { k: d.k, full: d.list.length > 0 };
       case 'provider': return { k: d.k, at: d.at };
+      case 'mannequin': return { k: d.k, wear: d.wear };
+      case 'collector': return { k: d.k, item: d.item };
       default: return { k: d.k };
     }
   }
@@ -43,7 +45,7 @@ export function makeBlocks(g) {
     const w = ws.roomRef.world, sp = blockSpecial(item), owner = ws.profile.name;
     const fresh = {
       vending: { item: null, stock: 0, price: 0, per: false, earned: 0 }, display: { item: null }, storage: { items: {} }, donation: { list: [] }, mailbox: { list: [] }, bulletin: { list: [] },
-      dice: { n: 1 }, music: { n: 0, i: 0 }, passdoor: { pass: '', target: '' }, provider: { at: Date.now() + (PROVIDES[item] ? PROVIDES[item].every * 1000 : 0) },
+      dice: { n: 1 }, music: { n: 0, i: 0 }, mannequin: { wear: {} }, collector: { item: null, n: 0 }, passdoor: { pass: '', target: '' }, provider: { at: Date.now() + (PROVIDES[item] ? PROVIDES[item].every * 1000 : 0) },
     }[sp];
     if (fresh) { w.tiles[key(x, y)] = { k: sp, owner, ...fresh }; changed(ws, x, y); }
   }
@@ -53,6 +55,8 @@ export function makeBlocks(g) {
     if (d.k === 'vending' && (d.stock > 0 || d.earned > 0)) return 'Empty this vending machine first.';
     if (d.k === 'display' && d.item) return 'Take the item out first.';
     if (d.k === 'storage' && Object.keys(d.items).length) return 'Empty this box first.';
+    if (d.k === 'mannequin' && Object.keys(d.wear).length) return 'Undress the mannequin first.';
+    if (d.k === 'collector' && d.n) return 'Take the items out first.';
     if (d.k === 'donation' && d.list.length) return 'Collect the donations first.';
     return null;
   }
@@ -89,8 +93,10 @@ export function makeBlocks(g) {
   };
   function open(ws, x, y) {
     const w = ws.roomRef.world, id = w.get(x, y, 'fg'), sp = blockSpecial(id), d = data(w, x, y);
+    if (sp === 'racestart' || sp === 'racefinish') { g.games.raceBoard(ws); return true; }
+    if (sp === 'battle') { g.games.battleDialog(ws); return true; }
     if (!d) return false;
-    const fn = { vending, display, storage, donation, mailbox, bulletin, music, passdoor }[sp];
+    const fn = { vending, display, storage, donation, mailbox, bulletin, music, passdoor, mannequin, collector }[sp];
     if (fn) { fn(ws, x, y, d); return true; }
     if (sp === 'provider') { const left = Math.ceil((d.at - Date.now()) / 1000); g.say(ws, left > 0 ? `${getItem(id).name}: ready in ${Math.floor(left / 60)}m ${left % 60}s.` : `${getItem(id).name}: ready! Punch it to collect.`); return true; }
     return false;
@@ -163,6 +169,54 @@ export function makeBlocks(g) {
       else if (cmd === 'take' && d.item) { if (!canHold(ws.profile, d.item)) return g.say(ws, 'Your backpack is full.'); addItem(ws.profile, d.item, 1); d.item = null; } else return;
       g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef);
     }));
+  }
+
+  function mannequin(ws, x, y, d) {
+    const mine = manages(ws, d), worn = Object.values(d.wear), p = ws.profile;
+    g.dialogs.open(ws, { key: 'mannequin', title: 'Mannequin', icon: 'mannequin', rows: [
+      { t: 'heading', text: mine ? 'Wearing: tap to take off' : 'Wearing' }, { t: 'grid', cells: worn.map((id) => ({ id, n: 1, ...(mine ? { action: `off:${id}` } : {}) })), empty: 'Nothing.' },
+      ...(mine ? [{ t: 'heading', text: 'Tap clothes to put them on' }, { t: 'picker', action: 'on', filter: 'wear' }] : []),
+    ], cancel: 'Close' }, guard(ws, x, y, d, (b) => {
+      if (!manages(ws, d)) return;
+      const [cmd, arg] = b.split(':'), id = Number(arg), it = getItem(id);
+      if (cmd === 'on' && it && it.kind === 'cosmetic' && it.slot !== 'pet') { if (d.wear[it.slot]) g.say(ws, 'Take the old one off first.'); else if (removeItem(p, id, 1)) d.wear[it.slot] = id; }
+      else if (cmd === 'off' && it && d.wear[it.slot] === id) { if (!canHold(p, id)) g.say(ws, 'Your backpack is full.'); else { delete d.wear[it.slot]; addItem(p, id, 1); } }
+      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef); again(mannequin, ws, x, y, d);
+    }));
+  }
+  // Pulls in one kind of dropped item. Only works in the owner's own world, so
+  // it can't be used to grab what people drop elsewhere.
+  const MAGNET_RANGE = 8, MAGNET_MAX = 5000;
+  function collector(ws, x, y, d) {
+    if (!manages(ws, d)) return g.say(ws, `This magnet belongs to ${d.owner}.`);
+    const it = d.item && getItem(d.item), p = ws.profile;
+    g.dialogs.open(ws, { key: 'collector', title: 'Item Magnet', icon: 'collector', rows: [
+      { t: 'note', text: `Collects one kind of dropped item within ${MAGNET_RANGE} blocks, in a world that you own.` },
+      ...(it ? [{ t: 'item', id: d.item, text: it.name, sub: `${d.n} of ${MAGNET_MAX} collected` }, { t: 'buttons', items: d.n ? [['take', 'Take everything', 'go']] : [['reset', 'Choose another item']] }] : [{ t: 'heading', text: 'Tap the item to collect' }, { t: 'picker', action: 'pick', filter: 'trade' }]),
+    ], cancel: 'Close' }, guard(ws, x, y, d, (b) => {
+      if (!manages(ws, d)) return;
+      const [cmd, arg] = b.split(':'), id = Number(arg);
+      if (cmd === 'pick' && !d.item && isTradeable(id) && hasItem(p, id)) d.item = id;
+      else if (cmd === 'take' && d.n) { if (!canHold(p, d.item)) g.say(ws, 'Your backpack is full.'); else { addItem(p, d.item, d.n); d.n = 0; } }
+      else if (cmd === 'reset' && !d.n) d.item = null;
+      g.refresh(ws); changed(ws, x, y); g.saveRoom(ws.roomRef); again(collector, ws, x, y, d);
+    }));
+  }
+  let pulled = 0;
+  function tick(now) {
+    if (now - pulled < 1500) return;
+    pulled = now;
+    for (const room of g.rooms.values()) {
+      if (!room.drops.size) continue;
+      for (const [k, d] of Object.entries(room.world.tiles)) {
+        if (d.k !== 'collector' || !d.item || d.n >= MAGNET_MAX || room.world.owner !== d.owner) continue;
+        const [x, y] = k.split(',').map(Number);
+        for (const [id, e] of room.drops) {
+          if (e.kind !== 'item' || e.item !== d.item || now - e.born < 1200 || d.n + e.count > MAGNET_MAX) continue;
+          if (Math.abs(e.x - x - 0.5) <= MAGNET_RANGE && Math.abs(e.y - y - 0.5) <= MAGNET_RANGE) { d.n += e.count; g.despawnDrop(room, id); room.markDirty(); }
+        }
+      }
+    }
   }
 
   const BOX_SLOTS = 40;
@@ -243,5 +297,5 @@ export function makeBlocks(g) {
     }));
   }
 
-  return { publicTiles, placed, holds, broken, punched, open, configure: (ws, x, y) => { const d = data(ws.roomRef.world, x, y); if (d && d.k === 'passdoor') { passdoor(ws, x, y, d, true); return true; } return open(ws, x, y); } };
+  return { tick, publicTiles, placed, holds, broken, punched, open, configure: (ws, x, y) => { const d = data(ws.roomRef.world, x, y); if (d && d.k === 'passdoor') { passdoor(ws, x, y, d, true); return true; } return open(ws, x, y); } };
 }

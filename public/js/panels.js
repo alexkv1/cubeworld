@@ -9,7 +9,7 @@ import { recycleValue } from '/shared/economy.js';
 
 export const WRENCH = 505;
 const WORN = { hat: 'on your head', face: 'on your face', back: 'on your back', hand: 'in your hand', feet: 'on your feet', body: 'over your body' };
-const SLOT_NAMES = { hat: 'Hat', face: 'Face', back: 'Back', hand: 'Hand', feet: 'Feet', body: 'Body' };
+const SLOT_NAMES = { hat: 'Hat', face: 'Face', back: 'Back', hand: 'Hand', feet: 'Feet', body: 'Body', pet: 'Pet' };
 const short = matchMedia('(max-height: 480px)'); // phones held sideways: the chips move into the title bar
 
 function swap(root, ...nodes) {
@@ -39,6 +39,11 @@ const SPECIAL = {
   sign: 'Shows a message. Use the Wrench to write on it.',
   spike: 'Hurts anyone who touches it.',
   checkpoint: 'Players who touch it come back here when they lose.',
+  racestart: 'Starts the race clock when a player leaves it.',
+  racefinish: 'Stops the race clock. Click a flag to see the best times.',
+  battle: 'Click it to join a battle. Fighters have three hearts, and the last one standing wins.',
+  mannequin: 'Shows off clothes. Use the Wrench to dress it.',
+  collector: 'Collects one kind of dropped item in a world that you own. Use the Wrench to choose it.',
   platform: 'Jump up through it and land on top. Hold down to drop through.',
 };
 function rarities(roll) {
@@ -58,6 +63,7 @@ function describe(id) {
   if (d.kind === 'cosmetic') return d.fly ? 'Jump again in mid-air, and hold jump to glide.' : `Worn ${WORN[d.slot]}.`;
   if (d.kind === 'pack') {
     const r = PACK_BY_ID[id].roll;
+    if (r.type === 'pet') return 'Hatches into 1 random pet that follows you around.';
     if (r.type === 'gems') return `Holds between ${r.min} and ${r.max} gems.`;
     if (r.type === 'blocks') return `Holds ${r.each} each of ${listed(r.pool.map(itemName))}.`;
     return r.type === 'seed' ? `Holds ${r.count} random seeds: ${rarities(r)}.` : `Holds 1 random thing to wear: ${rarities(r)}.`;

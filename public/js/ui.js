@@ -8,6 +8,7 @@ import { renderInventory, renderPanel, WRENCH } from '/js/panels.js';
 import { dropDialog, recycleDialog, packDialog, signDialog, doorDialog, passwordDialog, menuDialog, connectionDialog } from '/js/dialogs.js';
 import { getItem, itemName, isSeedId, seedGrowSeconds, formatDuration, FIST, WORLD_LOCK, DIAMOND_LOCK } from '/shared/items.js';
 import { MAIN_DOOR } from '/shared/blocks.js';
+import { parseColors } from '/shared/colors.js';
 
 const ROLE_COLOR = { player: '#eef5ff', mod: '#c77dff', admin: '#ff9f43' };
 const FEATURED = ['START', 'BUILD', 'SHOP', 'PARKOUR', 'HOME', 'TRADE'];
@@ -201,7 +202,7 @@ export class HUD {
 
   // ---------- chat and messages ----------
   addChat({ name, text, role, owner }) {
-    this.pushLine(h('div.line', null, h('b', { style: { color: owner ? '#7cfc6b' : ROLE_COLOR[role] || ROLE_COLOR.player } }, name + ': '), text));
+    this.pushLine(h('div.line', null, h('b', { style: { color: owner ? '#7cfc6b' : ROLE_COLOR[role] || ROLE_COLOR.player } }, name + ': '), ...parseColors(text).map(([color, part]) => h('span', color ? { style: { color } } : null, part))));
   }
   addSystem(text) { this.pushLine(h('div.line.sys', null, text)); this.toast(text); }
   pushLine(line) { const log = $('chatlog'); log.append(line); while (log.children.length > 60) log.firstChild.remove(); log.classList.toggle('more', log.scrollHeight > log.clientHeight); log.scrollTop = log.scrollHeight; }

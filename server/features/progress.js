@@ -15,11 +15,12 @@ const ACHIEVEMENTS = [
   ['harvest', 25, 'Gardener', 80, 0], ['harvest', 500, 'Farmer', 600, 2], ['harvest', 5000, 'Harvest Legend', 3000, 5],
   ['splice', 1, 'Mad Scientist', 40, 0], ['splice', 50, 'Geneticist', 500, 2], ['splice', 500, 'Seed Sage', 2500, 5],
   ['fish', 1, 'First Catch', 30, 0], ['fish', 100, 'Angler', 600, 2], ['trade', 1, 'Trader', 50, 0], ['trade', 50, 'Merchant', 600, 2],
+  ['race', 1, 'Runner', 50, 0], ['race', 100, 'Speedster', 500, 2], ['battle', 1, 'Fighter', 50, 0], ['battle', 25, 'Champion', 500, 2], ['gift', 25, 'Gift Hunter', 200, 1],
   ['vend', 10, 'Shopper', 100, 0], ['friend', 1, 'Friendly', 50, 0], ['friend', 20, 'Popular', 500, 2], ['craft', 50, 'Crafter', 200, 1],
   ['quest', 10, 'Reliable', 300, 2], ['quest', 100, 'Devoted', 2500, 10], ['days', 7, 'Regular', 300, 2], ['days', 30, 'Veteran', 1500, 8],
 ];
-const VERB = { break: 'Break %n blocks', place: 'Place %n blocks', harvest: 'Harvest %n trees', splice: 'Splice %n times', fish: 'Catch %n fish', trade: 'Finish %n trades', vend: 'Buy from vending machines %n times', friend: 'Make %n friends', craft: 'Craft %n times', quest: 'Finish %n daily quests', days: 'Play on %n days' };
-const describe = (k, n) => VERB[k].replace('%n', n === 1 ? '1' : n.toLocaleString('en-US')).replace(/1 (blocks|trees|times|trades|friends|days)/, (_, w) => '1 ' + w.slice(0, -1));
+const VERB = { break: 'Break %n blocks', place: 'Place %n blocks', harvest: 'Harvest %n trees', splice: 'Splice %n times', fish: 'Catch %n fish', trade: 'Finish %n trades', race: 'Finish %n races', battle: 'Win %n battles', gift: 'Open %n gifts', vend: 'Buy from vending machines %n times', friend: 'Make %n friends', craft: 'Craft %n times', quest: 'Finish %n daily quests', days: 'Play on %n days' };
+const describe = (k, n) => VERB[k].replace('%n', n === 1 ? '1' : n.toLocaleString('en-US')).replace(/1 (blocks|trees|times|trades|friends|days|races|battles|gifts)/, (_, w) => '1 ' + w.slice(0, -1));
 
 export function makeProgress(g) {
   const today = () => Math.floor(Date.now() / DAY);
@@ -34,8 +35,12 @@ export function makeProgress(g) {
     return p.quests.list;
   }
 
+  g.perk = (p, kind) => { const d = getItem(p.equipped.pet); return !!d && d.perk === kind; };
+
   function track(ws, stat, n = 1) {
     const p = ws.profile, s = (p.stats ||= {}); s[stat] = (s[stat] || 0) + n;
+    if (stat === 'break' && g.perk(p, 'gems') && Math.random() < 0.03) addGems(p, 1);
+    if (stat === 'harvest' && g.perk(p, 'xp')) g.gainXp(ws, 2);
     if (stat === 'quest' || stat === 'days') return check(ws, stat);
     for (const q of quests(p)) if (q.k === stat && q.have < q.need) {
       q.have = Math.min(q.need, q.have + n);

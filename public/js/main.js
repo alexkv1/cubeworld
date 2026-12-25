@@ -313,11 +313,13 @@ class Game {
       return;
     }
     // punch the Main Door -> exit to the World Menu
-    const mode = this.heldMode();
+    const mode = this.downMode = this.heldMode();
     if (mode === 'fist' && this.aim.inReach && !this.player.ghost && blockSpecial(this.world.get(this.aim.tx, this.aim.ty, 'fg')) === 'maindoor') {
       this.net.send({ t: 'break', x: this.aim.tx, y: this.aim.ty, layer: 'fg' }); this.leaveWorld(); return;
     }
     if (mode === 'fist') {
+      const cam = this.cam, foe = this.features.targetAt(cam.x + (this.mouse.x - cam.w / 2) / TILE, cam.y + (this.mouse.y - cam.h / 2) / TILE);
+      if (foe !== null) { this.net.send({ t: 'strike', id: foe }); this.player.punch(this.aimAngle(this.aim.tx, this.aim.ty), this.aimDist(this.aim.tx, this.aim.ty)); return; }
       if (this.aim.tree && this.entities.treeReady(this.aim.tree)) { this.net.send({ t: 'harvest', id: this.aim.tree }); return; }
       if (this.aim.inReach) this.leftDown = true; // hold to break
     } else if (mode === 'use') {
@@ -333,6 +335,7 @@ class Game {
   updatePrimary(dt) {
     if (!this.leftDown) return;
     const mode = this.heldMode();
+    if (mode !== this.downMode) { this.stopPrimary(); return; } // placed the last one: don't start punching it
     if (mode === 'fist') { this.updateBreaking(dt); return; }
     if (mode === 'block' && this.aim && this.aim.inReach) {
       const key = `${this.aim.tx},${this.aim.ty}`;
@@ -589,6 +592,7 @@ class Game {
     this.drawLocks(ctx, cam);
     this.entities.drawTrees(ctx, cam);
     this.entities.drawDrops(ctx, cam);
+    this.features.drawPets(ctx, cam, time, this.dpr);
     this.remotes.draw(ctx, cam, !settings.names);
     this.player.draw(ctx, cam, !settings.names);
     this.particles.draw(ctx, cam);

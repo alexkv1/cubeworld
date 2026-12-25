@@ -26,9 +26,23 @@ export function makeItems(g) {
       }
       case 'doormover': return moveDoor(ws, x, y, eat);
       case 'firework': case 'confetti': eat(); g.broadcast(room, { t: 'fx', k: d.use, x: ws.player.pos[0], y: ws.player.pos[1] - 0.8, seed: (Math.random() * 1e6) | 0 }); return;
+      case 'gift': return g.events.openGift(ws, item);
+      case 'blast': return blast(ws, item, d);
       case 'megaphone': return g.social.megaphone(ws);
       case 'eat': eat(); g.gainXp(ws, d.xp); g.say(ws, `Yum! +${d.xp} XP`); g.track(ws, 'eat', 1); g.refresh(ws); return;
     }
+  }
+
+  // Swaps the natural ground of a world for another kind, after asking.
+  function blast(ws, item, d) {
+    const room = ws.roomRef, w = room.world;
+    if (w.owner !== ws.profile.name) return g.say(ws, 'Only the world owner can do that.');
+    const what = d.info.replace('World owners only: ', '');
+    g.dialogs.open(ws, { title: d.name, icon: d.tile, rows: [{ t: 'text', text: what[0].toUpperCase() + what.slice(1) }, { t: 'note', text: 'This can’t be undone.' }], ok: 'Change my world', cancel: 'Cancel' }, (b) => {
+      if (b !== 'ok' || ws.roomRef !== room || w.owner !== ws.profile.name || !removeItem(ws.profile, item, 1)) return;
+      for (const layer of ['fg', 'bg']) { const cells = []; w[layer].forEach((id, i) => { if (d.to[id]) cells.push([i % 100, Math.floor(i / 100), d.to[id]]); }); g.bulkSet(room, ws, cells, layer); }
+      g.refresh(ws); g.saveRoom(room); g.tellRoom(room, `${ws.profile.name} gave ${w.name} a makeover!`);
+    });
   }
 
   function moveDoor(ws, x, y, eat) {
@@ -53,7 +67,8 @@ export function makeItems(g) {
     if (room.world.get(x, y, 'fg') !== WATER || !g.near(ws, x, y)) return g.say(ws, 'Cast into water close to you.');
     const bait = hasItem(p, LURE) ? LURE : hasItem(p, WORM) ? WORM : 0;
     if (!bait) return g.say(ws, 'You need bait: buy Worms in the Store, under Tools.');
-    removeItem(p, bait, 1); g.refresh(ws);
+    if (!(g.perk(p, 'bait') && Math.random() < 0.25)) removeItem(p, bait, 1);
+    g.refresh(ws);
     ws.fishing = { room, x, y, from: [...ws.player.pos], luck: getItem(bait).luck, bite: Date.now() + 3000 + Math.random() * 9000, bit: false };
     g.broadcast(room, { t: 'fish', id: ws.player.id, x: x + 0.5, y: y + 0.25 });
   }

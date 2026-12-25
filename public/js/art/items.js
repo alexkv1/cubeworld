@@ -36,6 +36,7 @@ export function fist(ctx) {
 }
 
 const PACK = { 701: ['#4f9bf5', '#ffd23a', 'shirt'], 702: ['#a65cf5', '#ffd23a', 'shirt'], 708: ['#ffb82e', '#ef3b5c', 'crown'], 703: ['#58c23a', '#fff0c8', 'seed'], 704: ['#f0567a', '#fff0c8', 'seed'], 705: ['#c98544', '#ffffff', 'block'], 706: ['#ff7ab8', '#4cc9ff', 'pixel'], 707: ['#2fb8d8', '#fff0c8', 'gem'] };
+PACK[709] = ['#7fd6b0', '#fff0c8', 'egg'];
 export function pack(ctx, id) {
   const [a, b, ic] = PACK[id] || PACK[701], P = pal(a), Q = pal(b);
   cel(ctx, 'M4 6L6 4L8 6L10 4L12 6L14 4L16 6L18 4L20 6L22 4L24 6L26 4L28 6L27.4 27L26 29.4L24 27.6L22 29.6L20 27.6L18 29.6L16 27.6L14 29.6L12 27.6L10 29.6L8 27.6L6 29.4L4.6 27Z', P, { w: 1.8, sh: [-2, -2.6], li: [1.8, 2.2], in: (c) => { c.fillStyle = P.dk; c.fillRect(0, 7.4, 32, 1.4); c.fillRect(0, 24.8, 32, 1.4); poly(c, [6, 32, 17, 0, 20, 0, 9, 32]); fill(c, alpha('#ffffff', 0.35)); } });
@@ -43,6 +44,7 @@ export function pack(ctx, id) {
   if (ic === 'seed') seed(ctx, id === 704 ? '#ef3b5c' : '#58c23a'); else if (ic === 'gem') gemIcon(ctx);
   else if (ic === 'block') { rr(ctx, 4, 4, 24, 24, 4); stroke(ctx, '#5a2a1c', 4); fill(ctx, '#d4553c'); ctx.fillStyle = '#5a2a1c'; ctx.fillRect(4, 15, 24, 2.6); ctx.fillRect(15, 4, 2.6, 12); }
   else if (ic === 'pixel') { ['#ef4744', '#ffd23a', '#4fc03a', '#3d6fe6'].forEach((c, i) => { rr(ctx, 4 + (i % 2) * 12.6, 4 + (i >> 1) * 12.6, 11.6, 11.6, 2); stroke(ctx, '#3a2450', 3); fill(ctx, c); }); }
+  else if (ic === 'egg') { el(ctx, 16, 17, 10.6, 13.4); stroke(ctx, '#5a3a78', 5); fill(ctx, '#fff6ea'); for (const [x, y, c] of [[12, 11, '#ff7ab8'], [20, 16, '#4cc9ff'], [12, 22, '#ffb82e']]) { el(ctx, x, y, 3); fill(ctx, c); } }
   else if (ic === 'crown') { poly(ctx, [4, 26, 2, 8, 10, 15, 16, 4, 22, 15, 30, 8, 28, 26]); stroke(ctx, '#7a3a10', 5); fill(ctx, '#ffe36a'); }
   else { poly(ctx, [10, 4, 13, 7, 19, 7, 22, 4, 31, 10, 27, 17, 23, 15, 23, 29, 9, 29, 9, 15, 5, 17, 1, 10]); stroke(ctx, P.ol, 4); fill(ctx, '#ffffff'); }
   ctx.restore();
