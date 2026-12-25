@@ -61,7 +61,7 @@ export function makeMobs(g) {
   }
   function summon(ws, item) {
     const room = ws.roomRef, w = room.world, [px, py] = ws.player.pos;
-    if (!allowed(w)) return g.say(ws, w.owner === ws.profile.name ? 'Turn monsters on in your World Lock first.' : 'The owner of this world keeps monsters out.');
+    if (!allowed(w)) return g.say(ws, g.rules(ws) ? 'Turn monsters on in your World Lock first.' : 'The owner of this world keeps monsters out.');
     if (w.owner && !g.canBuildAt(ws, Math.floor(px), Math.floor(py))) return g.say(ws, 'You need access to this world for that.');
     if (w.name === 'START') return g.say(ws, 'Not here: new players arrive in START. Try another world.');
     if (room.mobs && [...room.mobs.values()].some((m) => m.k.boss)) return g.say(ws, 'One king at a time!');
@@ -118,9 +118,14 @@ export function makeMobs(g) {
     ws.hp = (ws.hp ?? PLAYER_HP) - n; ws.safeUntil = now + SAFE_MS; ws.hurtAt = now;
     g.broadcast(ws.roomRef, { t: 'struck', id: ws.player.id });
     if (ws.hp > 0) { g.knock(ws); return g.send(ws, { t: 'vital', hp: ws.hp, from: m.x }); }
-    ws.hp = PLAYER_HP; ws.safeUntil = now + 3000; g.send(ws, { t: 'vital', hp: PLAYER_HP, died: true });
-    g.games.stopRace(ws); g.items.stop(ws); g.tellRoom(ws.roomRef, `💫 ${ws.profile.name} was knocked out by a ${m.k.name}.`);
-    const s = ws.roomRef.world.spawn; g.teleport(ws, [...(ws.player.motion.checkpoints.at(-1) || [s.x, s.y])]);
+    knockOut(ws, `was knocked out by a ${m.k.name}`);
+  }
+  // Back to the last checkpoint, whatever the reason.
+  function knockOut(ws, how) {
+    ws.hp = PLAYER_HP; ws.safeUntil = Date.now() + 3000; g.send(ws, { t: 'vital', hp: PLAYER_HP, died: true });
+    g.games.stopRace(ws); g.items.stop(ws); g.tellRoom(ws.roomRef, `💫 ${ws.profile.name} ${how}.`);
+    const s = ws.roomRef.world.spawn, back = ws.player.motion.checkpoints.filter(([x, y]) => !g.barredAt(ws, Math.floor(x), y - 1)).at(-1);
+    g.teleport(ws, [...(back || [s.x, s.y])]);
   }
   function heal(ws, n) { ws.hp = Math.min(PLAYER_HP, (ws.hp ?? PLAYER_HP) + n); g.send(ws, { t: 'vital', hp: ws.hp }); }
   function strike(ws, id) {
@@ -179,5 +184,5 @@ export function makeMobs(g) {
     }
     return true;
   }
-  return { tick, strike, summon, heal, entered, allowed, command };
+  return { tick, strike, summon, heal, knockOut, entered, allowed, command };
 }

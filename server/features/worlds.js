@@ -1,5 +1,7 @@
 // World ownership tools: lock settings, moderation by the owner, home world,
 // "my worlds", and the list of busy worlds for the world menu.
+import { isSolid } from '../../shared/blocks.js';
+import { lockAt, inside } from '../../shared/access.js';
 const MAX_ACCESS = 26, RESERVED = new Set(['EXIT', 'ADMIN', 'SYSTEM']);
 const lower = (s) => String(s || '').toLowerCase();
 
@@ -37,20 +39,50 @@ export function makeWorlds(g) {
 
   // --- moderation ------------------------------------------------------------------
   const helps = (ws, w) => !!w.owner && (w.owner === ws.profile.name || w.access.includes(ws.profile.name));
-  function canModerate(ws, other) {
-    const w = ws.roomRef && ws.roomRef.world;
-    return !!w && other !== ws && other.roomRef === ws.roomRef && helps(ws, w) && w.owner !== other.profile.name && !g.isStaff(other.profile);
+  // What this player may do to another one here:
+  //   world - kick, ban and pull: the world owner, people with access, and staff
+  //   kill  - the world owner and staff
+  //   area  - the lock around `other`, if this player owns it (staff: any lock)
+  function powers(ws, other) {
+    const w = ws.roomRef && ws.roomRef.world, me = ws.profile, them = other.profile;
+    if (!w || other === ws || other.roomRef !== ws.roomRef) return {};
+    if (g.isStaff(them) ? !g.outranks(me, them) : w.owner === them.name && !g.isStaff(me)) return {};
+    const [x, y] = other.player.pos, L = lockAt(w.locks, Math.floor(x), Math.floor(y - 0.5));
+    return { world: helps(ws, w) || g.isStaff(me), kill: g.rules(ws), area: L && L.owner !== them.name && (L.owner === me.name || g.isStaff(me)) ? L : null };
   }
+  const ALLOWED = { pull: 'world', kick: 'world', ban: 'world', kill: 'kill', summon: 'area', blacklist: 'area' };
   function moderate(ws, action, other) {
-    if (!canModerate(ws, other)) return g.say(ws, "You can't do that to this player.");
-    const room = ws.roomRef, w = room.world, name = other.profile.name;
-    if (action === 'pull') {
-      if (g.tooFast(ws, 'pull', 5, 10000)) return g.say(ws, 'Slow down a little.');
-      g.games.stopRace(other, 'Your race was stopped.'); g.teleport(other, [...ws.player.pos]); return g.tellRoom(room, `${ws.profile.name} pulled ${name}.`);
+    const may = powers(ws, other)[ALLOWED[action]];
+    if (!may) return g.say(ws, action === 'summon' || action === 'blacklist' ? 'They are not in your area any more.' : "You can't do that to this player.");
+    const room = ws.roomRef, w = room.world, name = other.profile.name, me = ws.profile.name;
+    if (g.tooFast(ws, 'moderate', 6, 10000)) return g.say(ws, 'Slow down a little.');
+    if (action === 'pull' || action === 'summon') {
+      const [x, y] = ws.player.pos, tx = Math.floor(x), ty = Math.floor(y - 0.5);
+      if (action === 'summon' && !inside(may, tx, ty)) return g.say(ws, 'Stand in your area to summon someone.'); // so nobody is dragged out of it
+      if (g.barredAt(other, tx, ty)) return g.say(ws, `${name} is blacklisted where you stand.`);
+      g.games.stopRace(other, 'Your race was stopped.'); g.teleport(other, [x, y]); return g.tellRoom(room, `${me} summoned ${name}.`, ws);
+    }
+    if (action === 'kill') return g.mobs.knockOut(other, `was struck down by ${me}`);
+    if (action === 'blacklist') {
+      may.banned = [...(may.banned || []).filter((n) => n !== name), name].slice(-MAX_ACCESS); may.access = (may.access || []).filter((n) => n !== name);
+      room.markDirty(); g.broadcast(room, { t: 'lock_update', lock: may });
+      if (other.dialog) g.dialogs.close(other);
+      g.games.stopRace(other, 'Your race was stopped.'); g.teleport(other, outside(w, may, other.player.pos));
+      g.say(other, `${may.owner} doesn't want you in this area any more.`); return g.say(ws, `${name} can't enter this area any more. Wrench the lock to allow them again.`);
     }
     if (action === 'ban') { const bans = (w.meta.bans ||= {}); for (const k in bans) if (bans[k] < Date.now()) delete bans[k]; bans[lower(name)] = Date.now() + 3600000; room.markDirty(); }
-    g.tellRoom(room, action === 'ban' ? `${ws.profile.name} banned ${name} from ${w.name} for an hour.` : `${ws.profile.name} kicked ${name}.`);
-    g.removeFrom(other, ws.profile.name, action === 'ban' ? `You were banned from ${w.name} for an hour.` : `You were kicked from ${w.name}.`);
+    g.tellRoom(room, action === 'ban' ? `${me} banned ${name} from ${w.name} for an hour.` : `${me} kicked ${name}.`, ws);
+    g.removeFrom(other, me, action === 'ban' ? `You were banned from ${w.name} for an hour.` : `You were kicked from ${w.name}.`);
+  }
+  // The nearest place to stand beside an area, or the world's door.
+  function outside(w, L, [x, y]) {
+    const free = (tx, ty) => w.inBounds(tx, ty) && !isSolid(w.get(tx, ty, 'fg')) && !lockAt(w.locks, tx, ty), py = Math.floor(y - 0.5);
+    const sides = x - L.x0 < L.x1 + 1 - x ? [L.x0, -1, L.x1, 1] : [L.x1, 1, L.x0, -1];
+    for (let d = 1; d <= 6; d++) for (const i of [0, 2]) for (let up = 0; up <= 24; up++) {
+      const tx = sides[i] + sides[i + 1] * d, ty = py + (up % 2 ? -1 : 1) * Math.ceil(up / 2);
+      if (free(tx, ty) && isSolid(w.get(tx, ty + 1, 'fg'))) return [tx + 0.5, ty + 1];
+    }
+    return [w.spawn.x, w.spawn.y];
   }
 
   // --- lock dialogs --------------------------------------------------------------------
@@ -77,7 +109,7 @@ export function makeWorlds(g) {
   function worldLock(ws) {
     const room = ws.roomRef, w = room.world, me = ws.profile.name;
     if (!w.owner) return g.say(ws, 'This world has no owner. Place a World Lock to claim it.');
-    if (w.owner !== me) return lockInfo(ws, `${w.name}'s World Lock`, w.owner, w.isPublic, w.access.includes(me));
+    if (!g.rules(ws)) return lockInfo(ws, `${w.name}'s World Lock`, w.owner, w.isPublic, w.access.includes(me));
     const m = w.meta;
     g.dialogs.open(ws, { key: 'worldlock', title: `Edit ${w.name}`, icon: 'lock', rows: [
       { t: 'check', name: 'public', label: 'Let anyone build and break', value: w.isPublic },
@@ -85,10 +117,10 @@ export function makeWorlds(g) {
       { t: 'number', name: 'level', label: 'Lowest level that can enter', value: m.minLevel || 1, min: 1, max: 100 },
       { t: 'number', name: 'bpm', label: 'Music speed (beats per minute)', value: m.bpm || 100, min: 20, max: 200 },
       { t: 'check', name: 'quiet', label: 'Turn off music notes', value: !!m.noMusic },
-      { t: 'buttons', items: [['home', ws.profile.home === w.name ? 'This is your home world' : 'Set as home world'], ['unban', `Clear bans (${Object.keys(m.bans || {}).length})`]] },
+      { t: 'buttons', items: [...(w.owner === me ? [['home', ws.profile.home === w.name ? 'This is your home world' : 'Set as home world']] : []), ['unban', `Clear bans (${Object.keys(m.bans || {}).length})`]] },
       ...accessRows(w.access), ...addRow(ws, w.access, w.owner),
     ], ok: 'Save', cancel: 'Close' }, (b, f) => {
-      if (ws.roomRef !== room || w.owner !== me) return;
+      if (ws.roomRef !== room || !w.owner || !g.rules(ws)) return;
       w.isPublic = f.bool('public'); m.monsters = f.bool('monsters'); m.minLevel = f.int('level', 1, 100); m.bpm = f.int('bpm', 20, 200); m.noMusic = f.bool('quiet');
       edit(w.access, b, ws);
       if (b === 'home') { ws.profile.home = w.name; g.commit(ws); g.say(ws, `${w.name} is your home world. Type /home to come back.`); }
@@ -100,16 +132,20 @@ export function makeWorlds(g) {
   function areaLock(ws, x, y) {
     const room = ws.roomRef, L = room.world.locks.find((l) => l.x === x && l.y === y), me = ws.profile.name;
     if (!L) return;
-    if (L.owner !== me) return lockInfo(ws, 'Area lock', L.owner, !!L.isPublic, (L.access || []).includes(me));
+    if (L.owner !== me && !g.isStaff(ws.profile)) return lockInfo(ws, 'Area lock', L.owner, !!L.isPublic, (L.access || []).includes(me));
     L.access ||= [];
     g.dialogs.open(ws, { key: 'arealock', title: 'Edit area lock', icon: 'lock', rows: [
       { t: 'note', text: `Protects ${L.x1 - L.x0 + 1} by ${L.y1 - L.y0 + 1} blocks, with the lock in the middle.` },
       { t: 'check', name: 'public', label: 'Let anyone build and break in this area', value: !!L.isPublic },
       { t: 'check', name: 'air', label: 'Protect blocks only, not empty space', value: !!L.air },
-      ...accessRows(L.access), ...addRow(ws, L.access, L.owner)], ok: 'Save', cancel: 'Close' }, (b, f) => {
-      if (ws.roomRef !== room || !room.world.locks.includes(L) || L.owner !== me) return;
-      L.isPublic = f.bool('public'); L.air = f.bool('air'); edit(L.access, b, ws); room.markDirty();
-      g.broadcast(room, { t: 'lock_update', lock: L }); // who may pass its doors
+      ...accessRows(L.access), ...addRow(ws, L.access, L.owner),
+      { t: 'heading', text: 'Blacklist' },
+      ...((L.banned || []).length ? L.banned.map((n) => ({ t: 'player', name: n, sub: 'Can’t enter this area', btns: [[`allow:${n}`, 'Allow again']] })) : [{ t: 'note', text: 'Nobody. Use the Wrench on a player in this area to blacklist them.' }]),
+    ], ok: 'Save', cancel: 'Close' }, (b, f) => {
+      if (ws.roomRef !== room || !room.world.locks.includes(L) || (L.owner !== me && !g.isStaff(ws.profile))) return;
+      L.isPublic = f.bool('public'); L.air = f.bool('air'); edit(L.access, b, ws);
+      const [cmd, name] = b.split(':'); if (cmd === 'allow' || cmd === 'add') L.banned = (L.banned || []).filter((n) => n !== name);
+      room.markDirty(); g.broadcast(room, { t: 'lock_update', lock: L }); // who may pass its doors
       if (b === 'ok') g.say(ws, '✔ Lock saved.'); else areaLock(ws, x, y);
     });
   }
@@ -135,5 +171,5 @@ export function makeWorlds(g) {
     }
     return false;
   }
-  return { setOwner, claimed, released, entered, refuse, canModerate, moderate, worldLock, areaLock, sendList, publicMeta, command };
+  return { setOwner, claimed, released, entered, refuse, powers, moderate, worldLock, areaLock, sendList, publicMeta, command };
 }

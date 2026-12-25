@@ -20,8 +20,8 @@ export const NOTES = ['C4', 'C#4', 'D4', 'D#4', 'E4', 'F4', 'F#4', 'G4', 'G#4', 
 
 export function makeBlocks(g) {
   const data = (w, x, y) => w.tiles[key(x, y)];
-  // The block's own owner, or whoever owns the world it stands in.
-  const manages = (ws, d) => d.owner === ws.profile.name || ws.roomRef.world.owner === ws.profile.name;
+  // The block's own owner, whoever owns the world it stands in, or staff.
+  const manages = (ws, d) => d.owner === ws.profile.name || g.rules(ws);
 
   function publicTile(d) {
     if (!d) return null;

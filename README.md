@@ -75,6 +75,9 @@ world name.
 - **Machines** — vending machines, display blocks, storage, donation boxes, mailboxes,
   bulletin boards, password doors, dice, music notes, signal jammers, animals and gem
   machines that produce over time, and weather machines (night, rain, snow, sunset, space).
+- **Player cards** — wrench a player to see their name, level and country. Lock owners can summon and
+  blacklist people in their area; world owners can also kill, kick and ban. Mods and admins have a
+  world owner's rights in every world
 - **World tools** — wrench a World Lock for public building, a minimum level, music speed
   and the access list. Owners and helpers can `/pull`, `/kick`, `/ban` and `/unban`.
 - **Social** — player cards, friends, private messages, ignoring, guilds with their own chat
@@ -148,3 +151,10 @@ data/            saved player profiles (created at runtime)
 
 Worlds and accounts are written to `worlds/` and `data/` (git-ignored).
 
+## Countries on player cards
+
+The server looks an address up in its own table, `server/geo/countries.bin.gz`. Addresses are never sent to
+another service or saved with an account, and players can hide their country on their own card.
+`tools/build-countries.js` explains how to refresh the table. Behind a proxy, `TRUST_PROXY=1` must be set, or
+everyone's country is unknown. Data: [ip-location-db](https://github.com/sapics/ip-location-db)
+geo-whois-asn-country, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) by the [NRO](https://www.nro.net/).

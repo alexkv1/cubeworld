@@ -263,6 +263,7 @@ export function formatDuration(secs) {
 // basic blocks, the base splice seeds, packs, tools, locks and common clothes.
 // Everything else — colours, metals, gems, rare wings — comes from SPLICING,
 // packs, or drops.
+// `also`: a second shelf to find it on
 export const SHOP = [
   // basic building blocks only
   { id: 2, price: 1, cat: 'blocks' }, { id: 4, price: 2, cat: 'blocks' }, { id: 6, price: 2, cat: 'blocks' },
@@ -286,13 +287,13 @@ export const SHOP = [
   { id: SPIKES, price: 25, cat: 'mech' }, { id: DEATH_SPIKES, price: 150, cat: 'mech' }, { id: CHECKPOINT, price: 40, cat: 'mech' },
   { id: PLATFORM, price: 8, cat: 'mech' }, { id: PORTAL, price: 120, cat: 'mech' }, { id: GATE, price: 80, cat: 'mech' },
   // machines and community blocks
-  { id: VENDING, price: 1500, cat: 'machines' }, { id: DISPLAY, price: 200, cat: 'machines' }, { id: STORAGE, price: 800, cat: 'machines' },
+  { id: VENDING, price: 1500, cat: 'machines' }, { id: DISPLAY, price: 100, cat: 'machines', also: 'blocks' }, { id: STORAGE, price: 800, cat: 'machines' },
   { id: DONATION, price: 150, cat: 'machines' }, { id: MAILBOX, price: 100, cat: 'machines' }, { id: BULLETIN, price: 100, cat: 'machines' },
-  { id: PASSDOOR, price: 250, cat: 'machines' }, { id: DICE, price: 200, cat: 'machines' }, { id: MUSIC, price: 5, cat: 'machines' },
+  { id: PASSDOOR, price: 250, cat: 'machines' }, { id: DICE, price: 200, cat: 'machines', also: 'blocks' }, { id: MUSIC, price: 5, cat: 'machines', also: 'blocks' },
   { id: JAMMER, price: 400, cat: 'machines' }, { id: CHICKEN, price: 600, cat: 'machines' }, { id: COW, price: 600, cat: 'machines' },
   { id: GEMMACHINE, price: 3000, cat: 'machines' }, { id: WEATHER_NIGHT, price: 1000, cat: 'machines' }, { id: WEATHER_RAIN, price: 1000, cat: 'machines' },
   { id: WEATHER_SNOW, price: 1000, cat: 'machines' }, { id: WEATHER_SUNSET, price: 1000, cat: 'machines' }, { id: WEATHER_SPACE, price: 2500, cat: 'machines' },
-  { id: RACE_START, price: 200, cat: 'machines' }, { id: RACE_FINISH, price: 200, cat: 'machines' }, { id: BATTLE, price: 800, cat: 'machines' },
+  { id: RACE_START, price: 200, cat: 'machines' }, { id: RACE_FINISH, price: 200, cat: 'machines' }, { id: BATTLE, price: 800, cat: 'machines', also: 'blocks' },
   { id: MANNEQUIN, price: 300, cat: 'machines' }, { id: COLLECTOR, price: 4000, cat: 'machines' },
   { id: CLINIC, price: 1200, cat: 'machines' }, { id: STOVE, price: 900, cat: 'machines' }, { id: MEDKIT, price: 30, cat: 'tools' }, { id: POTION, price: 60, cat: 'tools' },
   { id: BLAST_DESERT, price: 2500, cat: 'tools' }, { id: BLAST_ICE, price: 2500, cat: 'tools' }, { id: BLAST_CANDY, price: 2500, cat: 'tools' },
