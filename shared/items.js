@@ -2,7 +2,7 @@
 // tools and cosmetics. Shared by server and browser.
 import { BLOCKS, getBlockDef, blockHardness, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, DIAMOND_LOCK, SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, PORTAL, GATE,
   VENDING, DISPLAY, STORAGE, DONATION, MAILBOX, BULLETIN, DICE, MUSIC, JAMMER, PASSDOOR, CHICKEN, COW, GEMMACHINE,
-  WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR } from './blocks.js';
+  WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE } from './blocks.js';
 export { DIAMOND_LOCK };
 export const WORLD_LOCK = 38;
 
@@ -79,6 +79,16 @@ use(EGG, 'Egg', 'food_egg', 'eat', { xp: 2, info: 'Eat for 2 XP, or cook with it
 use(MILK, 'Milk', 'food_milk', 'eat', { xp: 2, info: 'Drink for 2 XP, or cook with it.' });
 use(OMELETTE, 'Omelette', 'food_omelette', 'eat', { xp: 15, info: 'Eat for 15 XP.' });
 use(CAKE, 'Cake', 'food_cake', 'eat', { xp: 50, rarity: 2, info: 'Eat for 50 XP.' });
+
+// --- monsters: what they drop, and what helps against them (shared/mobs.js) ---
+export const GEL = 850, BAT_WING = 851, GLOW_CAP = 852, OLD_BONE = 853, POTION = 854, SLIME_CROWN = 855, MEDKIT = 856, BONE_SWORD = 648, ROYAL_SWORD = 649;
+for (const [id, name, tile, rarity, info] of [
+  [GEL, 'Slime Gel', 'mat_gel', 1, 'Dropped by slimes. Used in crafting.'], [BAT_WING, 'Bat Wing', 'mat_wing', 2, 'Dropped by cave bats. Used in crafting.'],
+  [GLOW_CAP, 'Glow Cap', 'mat_cap', 2, 'Dropped by shroomlings. Used in crafting.'], [OLD_BONE, 'Old Bone', 'mat_bone', 3, 'Dropped by rattlebones, deep down. Used in crafting.'],
+]) reg({ id, name, kind: 'material', stack: 200, tile, rarity, info });
+reg({ id: MEDKIT, name: 'Medical Kit', kind: 'material', stack: 200, tile: 'mat_kit', rarity: 1, info: 'Used at a Clinic Bed, one per patient.' });
+use(POTION, 'Healing Potion', 'use_potion', 'heal', { hp: 50, rarity: 2, info: 'Drink it to get 50 health back.' });
+use(SLIME_CROWN, 'Slime Crown', 'use_crown', 'boss', { rarity: 4, info: 'Wakes the Slime King. Bring friends and a good sword!' });
 
 // --- fishing: hold the rod, click water, click again when it bites ----------
 export const WORM = 811, LURE = 812;
@@ -182,6 +192,12 @@ cos(647, 'Excalibur',      'hand', 'sword',    { color: '#aef0ff', rarity: 7 });
 cos(665, 'Dragon Armor',   'body', 'armor',    { color: '#2f7d4f', rarity: 6 });
 cos(666, 'Cyber Suit',     'body', 'spacesuit',{ color: '#19b9ff', rarity: 5 });
 
+cos(BONE_SWORD, 'Bone Sword',        'hand', 'sword', { color: '#efe6d0', rarity: 3 });
+cos(ROYAL_SWORD, 'Royal Slime Sword', 'hand', 'sword', { color: '#6fe07a', rarity: 6 });
+for (const id of [BONE_SWORD, ROYAL_SWORD]) ITEMS[id].event = true; // made or won, never in packs
+for (const [id, damage] of [[640, 11], [BONE_SWORD, 16], [646, 21], [ROYAL_SWORD, 26], [647, 32]]) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. Hits monsters for about ${damage}.` });
+for (const [id, armor] of [[661, 0.25], [666, 0.3], [665, 0.4]]) Object.assign(ITEMS[id], { armor, info: `Worn on your body. Monsters hurt you ${armor * 100}% less.` });
+
 export const COSMETIC_SLOTS = ['hat', 'face', 'back', 'hand', 'feet', 'body', 'pet'];
 export const ALL_COSMETICS = Object.values(ITEMS).filter((i) => i.kind === 'cosmetic' && i.slot !== 'pet' && !i.event); // what packs hold
 export const PETS = Object.values(ITEMS).filter((i) => i.slot === 'pet' && !i.event);
@@ -278,6 +294,7 @@ export const SHOP = [
   { id: WEATHER_SNOW, price: 1000, cat: 'machines' }, { id: WEATHER_SUNSET, price: 1000, cat: 'machines' }, { id: WEATHER_SPACE, price: 2500, cat: 'machines' },
   { id: RACE_START, price: 200, cat: 'machines' }, { id: RACE_FINISH, price: 200, cat: 'machines' }, { id: BATTLE, price: 800, cat: 'machines' },
   { id: MANNEQUIN, price: 300, cat: 'machines' }, { id: COLLECTOR, price: 4000, cat: 'machines' },
+  { id: CLINIC, price: 1200, cat: 'machines' }, { id: STOVE, price: 900, cat: 'machines' }, { id: MEDKIT, price: 30, cat: 'tools' }, { id: POTION, price: 60, cat: 'tools' },
   { id: BLAST_DESERT, price: 2500, cat: 'tools' }, { id: BLAST_ICE, price: 2500, cat: 'tools' }, { id: BLAST_CANDY, price: 2500, cat: 'tools' },
   { id: 15, price: 15, cat: 'blocks' },
   // packs (the main way to get colours, rare clothes & rare wings)

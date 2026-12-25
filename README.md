@@ -79,10 +79,16 @@ world name.
   and the access list. Owners and helpers can `/pull`, `/kick`, `/ban` and `/unban`.
 - **Social** — player cards, friends, private messages, ignoring, guilds with their own chat
   and levels, megaphones, speech bubbles and 14 emotes (`/emotes`).
-- **Progress** — a daily bonus, three daily quests, 29 achievements with titles, a token
+- **Progress** — a daily bonus, three daily quests, 36 achievements with titles, a token
   store, fishing, growth sprays, food, fireworks and backpack upgrades.
 - **Minigames** — race flags with a best-times list, and a Battle Block where fighters have
   three hearts. The server keeps the clock and decides every hit.
+- **Monsters** — slimes, bats, shroomlings and rattlebones appear in caves, and slimes under
+  a night sky. A room with a built wall is safe. Swords, armor and potions help. The Slime
+  Crown wakes a boss. The server moves monsters and decides every hit. Owned worlds start
+  with monsters off; the owner switches them on in the World Lock.
+- **Jobs** — treat patients at a Clinic Bed, or cook from memory at a Stove. Each job has
+  levels, and pays in full ten times a day.
 - **Pets** — ten companions that follow you, each with a small perk. The Pet Egg holds one.
 - **Seasonal events** — five a year (`shared/events.js`). Gifts land near active players;
   opening enough of them earns tokens, a hat and a pet. `/event` shows your progress.
@@ -132,6 +138,7 @@ public/          browser client (Canvas 2D)
   js/backdrop.js   the scene behind the login page and world menu
   js/features.js   weather, bubbles, music, machines' contents, fishing, fireworks
   js/dialog.js     draws the dialogs the server sends
+  js/mobs.js       shows monsters, damage numbers and the boss bar
   js/sound.js      sound effects, made in code
   js/net.js        websocket client
   js/main.js       bootstrap, input, mouse-to-tile interaction, render loop
@@ -141,6 +148,3 @@ data/            saved player profiles (created at runtime)
 
 Worlds and accounts are written to `worlds/` and `data/` (git-ignored).
 
-## Not yet included
-
-Combat and mobs, and surgery-style jobs.

@@ -94,6 +94,8 @@ export function makeBlocks(g) {
   function open(ws, x, y) {
     const w = ws.roomRef.world, id = w.get(x, y, 'fg'), sp = blockSpecial(id), d = data(w, x, y);
     if (sp === 'racestart' || sp === 'racefinish') { g.games.raceBoard(ws); return true; }
+    if (sp === 'clinic') { g.jobs.clinic(ws, x, y); return true; }
+    if (sp === 'stove') { g.jobs.stove(ws, x, y); return true; }
     if (sp === 'battle') { g.games.battleDialog(ws); return true; }
     if (!d) return false;
     const fn = { vending, display, storage, donation, mailbox, bulletin, music, passdoor, mannequin, collector }[sp];

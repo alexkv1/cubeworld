@@ -40,6 +40,7 @@ export class LocalPlayer {
     this.spawnX = 0; this.spawnY = 0;
     // health / pain
     this.hp = 100; this.painCharge = 0; this.painCd = 0; this.invuln = 0;
+    this.vital = 100; // what monsters left us, sent by the server
     this.hurt = 0; this.dead = false; this.deathFade = 0;
     this.canAccess = true;      // may pass access gates (set by main from world access)
     this.onInteract = null;     // callback(x,y) when auto-triggered (portals)
@@ -56,7 +57,7 @@ export class LocalPlayer {
     const back = eq && eq.back ? getItem(eq.back) : null;
     this.wingPower = back && back.fly ? 1 : 0;
   }
-  spawn(p) { this.x = p.x; this.y = p.y; this.spawnX = p.x; this.spawnY = p.y; this.vx = this.vy = 0; this.airJumps = this.wingPower; this.hp = 100; this.painCharge = 0; this.dead = false; this.deathFade = 0; this.invuln = 1; this.settle(); }
+  spawn(p) { this.vital = 100; this.x = p.x; this.y = p.y; this.spawnX = p.x; this.spawnY = p.y; this.vx = this.vy = 0; this.airJumps = this.wingPower; this.hp = 100; this.painCharge = 0; this.dead = false; this.deathFade = 0; this.invuln = 1; this.settle(); }
   teleport(p) { this.x = p[0]; this.y = p[1]; this.vx = this.vy = 0; this.invuln = 0.6; this.settle(); }
 
   // buffered: the actual jump is resolved in update() (coyote time + buffering)
@@ -141,7 +142,7 @@ export class LocalPlayer {
     this._portalCd = Math.max(0, this._portalCd - dt);
     this.painCharge = Math.max(0, this.painCharge - PAIN_DECAY * dt);
     this.scanEnvironment(dt, input);
-    this.hp = Math.round(100 * (1 - this.painCharge / PAIN_MAX));
+    this.hp = Math.min(this.vital, Math.round(100 * (1 - this.painCharge / PAIN_MAX)));
 
     if (this.y > this.world.h + 8) this.respawn();
 

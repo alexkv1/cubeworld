@@ -1,6 +1,6 @@
 // Splicing (Growtopia-style: two seeds -> a new seed) and crafting
 // (Cubic-Castles-style: materials -> item). Shared by server and browser.
-import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE } from './items.js';
+import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE, GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, SLIME_CROWN, BONE_SWORD } from './items.js';
 
 // --- splicing ------------------------------------------------------------
 // Combine two different seeds to discover a new seed. Keyed by the sorted
@@ -112,6 +112,10 @@ export const CRAFTING = [
   { inputs: [[6, 4], [35, 1]], output: [510, 1] },      // fishing rod
   { inputs: [[3, 8], [13, 2]], output: [38, 1] },       // world lock
   { inputs: [[6, 2], [33, 2]], output: [36, 1] },       // bounce pad
+  { inputs: [[GEL, 4], [GLOW_CAP, 1]], output: [POTION, 2] },
+  { inputs: [[6, 6], [23, 4], [BAT_WING, 2]], output: [640, 1] }, // planks, iron, bat wings -> sword
+  { inputs: [[OLD_BONE, 12], [GEL, 6]], output: [BONE_SWORD, 1] },
+  { inputs: [[GEL, 20], [13, 4]], output: [SLIME_CROWN, 1] },     // gel + gold -> wakes the boss
   { inputs: [[EGG, 3], [MILK, 1]], output: [OMELETTE, 1] },
   { inputs: [[EGG, 2], [MILK, 2], [113, 1]], output: [CAKE, 1] }, // eggs, milk, hay
 ];
