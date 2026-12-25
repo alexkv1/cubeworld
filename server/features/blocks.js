@@ -71,14 +71,15 @@ export function makeBlocks(g) {
   // --- first punch on a block ---------------------------------------------------
   function punched(ws, x, y, id) {
     const room = ws.roomRef, w = room.world, sp = blockSpecial(id), d = data(w, x, y);
-    if (sp === 'dice' && d) { d.n = 1 + ((Math.random() * 6) | 0); changed(ws, x, y); g.broadcast(room, { t: 'dice', x, y, n: d.n, by: ws.profile.name }); return; }
+    if (sp === 'dice' && d) { if (d.only && !g.canBuildAt(ws, x, y)) return g.say(ws, 'Only players with access can roll this one.'); d.n = 1 + ((Math.random() * 6) | 0); changed(ws, x, y); g.broadcast(room, { t: 'dice', x, y, n: d.n, by: ws.profile.name }); return; }
     if (sp === 'provider' && d && Date.now() >= d.at) return collect(ws, x, y, id, d);
     if (!g.canBuildAt(ws, x, y)) return;
     if (sp === 'weather') { const kind = WEATHER_KIND[id]; setMeta(room, 'weather', w.meta.weather === kind ? null : kind); }
-    if (sp === 'jammer') { setMeta(room, 'jammed', !w.meta.jammed); g.tellRoom(room, w.meta.jammed ? 'Signal jammed: this world is hidden from the busy-worlds list.' : 'Signal clear: this world can be listed again.'); }
+    if (sp === 'jammer') jam(room, !w.meta.jammed);
   }
+  function jam(room, on) { setMeta(room, 'jammed', on); g.tellRoom(room, on ? 'Signal jammed: this world is hidden from the busy-worlds list.' : 'Signal clear: this world can be listed again.'); }
   function collect(ws, x, y, id, d) {
-    if (!g.canBuildAt(ws, x, y)) return g.say(ws, 'This area is locked.');
+    if (!d.open && !g.canBuildAt(ws, x, y)) return g.say(ws, 'This area is locked.');
     const p = PROVIDES[id], n = p.min + ((Math.random() * (p.max - p.min + 1)) | 0);
     d.at = Date.now() + p.every * 1000;
     g.spawnDrop(ws.roomRef, p.gems ? 'gem' : 'item', p.gems ? null : p.item, n, x + 0.5, y + 0.5);
@@ -100,7 +101,8 @@ export function makeBlocks(g) {
     if (!d) return false;
     const fn = { vending, display, storage, donation, mailbox, bulletin, music, passdoor, mannequin, collector }[sp];
     if (fn) { fn(ws, x, y, d); return true; }
-    if (sp === 'provider') { const left = Math.ceil((d.at - Date.now()) / 1000); g.say(ws, left > 0 ? `${getItem(id).name}: ready in ${Math.floor(left / 60)}m ${left % 60}s.` : `${getItem(id).name}: ready! Punch it to collect.`); return true; }
+    if (sp === 'provider') { provider(ws, x, y, d, id); return true; }
+    if (sp === 'dice') { dice(ws, x, y, d); return true; }
     return false;
   }
   const again = (fn, ws, x, y, d) => fn(ws, x, y, d);
@@ -262,24 +264,46 @@ export function makeBlocks(g) {
 
   // Mailboxes: everyone writes, only the owner reads. Boards: everyone reads.
   const paper = (title, icon, secret, max) => function show(ws, x, y, d) {
-    const mine = manages(ws, d), rows = [];
+    const mine = manages(ws, d), rows = [], may = () => mine || !d.only || g.canBuildAt(ws, x, y);
     if (mine || !secret) { for (const [i, e] of [...d.list.entries()].reverse()) rows.push({ t: 'player', name: e.from, sub: e.text, btns: mine ? [[`del:${i}`, 'Remove', 'red']] : [] }); if (!d.list.length) rows.push({ t: 'note', text: secret ? 'No letters.' : 'Nothing here yet.' }); }
-    if (!(mine && secret)) rows.push({ t: 'input', name: 'text', label: secret ? `Write to ${d.owner}` : 'Add a message', max: 120 });
-    g.dialogs.open(ws, { key: title, title, icon, rows, ok: mine && secret ? null : 'Post', cancel: 'Close' }, guard(ws, x, y, d, (b, f) => {
+    if (!may()) rows.push({ t: 'note', text: 'Only players with access can post here.' });
+    else if (!(mine && secret)) rows.push({ t: 'input', name: 'text', label: secret ? `Write to ${d.owner}` : 'Add a message', max: 120 });
+    if (mine && !secret) rows.push({ t: 'buttons', items: [['only', d.only ? 'Let everyone post' : 'Let only players with access post']] });
+    g.dialogs.open(ws, { key: title, title, icon, rows, ok: (mine && secret) || !may() ? null : 'Post', cancel: 'Close' }, guard(ws, x, y, d, (b, f) => {
       if (b === 'ok') {
+        if (!may()) return g.say(ws, 'Only players with access can post here.');
         const text = g.cleanChat(f.str('text', 120)); if (!text) return;
         if (g.isMuted(ws.profile)) return g.say(ws, 'You are muted.');
         if (g.tooFast(ws, 'post', 4, 30000)) return g.say(ws, 'Slow down a little.');
         if (d.list.length >= max) { if (secret) return g.say(ws, 'This mailbox is full.'); d.list.shift(); }
         d.list.push({ from: ws.profile.name, text }); g.say(ws, secret ? 'Letter posted.' : 'Message posted.');
-      } else if (b.startsWith('del:') && manages(ws, d)) d.list.splice(Number(b.slice(4)) | 0, 1); else return;
+      } else if (b.startsWith('del:') && manages(ws, d)) d.list.splice(Number(b.slice(4)) | 0, 1);
+      else if (b === 'only' && !secret && manages(ws, d)) d.only = !d.only; else return;
       changed(ws, x, y); if (!(secret && b === 'ok')) show(ws, x, y, d);
     }));
   };
   const mailbox = paper('Mailbox', 'mail', true, 20), bulletin = paper('Bulletin Board', 'bulletin', false, 30);
 
+  function provider(ws, x, y, d, id) {
+    const left = Math.max(0, Math.ceil((d.at - Date.now()) / 1000)), mine = g.canBuildAt(ws, x, y), name = getItem(id).name, may = mine || d.open;
+    const when = left ? `Ready in ${Math.floor(left / 60)}m ${left % 60}s.` : 'Ready!';
+    if (!may) return g.say(ws, `${name}: ${when} Only players with access can collect.`);
+    g.dialogs.open(ws, { title: name, icon: id, rows: [
+      { t: 'text', text: when }, ...(left ? [] : [{ t: 'buttons', items: [['collect', 'Collect', 'go']] }]),
+      ...(mine ? [{ t: 'check', name: 'open', label: 'Let anyone collect', value: !!d.open }] : []), { t: 'note', text: 'Punching it collects too.' },
+    ], ok: mine ? 'Save' : null, cancel: 'Close' }, guard(ws, x, y, d, (b, f) => {
+      if (g.canBuildAt(ws, x, y)) { d.open = f.bool('open'); ws.roomRef.markDirty(); if (b === 'ok') g.say(ws, `✔ ${name} saved.`); }
+      if (b === 'collect' && Date.now() >= d.at) collect(ws, x, y, id, d);
+    }));
+  }
+  function dice(ws, x, y, d) {
+    if (!g.canBuildAt(ws, x, y)) return g.say(ws, d.only ? 'Only players with access can roll this one.' : 'Punch it to roll.');
+    g.dialogs.open(ws, { title: 'Dice Block', icon: 'dice', rows: [{ t: 'check', name: 'only', label: 'Only players with access can roll', value: !!d.only }, { t: 'note', text: 'Punch it to roll. Everyone sees the number.' }], ok: 'Save', cancel: 'Cancel' },
+      guard(ws, x, y, d, (b, f) => { if (b === 'ok' && g.canBuildAt(ws, x, y)) { d.only = f.bool('only'); ws.roomRef.markDirty(); g.say(ws, '✔ Dice Block saved.'); } }));
+  }
+
   function music(ws, x, y, d) {
-    if (!g.canBuildAt(ws, x, y)) return;
+    if (!g.canBuildAt(ws, x, y)) return g.say(ws, 'Only players with access can change this note.');
     g.dialogs.open(ws, { title: 'Music Note', icon: 'music', rows: [
       { t: 'choice', name: 'n', label: 'Note', value: d.n, options: NOTES.map((n, i) => [i, n]) }, { t: 'choice', name: 'i', label: 'Instrument', value: d.i, options: INSTRUMENTS.map((n, i) => [i, n]) },
       { t: 'note', text: 'Notes play from left to right, one column at a time. Stack notes in a column for a chord.' },
@@ -299,5 +323,5 @@ export function makeBlocks(g) {
     }));
   }
 
-  return { tick, publicTiles, placed, holds, broken, punched, open, configure: (ws, x, y) => { const d = data(ws.roomRef.world, x, y); if (d && d.k === 'passdoor') { passdoor(ws, x, y, d, true); return true; } return open(ws, x, y); } };
+  return { tick, setMeta, jam, publicTiles, placed, holds, broken, punched, open, configure: (ws, x, y) => { const d = data(ws.roomRef.world, x, y); if (d && d.k === 'passdoor') { passdoor(ws, x, y, d, true); return true; } return open(ws, x, y); } };
 }

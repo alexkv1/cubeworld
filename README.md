@@ -38,7 +38,7 @@ world name.
 | **Shift** (held) | Target the **background** layer for break/place |
 | **1–8** / scroll | Select a hotbar slot. 1 is always the Fist and 2 the Wrench; fill the other six from the backpack (**Put in hotbar**, or press 3–8 with an item selected) |
 | **B / P / C / G** | Backpack / Store / Craft & Splice / Wardrobe |
-| **Wrench** (always carried) | Click a machine, lock, door, sign or player to open its menu |
+| **Wrench** (always carried) | Click a lock, door, sign, machine or player to set it up. Small, Big and Huge Locks have an access list, public building and a "blocks only" mode, and also decide who may use the doors inside them |
 | **Fishing Rod** | Click water to cast, then click again when it bites |
 | **Enter** | Chat (and `/commands`, see `/help`) |
 | **Esc** | Close what is open, or open the game menu (sound, display, password, friends, quests…) |

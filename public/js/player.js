@@ -42,7 +42,7 @@ export class LocalPlayer {
     this.hp = 100; this.painCharge = 0; this.painCd = 0; this.invuln = 0;
     this.vital = 100; // what monsters left us, sent by the server
     this.hurt = 0; this.dead = false; this.deathFade = 0;
-    this.canAccess = true;      // may pass access gates (set by main from world access)
+    this.canPass = () => true;   // (x, y): may pass a "Require access" entrance there (set by main)
     this.onInteract = null;     // callback(x,y) when auto-triggered (portals)
     this._portalCd = 0;
   }
@@ -212,7 +212,7 @@ export class LocalPlayer {
     if (blockSpecial(id) === 'gate') { // entrance: solid unless you have access (or it's public)
       const d = this.world.doorAt ? this.world.doorAt(x, y) : null;
       const locked = d ? d.locked : true;
-      return locked && !this.canAccess;
+      return locked && !this.canPass(x, y);
     }
     return isSolid(id);
   }

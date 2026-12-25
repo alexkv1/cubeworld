@@ -7,7 +7,7 @@ import { calm, settings, changeSettings } from '/js/settings.js';
 import { play } from '/js/sound.js';
 import { Tips, showWaiting, hideWaiting, showGoing, hideGoing, showFresh, hideFresh } from '/js/welcome.js';
 import { renderInventory, renderPanel, WRENCH } from '/js/panels.js';
-import { dropDialog, recycleDialog, packDialog, signDialog, doorDialog, passwordDialog, menuDialog, controlsDialog, connectionDialog } from '/js/dialogs.js';
+import { dropDialog, recycleDialog, packDialog, passwordDialog, menuDialog, controlsDialog, connectionDialog } from '/js/dialogs.js';
 import { getItem, itemName, isSeedId, seedGrowSeconds, formatDuration, FIST, SHOP, WORLD_LOCK, DIAMOND_LOCK } from '/shared/items.js';
 import { MAIN_DOOR } from '/shared/blocks.js';
 import { parseColors } from '/shared/colors.js';
@@ -324,7 +324,7 @@ export class HUD {
   getHeld() { return this.selectedId === WRENCH || this.profile.inventory[this.selectedId] > 0 ? this.selectedId : FIST; }
   // The line above the hotbar names what is in hand.
   showHeld() {
-    const id = this.getHeld(), n = this.profile.inventory[id], what = id === FIST ? 'Fist · hold to punch and break' : id === WRENCH ? 'Wrench · use it on doors, signs and players' : `${itemName(id)} ×${n.toLocaleString('en')}`;
+    const id = this.getHeld(), n = this.profile.inventory[id], what = id === FIST ? 'Fist · hold to punch and break' : id === WRENCH ? 'Wrench · sets up what you click' : `${itemName(id)} ×${n.toLocaleString('en')}`;
     if (what === this._held) return;
     this._held = what; $('held-name').replaceChildren(what, ...(isSeedId(id) ? [' · ', svg('clock', 16), ` grows in ${formatDuration(seedGrowSeconds(id))}`] : []));
   }
@@ -373,8 +373,6 @@ export class HUD {
   }
   hideSign() { show('sign-pop', false); }
   get signOpen() { return visible('sign-pop'); }
-  openDoorConfig(kind, data, cb) { doorDialog(kind, data, cb); }
-  openSignConfig(text, cb) { signDialog(text, cb); }
   openPasswordChange() { this._password = passwordDialog((old, next) => this.cb.onPassword(old, next)); }
   passwordResult(res) { if (this._password) this._password.result(res); if (res.ok) this.toast(res.text); }
   // { id: the pack, items: [[item id, count], …], gems }

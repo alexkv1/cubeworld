@@ -102,9 +102,14 @@ export function makeWorlds(g) {
     if (!L) return;
     if (L.owner !== me) return lockInfo(ws, 'Area lock', L.owner, !!L.isPublic, (L.access || []).includes(me));
     L.access ||= [];
-    g.dialogs.open(ws, { key: 'arealock', title: 'Edit area lock', icon: 'lock', rows: [{ t: 'check', name: 'public', label: 'Let anyone build and break in this area', value: !!L.isPublic }, ...accessRows(L.access), ...addRow(ws, L.access, L.owner)], ok: 'Save', cancel: 'Close' }, (b, f) => {
+    g.dialogs.open(ws, { key: 'arealock', title: 'Edit area lock', icon: 'lock', rows: [
+      { t: 'note', text: `Protects ${L.x1 - L.x0 + 1} by ${L.y1 - L.y0 + 1} blocks, with the lock in the middle.` },
+      { t: 'check', name: 'public', label: 'Let anyone build and break in this area', value: !!L.isPublic },
+      { t: 'check', name: 'air', label: 'Protect blocks only, not empty space', value: !!L.air },
+      ...accessRows(L.access), ...addRow(ws, L.access, L.owner)], ok: 'Save', cancel: 'Close' }, (b, f) => {
       if (ws.roomRef !== room || !room.world.locks.includes(L) || L.owner !== me) return;
-      L.isPublic = f.bool('public'); edit(L.access, b, ws); room.markDirty();
+      L.isPublic = f.bool('public'); L.air = f.bool('air'); edit(L.access, b, ws); room.markDirty();
+      g.broadcast(room, { t: 'lock_update', lock: L }); // who may pass its doors
       if (b === 'ok') g.say(ws, '✔ Lock saved.'); else areaLock(ws, x, y);
     });
   }

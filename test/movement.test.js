@@ -27,13 +27,13 @@ class Client {
   constructor(world, equipped = {}) {
     this.world = world; this.equipped = equipped;
     this.p = new LocalPlayer({ w: WIDTH, h: 52, get: (x, y) => world.get(x, y, 'fg'), doorAt: () => null });
-    this.p.setCosmetics(equipped); this.p.canAccess = false;
+    this.p.setCosmetics(equipped); this.p.canPass = () => false;
     this.p.spawn(world.spawn);
     this.mv = createMotion(); this.pos = [this.p.x, this.p.y]; resetMotion(this.mv, this.pos);
     this.sentAt = 0; this.refused = [];
   }
   report(now, to = [this.p.x, this.p.y], ts = this.p.simT) {
-    const res = checkMove(this.mv, { world: this.world, from: this.pos, to, ts, now, ghost: false, equipped: this.equipped, passGates: false });
+    const res = checkMove(this.mv, { world: this.world, from: this.pos, to, ts, now, ghost: false, equipped: this.equipped, canPass: () => false });
     if (res.ok) this.pos = to; else this.refused.push({ why: res.why, from: this.pos, to, now });
     return res;
   }
