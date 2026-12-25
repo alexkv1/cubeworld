@@ -34,9 +34,18 @@ const HINTS = [
   'use the Wrench on a sign to write on it.',
   'recycle what you don’t need for gems.',
 ];
-export function showGoing(world) {
+const WILD_HINTS = [
+  'ores get rarer and better the deeper and further you go.',
+  'place a Small Lock to keep your base safe.',
+  'the Wrench on your lock lets friends build with you.',
+  'your place is saved when you leave.',
+  'lost? Choose Respawn in the menu.',
+];
+// wild: it is the wilderness
+export function showGoing(world, wild) {
+  const hints = wild ? WILD_HINTS : HINTS;
   $('going').replaceChildren(art(MAIN_DOOR, 132), h('div', null, 'Going into'), h('h1', null, world), busyBar(),
-    h('p', null, h('b', null, 'Tip: '), HINTS[Math.floor(Math.random() * HINTS.length)]));
+    h('p', null, h('b', null, 'Tip: '), hints[Math.floor(Math.random() * hints.length)]));
   $('going').className = '';
 }
 export function hideGoing() { $('going').classList.add('out'); }
@@ -44,7 +53,7 @@ export function hideGoing() { $('going').classList.add('out'); }
 // ---------- the six tips ----------
 // Each moves on when the player does the thing, or with Next.
 const TIPS = [
-  { does: 'walk', icon: 650, title: 'Walk', text: 'Hold A or D, or the arrow keys, and take a few steps away from the door.', keys: () => ['A', 'D'], touch: 'Hold the arrows at the bottom left, and take a few steps away from the door.' },
+  { does: 'walk', icon: 650, title: 'Walk', text: 'Hold A or D, or the arrow keys, and leave the door well behind you.', keys: () => ['A', 'D'], touch: 'Hold the arrows at the bottom left, and leave the door well behind you.' },
   { does: 'jump', icon: 604, title: 'Jump', text: 'Press W or Space. W also takes you through a door you stand in.', keys: () => ['W', 'Space'], touch: 'Tap the up arrow. It also takes you through a door you stand in.' },
   { does: 'break', icon: FIST, title: 'Break a block', text: 'Pick the Fist and hold the mouse button on a block near you. Walk over what drops to keep it.', keys: () => ['1', 'Hold click'], touch: 'Pick the Fist, then hold your finger on a block near you. Walk over what drops to keep it.' },
   { does: 'build', icon: 6, title: 'Build', text: 'Pick Planks, then click an empty spot near you.', keys: (at) => [at(6), 'Click'], touch: 'Pick Planks, then tap an empty spot near you.' },

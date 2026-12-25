@@ -158,7 +158,7 @@ export function makeWorlds(g) {
 
   // --- lists for the world menu ------------------------------------------------------------
   function top() { return [...g.rooms.values()].filter((r) => r.members.size && !r.world.open && !r.world.meta.jammed).sort((a, b) => b.members.size - a.members.size).slice(0, 12).map((r) => ({ name: r.world.name, players: r.members.size })); }
-  function sendList(ws) { g.send(ws, { t: 'worldlist', top: top(), mine: (ws.profile.worlds || []).slice(-24).reverse().map((name) => ({ name, players: g.rooms.has(name) ? g.rooms.get(name).members.size : 0 })), home: ws.profile.home || null, open: g.rooms.has(OPEN) ? g.rooms.get(OPEN).members.size : 0, online: g.online().length }); }
+  function sendList(ws) { g.send(ws, { t: 'worldlist', top: top(), mine: (ws.profile.worlds || []).slice(-24).reverse().map((name) => ({ name, players: g.rooms.has(name) ? g.rooms.get(name).members.size : 0 })), home: ws.profile.home || null, open: g.rooms.has(OPEN) ? g.rooms.get(OPEN).members.size : 0, resume: !!ws.profile.openAt, online: g.online().length }); }
   const publicMeta = (w) => ({ weather: w.meta.weather || null, bpm: w.meta.bpm || 100, noMusic: !!w.meta.noMusic, jammed: !!w.meta.jammed });
 
   function command(ws, cmd, parts) {
