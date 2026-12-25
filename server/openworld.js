@@ -104,7 +104,7 @@ function generate(cx) {
     if (biome === 'desert') { for (let i = 0; i < 2; i++) put(x, y - i, CACTUS); continue; }
     for (let i = 0; i < tall; i++) put(x, y - i, LOG, bg);
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) put(x + dx, y - tall + dy, LEAVES, bg);
-    if (biome === 'snow') for (let dx = -1; dx <= 1; dx++) put(x + dx, y - tall - 2, SNOW, bg);
+    if (biome === 'snow') for (let dx = -1; dx <= 1; dx++) put(x + dx, y - tall - 2, SNOW);
     if (biome === 'plains' && tall === 5) put(x + 2, surfaceAt(x + 2) - 1, PUMPKIN);
   }
   if (cx === 0) { const s = surfaceAt(0); fg[s * COL] = MAIN_DOOR; }
