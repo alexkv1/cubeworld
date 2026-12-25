@@ -12,22 +12,25 @@
 //   { t:'cols', cols:[{ title, ok, rows }] }
 let nextId = 1;
 
-export function makeDialogs(send) {
+// memo(ws): what is remembered about a player, see index.js.
+const PAUSE = 10000; // dialogs opened within this time of each other count as one
+export function makeDialogs(send, memo = (ws) => ws, now = Date.now) {
   function open(ws, spec, onAnswer) {
-    const id = nextId++;
-    ws.dialog = { id, at: Date.now(), onAnswer, onClose: spec.onClose || null };
+    const id = nextId++, m = memo(ws);
+    if (!ws.dialog && now() - (m.readUntil || 0) > PAUSE) m.readSince = now();
+    ws.dialog = { id, at: m.readSince, onAnswer, onClose: spec.onClose || null };
     const { onClose, ...view } = spec;
     send(ws, { t: 'dialog', id, ...view });
   }
   function close(ws) {
     if (!ws.dialog) return;
-    ws.dialog = null;
+    ws.dialog = null; memo(ws).readUntil = now();
     send(ws, { t: 'dialog_close' });
   }
   function answer(ws, m) {
     const d = ws.dialog;
     if (!d || d.id !== m.id) return;
-    ws.dialog = null;
+    ws.dialog = null; memo(ws).readUntil = now();
     const button = typeof m.button === 'string' ? m.button.slice(0, 80) : '';
     if (!button || button === 'cancel') { if (d.onClose) d.onClose(); return; }
     const raw = m.fields && typeof m.fields === 'object' ? m.fields : {};

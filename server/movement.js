@@ -49,7 +49,8 @@ export function createMotion() {
     slackX: 0.6, slackDown: 0.8, slackUp: 1.1,
     launches: [],       // recent supports a jump may have started from, see below
     wings: false,       // had wings at any point during this jump
-    checkpoints: [],    // respawn points touched in this world
+    checkpoints: [],    // the last respawn points touched in this world
+    rested: true,       // just arrived somewhere or respawned, see features/hazards.js
   };
 }
 
@@ -60,6 +61,7 @@ export function resetMotion(mv, pos, { freshJump = true } = {}) {
   mv.launches = [];
   mv.wings = false;
   launchFrom(mv, pos[1], freshJump ? JUMP : 0, freshJump);
+  if (freshJump) mv.rested = true;
 }
 
 // Remember a support: { y, lift: take-off speed, airJump: wing jump available,
@@ -162,7 +164,7 @@ function noteCheckpoints(mv, world, pos) {
     for (let tx = Math.floor(pos[0] - HALF_W - 0.5); tx <= Math.floor(pos[0] + HALF_W + 0.5); tx++) {
       if (blockSpecial(world.get(tx, ty)) !== 'checkpoint') continue;
       const at = [tx + 0.5, ty + 1];
-      mv.checkpoints = mv.checkpoints.filter((c) => c[0] !== at[0] || c[1] !== at[1]).slice(-7);
+      mv.checkpoints = mv.checkpoints.filter((c) => c[0] !== at[0] || c[1] !== at[1]).slice(-2);
       mv.checkpoints.push(at);
     }
   }
@@ -197,7 +199,7 @@ export function checkMove(mv, { world, from, to, ts, now, ghost, equipped, canPa
 
   // Dying or falling out of the world puts the client back at its respawn point.
   if ((dx > 0.7 || Math.abs(dy) > 1.5) && nearRespawn(mv, world, to, walls)) {
-    launchFrom(mv, to[1], JUMP);
+    launchFrom(mv, to[1], JUMP); mv.rested = true;
     return { ok: true };
   }
 

@@ -1,11 +1,14 @@
 // Bases in the Open World: land that a player keeps with Small, Big and Huge
 // Locks. World Locks don't work there. profile.bases lists the player's locks,
 // [{ x, y, type }], so they can be counted and found again from far away.
-import { SMALL_LOCK, BIG_LOCK, HUGE_LOCK } from '../../shared/blocks.js';
+import { SMALL_LOCK, BIG_LOCK, HUGE_LOCK, blockSpecial } from '../../shared/blocks.js';
 import { getItem } from '../../shared/items.js';
 import { lockAt, allowedAt } from '../../shared/access.js';
 
 export const MAX_LOCKS = 5;
+// Everyone who comes near is sent all of this at once, so there is an end to it.
+const MAX_THINGS = 300, MAX_TREES = 800; // in one column of the world, 32 tiles wide
+export const THINGS = new Set(['sign', 'door', 'portal', 'gate', 'passdoor', 'vending', 'display', 'storage', 'donation', 'mailbox', 'bulletin', 'mannequin', 'provider', 'dice']);
 const ITEM = { small: SMALL_LOCK, big: BIG_LOCK, huge: HUGE_LOCK };
 // These change a whole world, or only work for its owner.
 const WHOLE_WORLD = new Set(['weather', 'jammer', 'music', 'racestart', 'racefinish', 'battle', 'collector']);
@@ -22,6 +25,13 @@ export function makeBases(g) {
     for (const b of was) room.load(b.x, 0);
     return (p.bases = was.filter((b) => { const L = lockOf(room.world, b); return L && L.owner === p.name; }));
   }
+  // Why there is no room here for another tree, or for a block like `special`; or null.
+  function crowded(w, x, special) {
+    const c = w.columns.get(x >> 5); if (!c) return null;
+    let n = 0; if (special) { for (const id of c.fg) if (id && THINGS.has(blockSpecial(id))) n++; } else for (const t of w.trees) if (t.x >> 5 === c.cx) n++;
+    if (n < (special ? MAX_THINGS : MAX_TREES)) return null;
+    return special ? 'There are too many signs, doors and machines around here. Put this one further away.' : 'There are too many trees around here. Plant this one further away.';
+  }
   // Why a block can't be placed here, or null. `keepOff`: too close to the door for a lock.
   function refuse(ws, x, y, special, keepOff) {
     if (WHOLE_WORLD.has(special)) return 'That only works in a world of your own.';
@@ -33,7 +43,7 @@ export function makeBases(g) {
     if (mine(ws).length >= MAX_LOCKS) return `You already have ${MAX_LOCKS} locks in the wilderness. Remove one first.`;
     return null;
   }
-  function add(ws, L) { (ws.profile.bases ||= []).push({ x: L.x, y: L.y, type: L.type }); }
+  function add(ws, L) { (ws.profile.bases ||= []).push({ x: L.x, y: L.y, type: L.type, ...(ws.profile.carried ? { carried: true } : {}) }); }
   function remove(L) {
     const p = g.findProfile(L.owner); if (!p || !p.bases) return; // the owner may be offline
     p.bases = p.bases.filter((b) => b.x !== L.x || b.y !== L.y); g.saveProfile(p);
@@ -62,6 +72,7 @@ export function makeBases(g) {
     if (g.tooFast(ws, 'base', 4, 20000)) return g.say(ws, 'Wait a moment before you travel again.');
     const spot = b && spotNear(ws.roomRef.world, b);
     if (!spot) return g.say(ws, b ? 'There is no room to stand at that lock.' : 'You have no base yet. Place a Small Lock to start one.');
+    if (b.carried) ws.profile.carried = true;
     g.items.stop(ws); g.teleport(ws, spot);
   }
 
@@ -85,5 +96,5 @@ export function makeBases(g) {
     if (!ws.roomRef || !ws.roomRef.world.open) g.say(ws, 'Your bases are in the wilderness. Go there first.'); else go(ws, mine(ws).at(-1));
     return true;
   }
-  return { share, refuse, add, remove, full, where, open, command };
+  return { share, crowded, refuse, add, remove, full, where, open, command };
 }

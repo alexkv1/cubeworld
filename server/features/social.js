@@ -95,7 +95,7 @@ export function makeSocial(g) {
       const o = g.find(name);
       if (cmd === 'go' && o && o.roomRef && has(list(o.profile, 'friends'), ws.profile.name)) {
         const { world } = o.roomRef; if (world.open && g.tooFast(ws, 'base', 4, 20000)) return g.say(ws, 'Wait a moment before you travel again.');
-        g.enterWorld(ws, world.name); if (world.open && ws.roomRef === o.roomRef) g.teleport(ws, [...o.player.pos]); // friends meet each other there
+        g.enterWorld(ws, world.name); if (world.open && ws.roomRef === o.roomRef) { ws.profile.carried = true; g.teleport(ws, [...o.player.pos]); } // friends meet each other there
       }
       else if (cmd === 'msg') compose(ws, name);
       else if (cmd === 'del') { removeFriend(ws, name); friends(ws); }
