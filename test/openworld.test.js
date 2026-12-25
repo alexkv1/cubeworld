@@ -141,3 +141,14 @@ test('your own world can still be locked fully', async () => {
   const a = await settler('Lord', 0, { [WORLD_LOCK]: 1 }); await a.ask({ t: 'enter', world: 'LORDLAND' }, (m) => m.t === 'init' && m.world.name === 'LORDLAND');
   const from = a.log.length; await place(a, 52, Math.floor(a.pos[1]) - 3, WORLD_LOCK); assert.equal((await a.wait('ownership', from)).owner, 'Lord'); await a.close();
 });
+test('the menu knows you have a place to go back to, and lets you respawn instead', async () => {
+  const x = flatNear(300), a = await settler('Nomad', x);
+  const list = async (p) => p.ask({ t: 'worldlist' }, (m) => m.t === 'worldlist');
+  assert.equal((await list(a)).resume, true);
+  a.send({ t: 'respawn' }); await a.quiet(120); assert.equal(a.pos[0], 0.5, 'respawn in the world');
+  await a.close(); await sleep(60);
+  const b = await settler('Nomad', x); assert.ok(Math.abs(b.pos[0] - x - 0.5) < 1);
+  await b.ask({ t: 'exit' }, (m) => m.t === 'exited');
+  const init = await b.ask({ t: 'enter', world: 'OPENWORLD', spawn: true }, (m) => m.t === 'init');
+  assert.equal(init.resumed, false); assert.equal(init.at[0], init.spawn.x); await b.close();
+});

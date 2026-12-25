@@ -15,7 +15,7 @@ npm start            # -> http://localhost:3000
 ```
 
 Open the URL, **Register** a name + password (or **Log In**), and explore
-the Wilderness, or type a world name to visit or create a world. On your own machine the **first account created becomes an admin**; others can
+the Wilderness (new players land there right away), make your own world, or type a name to visit one. On your own machine the **first account created becomes an admin**; others can
 be promoted with `/setrole`, or with `/admin <code>` (the server prints the code when
 it starts, or set your own with `ADMIN_CODE`).
 
@@ -147,6 +147,7 @@ public/          browser client (Canvas 2D)
   js/settings.js   sound volume, less motion, player names (kept in the browser)
   js/portrait.js   small pictures of the player for the menus
   js/backdrop.js   the scene behind the login page and world menu
+  js/wildscene.js  the landscape on the world menu's Wilderness card
   js/features.js   weather, bubbles, music, machines' contents, fishing, fireworks
   js/dialog.js     draws the dialogs the server sends
   js/mobs.js       shows monsters, damage numbers and the boss bar

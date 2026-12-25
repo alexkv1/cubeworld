@@ -11,6 +11,8 @@ import { dropDialog, recycleDialog, packDialog, passwordDialog, menuDialog, cont
 import { getItem, itemName, isSeedId, seedGrowSeconds, formatDuration, FIST, SHOP, WORLD_LOCK, DIAMOND_LOCK } from '/shared/items.js';
 import { MAIN_DOOR } from '/shared/blocks.js';
 import { parseColors } from '/shared/colors.js';
+import { TIERS, tierAt } from '/shared/wild.js';
+import { drawWildScene } from '/js/wildscene.js';
 
 const ROLE_COLOR = { player: '#eef5ff', mod: '#c77dff', admin: '#ff9f43' };
 const OPEN = 'OPENWORLD'; // the endless world that everyone shares
@@ -52,12 +54,12 @@ export class HUD {
     $('tab-register').onclick = () => this.setAuthMode('register');
     $('login-form').onsubmit = (e) => { e.preventDefault(); this.doLogin(); };
     // world menu
-    $('wm-door').append(art(MAIN_DOOR, 64));
     $('wm-menu').append(svg('menu')); $('wm-menu').onclick = () => this.openMenu();
     $('wm-logout').append(svg('logout')); $('wm-logout').onclick = () => this.cb.onLogout();
     $('wm-form').onsubmit = (e) => { e.preventDefault(); this.goWorld($('wm-input').value); };
     $('wm-input').oninput = () => { this.askWorld(); this.worldHint(); };
-    $('wm-open-art').append(art(1, 64)); $('wm-open-go').onclick = () => this.goWorld(OPEN);
+    $('wm-go').onclick = () => this.goWild(); $('wm-spawn').onclick = () => this.goWild(true);
+    addEventListener('resize', () => { if (this.atWorldMenu) this.drawScene(); });
     // world
     const button = (el, icon, onclick) => { el.append(icon); el.onclick = onclick; };
     $('btn-store').prepend(gem(26)); $('btn-store').onclick = () => this.togglePanel('shop');
@@ -141,8 +143,9 @@ export class HUD {
     remember('cw_known');
     this.closePanel(); this.closeDrawer(); this.only('world-menu');
     $('wm-input').value = '';
-    this.showProfile(); this.renderWorlds(); this.worldHint(notice);
-    if (!document.body.classList.contains('touch')) $('wm-input').focus();
+    this.showProfile(); this.renderWorlds(); this.worldHint();
+    show('wm-told', !!notice); $('wm-told').textContent = notice;
+    $('wm-go').focus({ preventScroll: true });
     if (this.cb.onWorldMenu) this.cb.onWorldMenu();
   }
   get atWorldMenu() { return visible('world-menu'); }
@@ -158,19 +161,25 @@ export class HUD {
     this.shopCat = SHOP.find((s) => s.id === WORLD_LOCK).cat; this.shopSel = WORLD_LOCK; this.shopQty = 1; this.openPanel('shop');
   }
 
+  drawScene() { drawWildScene($('wm-scene'), $('wm-spawn').parentElement.offsetHeight); }
+  // The wilderness: back to where you were, or to its spawn point.
+  goWild(spawn = false) {
+    this.leaveScreens(); show('world-menu', false); showGoing(titleOf(OPEN), true);
+    this.cb.onEnterWorld(OPEN, spawn);
+  }
   goWorld(text) {
-    const name = worldName(text); if (!name) { this.worldHint('', true); $('wm-input').focus(); return; }
-    if (name !== OPEN) this.addRecent(name);
-    this.leaveScreens(); show('world-menu', false); showGoing(titleOf(name));
+    const name = worldName(text); if (!name) { this.worldHint(true); $('wm-input').focus(); return; }
+    if (name === OPEN || name === 'WILDERNESS') { this.goWild(); return; }
+    this.addRecent(name);
+    this.leaveScreens(); show('world-menu', false); showGoing(name);
     this.cb.onEnterWorld(name);
   }
-  // The line under the name: what will happen, or why you are back here.
-  worldHint(notice = '', asked = false) {
+  // The line under the name: what will happen.
+  worldHint(asked = false) {
     const w = worldName($('wm-input').value), fresh = this.checked[w];
     const known = [...this.lists.mine, ...this.lists.top].some((x) => x.name === w) || this.recents.includes(w);
-    $('wm-notice').classList.toggle('told', !!notice);
-    $('wm-notice').textContent = notice || (!w ? (asked ? 'Type a world name first, or pick one below.' : 'An unused name becomes your new world!')
-      : known || fresh === false ? `${titleOf(w)} is open. Go on in!` : fresh ? `${w} is unused. It becomes your new world!` : `Press Enter to go to ${w}.`);
+    $('wm-notice').textContent = !w ? asked ? 'Type a world name first, or pick one below.' : 'A name nobody uses becomes your new world!'
+      : known || fresh === false ? `${w} is open. Go on in!` : fresh ? `${w} is unused. It becomes your new world!` : `Press Enter to go to ${w}.`;
     $('wm-enter').textContent = w && fresh && !known ? 'Create World' : 'Enter World';
   }
   // Ask the server, once the player stops typing, whether the name is taken.
@@ -185,20 +194,27 @@ export class HUD {
     try { localStorage.setItem('cw_recent', JSON.stringify(this.recents)); } catch { /* private mode */ }
   }
   // Live lists from the server: worlds you own and busy worlds, [{ name, players }].
-  setWorldLists({ mine = [], top = [], open = 0, online }) {
-    $('wm-open-players').replaceChildren(...(open ? [svg('people', 15), `${open} playing now`] : []));
+  setWorldLists({ mine = [], top = [], online, open = 0, resume = false }) {
+    this.wild = { players: open, saved: resume }; // resume: you have a place to go back to
     this.lists = { mine, top: top.length ? top : FEATURED.map((name) => ({ name })) };
     $('wm-online').textContent = online ? ` · ${online} online` : '';
     if (visible('world-menu')) this.renderWorlds();
   }
   renderWorlds() {
-    const newcomer = !this.recents.length && !this.lists.mine.length && (this.profile.level || 1) === 1;
-    show('wm-or', newcomer); show('wm-ask', !newcomer);
+    const { players: here = 0, saved } = this.wild || {};
+    $('wm-wild-text').textContent = (saved ? 'Continue where you left off, or respawn at the start.' : 'One endless world for everyone. Dig for ores, build a base and lock it.') + (here ? ` ${here} playing now.` : '');
+    $('wm-go').textContent = saved ? 'Continue' : 'Play'; show('wm-spawn', !!saved); this.drawScene(); // the words may take more room now
     const { mine, top } = this.lists, players = new Map([...mine, ...top].map((w) => [w.name, w.players]));
     const pill = (own) => ({ name, players: n }) => h('button.world' + (own ? '.own' : ''), { onclick: () => this.goWorld(name) },
       own && svg('home', 16), name, n !== undefined && h('span.players', { 'aria-label': `${n} playing` }, svg('people', 14), String(n)));
-    const list = (title, worlds, own) => worlds.length ? [h('h2.cw-heading', null, title), h('div.world-list', null, worlds.map(pill(own)))] : [];
-    $('wm-lists').replaceChildren(...list('My Worlds', mine, true), ...list('Top Worlds', top), ...list('Recently Visited', this.recents.map((name) => ({ name, players: players.get(name) }))));
+    const list = (title, worlds) => worlds.length ? [h('h3', null, title), h('div.world-list', null, worlds.map(pill(false)))] : [];
+    $('wm-mine').replaceChildren(...mine.map(pill(true)), h('button.world.new', { onclick: () => this.newWorld() }, svg('plus', 16), 'New world'));
+    const recent = this.recents.filter((name) => name !== OPEN).map((name) => ({ name, players: players.get(name) }));
+    $('wm-lists').replaceChildren(...list(top.some((w) => w.players) ? 'Busy now' : 'Or try one of these', top), ...list('Recently visited', recent));
+  }
+
+  newWorld() {
+    $('wm-input').value = ''; $('wm-notice').textContent = 'Type a name nobody uses yet. The world is yours once you place a World Lock.'; $('wm-input').focus();
   }
 
   // Called every frame: keeps the visible portrait blinking, 12 times a second.
@@ -237,14 +253,17 @@ export class HUD {
     this.world = info;
     $('world-name').textContent = titleOf(info.name); this._distance = null;
     $('world-icon').replaceChildren(art(info.owner ? WORLD_LOCK : info.open ? 1 : MAIN_DOOR, 30));
-    $('world-owner').textContent = info.owner ? (info.owner === this.profile.name ? 'Your world' : `Owned by ${info.owner}`) : info.fresh ? 'Nobody owns this yet' : 'Anyone can build';
+    $('world-owner').textContent = info.owner ? (info.owner === this.profile.name ? 'Your world' : `Owned by ${info.owner}`) : info.fresh ? 'Nobody owns this yet' : info.open ? 'Everyone’s world' : 'Anyone can build';
     if (info.owner) hideFresh();
     if (info.population !== undefined) this.setPopulation(info.population);
   }
   // The Open World: how far the Main Door is, in blocks.
   showDistance(x) {
     const n = Math.round(x); if (n === this._distance) return;
-    this._distance = n; $('world-owner').textContent = Math.abs(n) < 5 ? 'At the Main Door' : `${Math.abs(n).toLocaleString('en')} blocks ${n < 0 ? 'left' : 'right'}`;
+    const tier = tierAt(n);
+    if (this._distance !== null && tier !== this._tier) this.toast(tier > this._tier ? `You’ve reached the ${TIERS[tier].name}. Richer ground, tougher monsters.` : `Back in the ${TIERS[tier].name}.`);
+    this._distance = n; this._tier = tier;
+    $('world-owner').textContent = Math.abs(n) < 5 ? 'At the Main Door' : `${TIERS[tier].name}, ${Math.abs(n).toLocaleString('en')} ${n < 0 ? 'left' : 'right'}`;
   }
   setPopulation(n) { $('pop').replaceChildren(svg('people', 15), String(n)); $('pop').setAttribute('aria-label', `${n} here`); }
 
@@ -393,7 +412,8 @@ export class HUD {
   addMenuButton(b) { this.menuButtons = [...this.menuButtons.filter((x) => x.id !== b.id), b]; }
   openMenu() {
     const inWorld = visible('hud');
-    menuDialog({ spawn: inWorld && this.cb.onSpawn, controls: () => controlsDialog(inWorld && (() => { hideFresh(); this.tips.start(); })), password: () => this.openPasswordChange(), logout: this.cb.onLogout, leave: inWorld && this.cb.onExit }, this.menuButtons);
+    menuDialog({ spawn: inWorld && this.cb.onSpawn, controls: () => controlsDialog(inWorld && (() => { hideFresh(); this.tips.start(); })), password: () => this.openPasswordChange(), logout: this.cb.onLogout, leave: inWorld && this.cb.onExit },
+      this.menuButtons.map((b) => (b.id === 'f-world' && inWorld && this.world.open ? { ...b, label: 'My bases' } : b)));
   }
 
   // ---------- connection ----------
