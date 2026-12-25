@@ -46,8 +46,8 @@ export class HUD {
 
   wire() {
     // title and login
-    const sound = () => { $('title-sound').replaceChildren(svg(settings.sfx ? 'sound' : 'mute')); $('title-sound').setAttribute('aria-pressed', String(!!settings.sfx)); };
-    $('title-sound').onclick = () => { changeSettings({ sfx: settings.sfx ? 0 : 70 }); sound(); play('item'); }; sound();
+    const sound = this.showMuted = () => { $('title-sound').replaceChildren(svg(settings.muted ? 'mute' : 'sound')); $('title-sound').setAttribute('aria-pressed', String(!settings.muted)); };
+    $('title-sound').onclick = () => { changeSettings({ muted: !settings.muted }); sound(); play('item'); }; sound();
     $('title-play').onclick = () => this.showLogin('register'); $('title-login').onclick = () => this.showLogin('login');
     $('login-back').append(svg('back')); $('login-back').onclick = () => this.showTitle();
     $('tab-login').onclick = () => this.setAuthMode('login');
@@ -418,6 +418,7 @@ export class HUD {
   }
   hideSign() { show('sign-pop', false); }
   get signOpen() { return visible('sign-pop'); }
+  toggleMute() { changeSettings({ muted: !settings.muted }); this.showMuted(); this.toast(settings.muted ? 'Sound is off. Press M to turn it on.' : 'Sound is on.'); }
   openPasswordChange() { this._password = passwordDialog((old, next) => this.cb.onPassword(old, next)); }
   passwordResult(res) { if (this._password) this._password.result(res); if (res.ok) this.toast(res.text); }
   // { id: the pack, items: [[item id, count], …], gems }

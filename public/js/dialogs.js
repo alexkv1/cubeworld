@@ -87,17 +87,20 @@ export function menuDialog(actions, extra) {
     button('', [svg('help', 20), 'How to play'], go(actions.controls)),
     button('', [svg('key', 20), 'Change password'], go(actions.password)),
   ].filter(Boolean);
-  const shown = h('output.value', null, String(settings.sfx));
-  const effects = h('label.slider', null, h('span', null, 'Effects'), h('input', {
-    type: 'range', min: '0', max: '100', step: '5', value: String(settings.sfx),
-    oninput: (e) => { changeSettings({ sfx: Number(e.target.value) }); shown.textContent = e.target.value; },
-    onchange: () => play('item'),
-  }), shown);
+  const slider = (label, key, done) => {
+    const shown = h('output.value'), show = () => { shown.textContent = input.value; input.style.setProperty('--at', `${input.value}%`); };
+    const input = h('input', {
+      type: 'range', min: '0', max: '100', step: '5', value: String(settings[key]), onchange: done,
+      oninput: (e) => { changeSettings({ [key]: Number(e.target.value), muted: false }); show(); mute.querySelector('input').checked = false; },
+    });
+    show(); return h('label.slider', null, h('span', null, label), input, shown);
+  };
+  const mute = toggle('Mute all sound', 'M on a keyboard', settings.muted, (on) => changeSettings({ muted: on }));
   const d = dialog({
     title: 'Menu', icon: svg('menu', 26),
     body: [
       h('div.halves', null, top),
-      h('h2.cw-heading', null, 'Sound'), effects,
+      h('h2.cw-heading', null, 'Sound'), slider('Music', 'music'), slider('Effects', 'sfx', () => play('item')), mute,
       h('h2.cw-heading', null, 'Screen'),
       toggle('Less motion', 'Stops drifting clouds and other idle movement', settings.lessMotion, (on) => changeSettings({ lessMotion: on })),
       toggle('Show player names', null, settings.names, (on) => changeSettings({ names: on })),
@@ -120,6 +123,7 @@ const CONTROLS = [
   ['Inventory', ['B'], 'Crate button'],
   ['Store, Craft, Wardrobe', ['P', 'C', 'G'], 'Gems, or the inventory'],
   ['Chat', ['Enter'], 'Chat button'],
+  ['Sound on or off', ['M'], 'In the menu'],
 ];
 // onTips: start the tips again; only given inside a world.
 export function controlsDialog(onTips) {

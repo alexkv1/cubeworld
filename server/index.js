@@ -742,7 +742,7 @@ function handleBuy(ws, item, qty) {
   const cost = price * qty;
   if (!spendGems(ws.profile, cost)) { send(ws, { t: 'system', text: `Not enough gems (need ${cost}).` }); return; }
   addItem(ws.profile, item, qty);
-  send(ws, { t: 'system', text: `Bought ${qty > 1 ? `${qty}× ` : ''}${def.name} for ${cost} gems.${wearNew(ws.profile, item)}` });
+  send(ws, { t: 'system', sound: 'coins', text: `Bought ${qty > 1 ? `${qty}× ` : ''}${def.name} for ${cost} gems.${wearNew(ws.profile, item)}` });
   sendMe(ws); saveProfile(ws.profile);
 }
 
@@ -816,7 +816,7 @@ function handleCraft(ws, index) {
   for (const [id, n] of recipe.inputs) removeItem(ws.profile, id, n);
   const [outId, outN] = recipe.output;
   addItem(ws.profile, outId, outN);
-  send(ws, { t: 'system', text: `Crafted ${outN > 1 ? `${outN}× ` : ''}${getItem(outId).name}.${wearNew(ws.profile, outId)}` });
+  send(ws, { t: 'system', sound: 'craft', text: `Crafted ${outN > 1 ? `${outN}× ` : ''}${getItem(outId).name}.${wearNew(ws.profile, outId)}` });
   sendMe(ws); saveProfile(ws.profile); gainXp(ws, 3); features.track(ws, 'craft');
 }
 

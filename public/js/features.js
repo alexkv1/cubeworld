@@ -58,6 +58,7 @@ export class Features {
       case 'fish': if (m.x === null) this.lines.delete(m.id); else { this.lines.set(m.id, { x: m.x, y: m.y, bit: 0 }); play('splash'); } return true;
       case 'bite': { const l = this.lines.get(m.id); if (l) l.bit = performance.now(); if (m.id === this.game.myId) { play('bite'); hud.toast('🎣 A bite! Click now!'); } return true; }
       case 'fx': this.effect(m); return true;
+      case 'treasure': this.effect({ k: 'gift', x: m.x + 0.5, y: m.y + 0.5 }); return true;
       case 'star': this.star = m.at; return true;
       case 'ways': this.ways = m; return true;
       case 'race':
@@ -70,6 +71,7 @@ export class Features {
   }
   enter(world) { this.reset(); this.meta = world.meta || {}; this.clock = world.open ? world.now - Date.now() : null; this.darkness = this.dark(); for (const k in world.tiles || {}) { const [x, y] = k.split(',').map(Number); this.setTile(x, y, world.tiles[k]); } }
   clearColumns(x0, x1) { for (const [k, t] of this.tiles) if (t.x >= x0 && t.x < x1) this.tiles.delete(k); }
+  get hasSong() { return !!(this.columns && this.columns.size) && !this.meta.noMusic; }
   setTile(x, y, d) {
     const k = `${x},${y}`, old = this.tiles.get(k); this.columns = null;
     if (d) this.tiles.set(k, { x, y, roll: old && old.roll, ...d }); else this.tiles.delete(k);

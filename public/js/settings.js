@@ -1,15 +1,17 @@
 // What the player picked in the game menu, remembered on this device.
-import { setVolume } from '/js/sound.js';
+import { setVolumes } from '/js/sound.js';
 
 const KEY = 'cw_settings';
-export const settings = { sfx: 70, lessMotion: false, names: true, ways: true };
+export const settings = { sfx: 70, music: 40, muted: false, lessMotion: false, names: true, ways: true };
 try {
-  Object.assign(settings, JSON.parse(localStorage.getItem(KEY)));
-  if (localStorage.getItem('cw_muted') === '1') { settings.sfx = 0; localStorage.removeItem('cw_muted'); } // the old mute button
+  const saved = JSON.parse(localStorage.getItem(KEY)) || {};
+  if (saved.sfx === 0 && saved.music === undefined) Object.assign(saved, { sfx: 70, muted: true }); // turned off before there was music
+  Object.assign(settings, saved);
+  if (localStorage.getItem('cw_muted') === '1') { settings.muted = true; localStorage.removeItem('cw_muted'); } // the old mute button
 } catch { /* private mode: start from the defaults */ }
 
 function apply() {
-  setVolume(settings.sfx / 100);
+  setVolumes(...(settings.muted ? [0, 0] : [settings.sfx / 100, settings.music / 100]));
   document.body.classList.toggle('calm', settings.lessMotion);
 }
 export function changeSettings(changes) {

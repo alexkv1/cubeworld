@@ -25,7 +25,7 @@ export class Mobs {
       case 'mobgone': { const e = this.all.get(m.id); if (e && m.dead) { this.game.particles.burst(e.x, e.y - e.k.h / 2, COLOR[e.kind], e.k.boss ? 60 : 16); play(e.k.boss ? 'boom' : 'pop'); } this.all.delete(m.id); return true; }
       case 'vital': {
         const p = this.game.player; p.vital = m.hp;
-        if (m.died) { p.emit('die'); p.painCharge = 0; p.deathFade = 1; } else if (m.from !== undefined) { p.hurt = 1; p.vy = -7.5; p.vx = (p.x < m.from ? -1 : 1) * 6; p.onGround = false; }
+        if (m.died) { p.emit('die'); p.painCharge = 0; p.deathFade = 1; } else if (m.from !== undefined) { p.hurt = 1; p.emit('hurt'); p.vy = -7.5; p.vx = (p.x < m.from ? -1 : 1) * 6; p.onGround = false; }
         return true;
       }
     }

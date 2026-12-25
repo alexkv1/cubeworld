@@ -1,22 +1,32 @@
 // Sound effects, made in code like the art. Browsers only allow sound after the
 // first click or key press, so the audio context is created on the first play.
-let ac = null, out = null, noise = null;
-const LOUDEST = 0.32;
-let volume = 0.7; // 0 to 1
+let ac = null, out = null, bus = null, noise = null, level = 1;
+const LOUDEST = 0.32, MUSIC_LOUDEST = 0.075;
+let volume = 0.7, musicVolume = 0.4; // 0 to 1
 
-export function setVolume(v) { volume = v; if (out) out.gain.value = v * LOUDEST; }
+export function setVolumes(effects, music) {
+  volume = effects; musicVolume = music; if (!ac) return;
+  out.gain.value = effects * LOUDEST; bus.gain.setTargetAtTime(music * MUSIC_LOUDEST, ac.currentTime, 0.05);
+}
+// For js/music.js: where to play, or null while there should be no music.
+export function studio() { return musicVolume && !document.hidden && ready() ? { ac, bus } : null; }
+document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); });
 
 function ready() {
   if (!ac) {
     if (!navigator.userActivation?.hasBeenActive && navigator.userActivation) return false;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
-    ac = new AC(); out = ac.createGain(); out.gain.value = volume * LOUDEST; out.connect(ac.destination);
+    ac = new AC(); out = ac.createGain(); out.gain.value = volume * LOUDEST; 
+    bus = ac.createGain(); bus.gain.value = musicVolume * MUSIC_LOUDEST;
+    // holds back the peaks when a lot happens at once
+    const limit = ac.createDynamicsCompressor(); limit.threshold.value = -10; limit.ratio.value = 12; limit.attack.value = 0.003; limit.release.value = 0.15;
+    out.connect(limit); bus.connect(limit); limit.connect(ac.destination);
     noise = ac.createBuffer(1, ac.sampleRate * 0.4, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   if (ac.state !== 'running') ac.resume(); // Safari also has 'interrupted', after a phone call
   return true;
 }
-function env(t, dur, vol) { const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); g.connect(out); return g; }
+function env(t, dur, vol) { const g = ac.createGain(); g.gain.setValueAtTime(vol * level, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); g.connect(out); return g; }
 function tone(type, from, to, dur, vol, delay = 0) {
   const t = ac.currentTime + delay, o = ac.createOscillator(); o.type = type;
   o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + dur); o.connect(env(t, dur, vol)); o.start(t); o.stop(t + dur);
@@ -47,17 +57,33 @@ const SOUNDS = {
   launch: () => tone('sine', 300, 1500, 0.7, 0.14),
   boom: () => { hiss(260, 0.4, 1); tone('sine', 120, 40, 0.35, 0.7); },
   level: () => [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f * 1.01, 0.18, 0.16, i * 0.09)),
+  craft: () => { [0, 0.11].forEach((d) => tone('triangle', 330, 180, 0.07, 0.5, d)); tone('sine', 700, 705, 0.14, 0.3, 0.22); },
+  forge: () => { hiss(2400, 0.35, 0.4); tone('triangle', 1240, 1235, 0.4, 0.3, 0.1); tone('sine', 1870, 1865, 0.3, 0.14, 0.1); },
+  coins: () => [1320, 1660, 1980].forEach((f, i) => tone('sine', f, f * 1.01, 0.1, 0.28, i * 0.05)),
+  lock: () => { tone('square', 150, 110, 0.05, 0.3); tone('triangle', 520, 500, 0.12, 0.45, 0.07); },
+  goal: () => [587, 740, 880].forEach((f, i) => tone('triangle', f, f * 1.005, 0.24, 0.35, i * 0.1)),
 };
+// Evens the sounds out, from measuring how loud each one is to the ear: quiet
+// for what repeats all the time, a little louder for news, loudest for a boss.
+const LEVEL = {
+  jump: 1.2, swing: 1.94, flap: 0.93, thud: 0.82, hit: 1.2, smack: 1.59, dice: 1.08, hurt: 1.88, place: 1.16,
+  item: 1.11, gem: 1.0, pop: 1.06, splash: 1.02, bounce: 0.68, launch: 1.28, message: 1.27, bite: 1.63, lock: 1.18,
+  coins: 0.94, craft: 1.08, forge: 0.87, die: 1.29, goal: 0.99, level: 1.35, boom: 0.7, break: 0.87,
+};
+const NOTE_LEVEL = [0.79, 2.22, 0.42, 0.84, 0.87];
 const NOTES = [ // one voice per instrument of a Music Note block
   (f) => tone('triangle', f, f, 0.5, 0.5), (f) => tone('square', f, f, 0.22, 0.16), (f) => tone('sine', f / 4, f / 4, 0.45, 0.8),
   (f) => { tone('sine', f * 2, f * 2, 0.8, 0.3); tone('sine', f * 5.4, f * 5.4, 0.25, 0.08); }, (f) => { hiss(f * 3, 0.09, 0.7); tone('sine', f / 2, f / 5, 0.12, 0.7); },
 ];
 // semitones above C4, played by instrument number
-export function note(n, instrument) { if (volume && !document.hidden && ready()) (NOTES[instrument] || NOTES[0])(261.63 * 2 ** (n / 12)); }
+export function note(n, instrument) {
+  if (!volume || document.hidden || !ready()) return;
+  const i = NOTES[instrument] ? instrument : 0; level = NOTE_LEVEL[i]; NOTES[i](261.63 * 2 ** (n / 12)); level = 1;
+}
 const last = {};
 export function play(name) {
-  if (!volume || document.hidden) return;
+  if (!volume || document.hidden || !Object.hasOwn(SOUNDS, name)) return;
   const now = performance.now(); if (now - (last[name] || 0) < 45) return; // a big batch makes one sound
   last[name] = now;
-  if (ready()) SOUNDS[name]();
+  if (ready()) { level = LEVEL[name] ?? 1; SOUNDS[name](); level = 1; }
 }

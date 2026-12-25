@@ -231,7 +231,10 @@ body:has(#panel:not(.hidden), .cw-scrim) #toasts { top: auto; bottom: 10px; } bo
 .cw-dialog .sign { align-self: center; min-width: 200px; }
 .cw-check small { display: block; margin-top: 2px; font-size: 12px; color: var(--cw-muted); font-weight: 700; }
 .slider { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border: 1px solid var(--cw-line); border-radius: 12px; background: var(--cw-well); font-size: 14px; font-weight: 800; }
-.slider span { width: 62px; } .slider input { flex: 1; min-width: 0; height: 28px; accent-color: var(--cw-sel); } .slider .value { width: 34px; text-align: right; }
+.slider span { width: 62px; } .slider input { flex: 1; min-width: 0; height: 40px; margin: 0; appearance: none; -webkit-appearance: none; border-radius: 10px; cursor: pointer; background: linear-gradient(90deg, var(--cw-sel) var(--at), var(--cw-deep) var(--at)) center / 100% 8px no-repeat; } .slider .value { width: 34px; text-align: right; }
+/* each browser has its own name for the knob, and skips a rule with a name it doesn't know */
+.slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border: 3px solid var(--cw-sel); border-radius: 50%; background: var(--cw-ink); }
+.slider input::-moz-range-thumb { box-sizing: border-box; width: 24px; height: 24px; border: 3px solid var(--cw-sel); border-radius: 50%; background: var(--cw-ink); }
 .halves.last { margin-top: 2px; }
 .pack .cw-body { padding: 0; gap: 0; } .rays { position: relative; height: 230px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--cw-deep); }
 .rays i { position: absolute; left: 50%; top: 50%; width: 560px; height: 560px; margin: -280px; border-radius: 50%; animation: spin 40s linear infinite;

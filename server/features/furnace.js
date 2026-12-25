@@ -36,7 +36,7 @@ export function makeFurnace(g) {
     if (!canHold(p, out) && !r.inputs.some(([id, c]) => p.inventory[id] === c * n)) return g.say(ws, 'Your backpack is full.');
     for (const [id, c] of r.inputs) removeItem(p, id, c * n);
     addItem(p, out, count * n); const worn = wearNew(p, out); g.gainXp(ws, (r.xp || 1) * n); g.track(ws, 'smelt', n); g.refresh(ws);
-    g.say(ws, `🔥 You made ${count * n > 1 ? `${count * n} × ` : ''}${getItem(out).name}.${worn}`);
+    g.send(ws, { t: 'system', sound: 'forge', text: `🔥 You made ${count * n > 1 ? `${count * n} × ` : ''}${getItem(out).name}.${worn}` });
   }
   return { open };
 }
