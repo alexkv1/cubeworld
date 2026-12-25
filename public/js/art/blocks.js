@@ -44,7 +44,7 @@ function cap(ctx, e, r, P, o = {}) {
   if (open) { ctx.save(); ctx.clip(p); ctx.fillStyle = P.hi; ctx.fillRect(-4, top + 0.6, U + 8, 1.5); ctx.restore(); }
   ctx.restore();
 }
-function tuft(ctx, x, y, h, sway, P, w = 2.2) {
+export function tuft(ctx, x, y, h, sway, P, w = 2.2) {
   for (const [dx, k] of [[-1.7, 0.72], [1.8, 0.8], [0, 1]]) {
     const tx = x + dx * 1.6 + sway * k, ty = y - h * k;
     ctx.beginPath(); ctx.moveTo(x + dx * 0.7 - w / 2, y); ctx.quadraticCurveTo(x + dx, y - h * k * 0.6, tx, ty); ctx.quadraticCurveTo(x + dx + w * 0.6, y - h * k * 0.5, x + dx * 0.7 + w / 2, y); ctx.closePath();
@@ -53,7 +53,7 @@ function tuft(ctx, x, y, h, sway, P, w = 2.2) {
 }
 
 // Puffy silhouettes (leaves, cloud): bumps bulge out of every open side.
-function puffs(ctx, e, P, r, o = {}) {
+export function puffs(ctx, e, P, r, o = {}) {
   const b = o.bump ?? 6.2, out = o.out ?? 1.5, pts = [], sw = o.sway || 0;
   const side = (st, a, z, fn) => { if (st !== 2) for (let i = 0; i < 4; i++) { const end = (i === 0 && a !== 2) || (i === 3 && z !== 2), k = 4 + i * 8 + (r() * 2 - 1) + (end ? (i ? -2.4 : 2.4) : 0); pts.push([...fn(k, end ? -2.6 : st ? 0 : out), b * (0.88 + r() * 0.24), st]); } };
   side(e.n, e.w, e.e, (k, d) => [k + sw, b - 1 - d]); side(e.s, e.w, e.e, (k, d) => [k, U - b + 1 + d]); side(e.w, e.n, e.s, (k, d) => [b - 1 - d, k]); side(e.e, e.n, e.s, (k, d) => [U - b + 1 + d + sw, k]);
@@ -67,7 +67,7 @@ function puffs(ctx, e, P, r, o = {}) {
   if (e.n !== 2) for (const [x, y, q, st] of pts.slice(0, 4)) { ctx.beginPath(); ctx.arc(x, y, q - 1.5, Math.PI * 1.08, Math.PI * 1.72); stroke(ctx, alpha(P.hi, st ? 0.3 : 0.9), 1.6); }
   ctx.restore(); ctx.restore();
 }
-function leaf(ctx, x, y, s, a, c, vein) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(-s, 0); ctx.quadraticCurveTo(0, -s * 0.85, s, 0); ctx.quadraticCurveTo(0, s * 0.85, -s, 0); fill(ctx, c); if (vein) line(ctx, [-s * 0.6, 0, s * 0.5, 0], vein, 0.6); ctx.restore(); }
+export function leaf(ctx, x, y, s, a, c, vein) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(-s, 0); ctx.quadraticCurveTo(0, -s * 0.85, s, 0); ctx.quadraticCurveTo(0, s * 0.85, -s, 0); fill(ctx, c); if (vein) line(ctx, [-s * 0.6, 0, s * 0.5, 0], vein, 0.6); ctx.restore(); }
 
 // --- earth ------------------------------------------------------------------
 const DIRT = '#a4683a', TURF = pal('#5cc234');
@@ -90,7 +90,7 @@ function stoneFace(ctx, r, P) {
   for (const p of set) { const q = p.map((v) => v + r() * 1.4 - 0.7); ctx.save(); ctx.translate(0.6, 1.4); poly(ctx, q); fill(ctx, P.dk); ctx.restore(); poly(ctx, q); fill(ctx, P.lt); ctx.strokeStyle = P.lt; ctx.lineWidth = 1.2; ctx.lineJoin = 'round'; ctx.stroke(); line(ctx, q.slice(0, 4), alpha(P.hi, 0.85), 1.1); }
   for (let i = 0; i < 3; i++) { el(ctx, 3 + r() * 26, 3 + r() * 26, 0.8); fill(ctx, P.dk); }
 }
-const stone = (hex, extra) => mat(hex, (c, e, r, f, P) => { stoneFace(c, r, P); if (extra) extra(c, e, r, f, P); });
+export const stone = (hex, extra) => mat(hex, (c, e, r, f, P) => { stoneFace(c, r, P); if (extra) extra(c, e, r, f, P); });
 def('stone', stone('#8f93a6'));
 const COB = [[[1, 1, 17, 13], [19.5, 1, 11.5, 16], [1, 15.6, 11, 15.4], [13.6, 18.6, 17.4, 12.4], [13.6, 15.6, 4.6, 1.6]], [[1, 1, 11, 17], [13.6, 1, 17.4, 12], [1, 19.6, 15, 11.4], [17.6, 14.6, 13.4, 16.4], [13.6, 14.6, 2.5, 3.4]]];
 const cobbles = (c, e, r, f, P) => { c.fillStyle = P.dp; c.fillRect(0, 0, U, U); for (const [x, y, w, h] of COB[Math.floor(r() * 2)]) { const t = r(), Q = t < 0.3 ? P.dk : t < 0.7 ? P.c : P.lt; rr(c, x, y, w, h, 4.5); fill(c, mix(Q, P.dk, 0.55)); rr(c, x, y, w, h - 1.8, 4.5); fill(c, Q); if (w > 5) line(c, [x + 3.4, y + 2.3, x + w * 0.55, y + 2.3], alpha(P.hi, 0.8), 1.4); } };
@@ -279,5 +279,5 @@ for (const b of BLOCKS) {
 // --- which blocks flow into each other ---------------------------------------
 const SOIL = new Set(['grass_side', 'grass_top', 'dirt']);
 for (const n of ['mossy', 'nat_mud', 'nat_podzol', 'snow', 'ice', 'nat_hay', 'deco_crystal']) TALL.add(n);
-export function joinKey(name) { return OBJECTS.has(name) ? null : SOIL.has(name) ? 'soil' : name; }
+export function joinKey(name) { return OBJECTS.has(name) ? null : SOIL.has(name) ? 'soil' : name === 'flora_lily' ? 'water' : name; }
 export function paintBlock(ctx, name, e, r, f = 0) { (ART[name] || ART.dirt)(ctx, e, r, f); }

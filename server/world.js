@@ -4,6 +4,8 @@
 
 import { withoutOreTrees, oldSeedsInTiles } from './oldseeds.js';
 import { isUnbreakable, MAIN_DOOR } from '../shared/blocks.js';
+import { hash2, noise1D } from '../shared/terrain.js';
+export { hash2, noise1D };
 
 export const WIDTH = 100;
 export const HEIGHT = 52;
@@ -26,13 +28,6 @@ function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-function vhash(i, seed) { let h = seed ^ (i * 374761393); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-function smooth(t) { return t * t * (3 - 2 * t); }
-export function noise1D(x, seed) {
-  const x0 = Math.floor(x), fx = smooth(x - x0);
-  return vhash(x0, seed) + (vhash(x0 + 1, seed) - vhash(x0, seed)) * fx;
-}
-export function hash2(x, y, seed) { let h = seed ^ (x * 374761393) ^ (y * 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
 export class World {
   constructor(name, fg = null, bg = null) {

@@ -13,6 +13,7 @@ import { getItem } from '/shared/items.js';
 import { pal } from '/js/art/core.js';
 import { darkness } from '/shared/wild.js';
 import { play, note } from '/js/sound.js';
+import { settings } from '/js/settings.js';
 
 const TAU = Math.PI * 2, TORCH = 642;
 const FONT = '"Century Gothic", "Avenir Next", Nunito, ui-rounded, system-ui, sans-serif';
@@ -33,7 +34,7 @@ export class Features {
     this.clock = null; this.darkness = 0;
     this.reset();
   }
-  reset() { this.star = null;
+  reset() { this.star = null; this.ways = { bases: [], people: [] };
     this.tiles = new Map(); // "x,y" -> { x, y, ...public tile data }
     this.meta = {}; this.bubbles = new Map(); this.emotes = new Map(); this.lines = new Map(); this.sparks = []; this.step = null; this.columns = null;
     this.mobs.clear(); this.pets = new Map(); this.race = null; this.battle = { on: false, hearts: new Map() };
@@ -58,6 +59,7 @@ export class Features {
       case 'bite': { const l = this.lines.get(m.id); if (l) l.bit = performance.now(); if (m.id === this.game.myId) { play('bite'); hud.toast('🎣 A bite! Click now!'); } return true; }
       case 'fx': this.effect(m); return true;
       case 'star': this.star = m.at; return true;
+      case 'ways': this.ways = m; return true;
       case 'race':
         if (m.on) this.race = { from: m.go ? performance.now() : null }; else { this.race = m.ms ? { took: m.ms, until: performance.now() + 4000 } : null; if (m.ms) play('level'); }
         if (m.go) play('bite'); return true;
@@ -235,7 +237,7 @@ export class Features {
       const s = p.size * T; ctx.globalAlpha = Math.min(1, 2 * (1 - p.age / p.life)); ctx.fillStyle = p.color; const w = p.spin ? s * Math.abs(Math.cos(p.age * p.spin)) : s; ctx.fillRect(x - w / 2, y - s / 2, w, s);
     }
     ctx.globalAlpha = 1;
-    this.drawStarSign(ctx, cam, time); this.drawWeather(ctx, cam, time, depth); this.drawGames(ctx, cam, X, Y, now); this.mobs.drawFront(ctx, cam);
+    this.drawWays(ctx, cam, time); this.drawWeather(ctx, cam, time, depth); this.drawGames(ctx, cam, X, Y, now); this.mobs.drawFront(ctx, cam);
     for (const [id, e] of this.emotes) {
       const age = now - e.at, p = age < EMOTE_MS && this.spot(id); if (!p) { this.emotes.delete(id); continue; }
       const k = Math.min(1, age / 160), s = Math.round(T * 0.62); ctx.save(); ctx.globalAlpha = Math.min(1, (EMOTE_MS - age) / 400); ctx.translate(X(p.x), Y(p.y - 1.75) - Math.sin(age / 200) * 3); ctx.scale(k, k);
@@ -249,16 +251,30 @@ export class Features {
     }
     ctx.globalAlpha = 1;
   }
-  // Points the way to a star that has fallen in the wilderness.
-  drawStarSign(ctx, cam, time) {
-    if (this.star === null || this.star === undefined) return;
-    const dx = this.star - this.game.player.x; if (Math.abs(dx) < cam.w / cam.TILE / 2 - 1) return;
-    const side = Math.sign(dx), text = `${Math.round(Math.abs(dx)).toLocaleString('en')} blocks`; ctx.font = '800 14px Nunito, system-ui, sans-serif';
-    const w = ctx.measureText(text).width + 58, x = side > 0 ? cam.w - w - 12 : 12, y = Math.round(cam.h * 0.42), push = Math.sin(time * 4) * 2 * side;
-    ctx.fillStyle = 'rgba(12,36,48,0.86)'; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, y, w, 34, 17); ctx.fill(); ctx.stroke();
-    const ax = side > 0 ? x + w - 16 : x + 16; ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(ax + 6 * side + push, y + 17); ctx.lineTo(ax - 4 * side + push, y + 10); ctx.lineTo(ax - 4 * side + push, y + 24); ctx.fill();
-    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.fillText(text, side > 0 ? x + 32 : x + 30, y + 22);
-    const sx = side > 0 ? x + 18 : x + w - 16; ctx.fillStyle = '#ffd23f'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 4 : 8.5; ctx.lineTo(sx + Math.cos(a) * r, y + 17 + Math.sin(a) * r); } ctx.fill();
+  // Signs at the edge of the screen: to a fallen star, friends and your nearest base.
+  drawWays(ctx, cam, time) {
+    const { player, world } = this.game; if (!world.open) return;
+    const px = player.x, py = player.y - 0.5, halfW = cam.w / cam.TILE / 2 - 1, halfH = cam.h / cam.TILE / 2 - 1, signs = [];
+    if (Number.isFinite(this.star)) signs.push({ icon: 'star', color: '#ffd23f', x: this.star, y: py });
+    if (settings.ways) {
+      for (const [name, x, y] of this.ways.people) signs.push({ icon: 'player', color: '#6be08a', name, x, y: y - 0.5 });
+      const home = this.ways.bases.reduce((best, b) => (!best || Math.hypot(b[0] - px, b[1] - py) < Math.hypot(best[0] - px, best[1] - py) ? b : best), null);
+      if (home) signs.push({ icon: 'home', color: '#5cc8ff', x: home[0] + 0.5, y: home[1] + 0.5 });
+    }
+    const used = { left: 0, right: 0, up: 0, down: 0 }; ctx.save(); ctx.font = `800 14px ${FONT}`; ctx.textAlign = 'left';
+    for (const s of signs) {
+      const dx = s.x - px, dy = s.y - py, side = Math.abs(dx) > halfW ? (dx < 0 ? 'left' : 'right') : Math.abs(dy) > halfH ? (dy < 0 ? 'up' : 'down') : null; if (!side) continue;
+      const far = Math.round(side === 'left' || side === 'right' ? Math.abs(dx) : Math.abs(dy)).toLocaleString('en'), text = s.name ? `${s.name} · ${far}` : s.icon === 'home' ? `Base · ${far}` : `${far} blocks`;
+      const w = Math.ceil(ctx.measureText(text).width) + 60, n = used[side]++, flat = side === 'left' || side === 'right';
+      const x = side === 'left' ? 12 : side === 'right' ? cam.w - w - 12 : (cam.w - w) / 2, y = Math.round(flat ? cam.h * 0.42 + n * 40 : side === 'up' ? 112 + n * 40 : cam.h - 190 - n * 40);
+      ctx.fillStyle = 'rgba(12,36,48,0.86)'; ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, y, w, 34, 17); ctx.fill(); ctx.stroke();
+      // the arrow sits at the end it points to
+      const turn = { left: Math.PI, right: 0, up: -Math.PI / 2, down: Math.PI / 2 }[side], start = side === 'left';
+      ctx.save(); ctx.translate(start ? x + 17 : x + w - 17, y + 17); ctx.rotate(turn); ctx.translate(Math.sin(time * 4) * 2, 0); ctx.fillStyle = s.color; ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, -7); ctx.lineTo(-4, 7); ctx.fill(); ctx.restore();
+      wayIcon(ctx, s.icon, start ? x + w - 18 : x + 18, y + 17, s.color);
+      ctx.fillStyle = '#ffffff'; ctx.fillText(text, x + 31, y + 22);
+    }
+    ctx.restore();
   }
   // Lamps, lava and torches light up the night around them.
   drawLights(ctx, cam, a) {
@@ -289,6 +305,14 @@ export class Features {
       for (const f of this.flakes) { const y = wrap(f.y * h + time * 60 * f.v - cam.y * T, h + 20) - 10, x = wrap(f.x * w + Math.sin(time * 0.9 + f.p) * 22 - cam.x * T, w + 20) - 10, r = 1.2 + f.v * 1.6; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); } ctx.fill();
     }
   }
+}
+
+function wayIcon(ctx, icon, x, y, color) {
+  ctx.fillStyle = color; ctx.beginPath();
+  if (icon === 'star') for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 4 : 8.5; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+  else if (icon === 'home') { ctx.moveTo(x, y - 8); ctx.lineTo(x + 9, y); ctx.lineTo(x + 6, y); ctx.lineTo(x + 6, y + 7); ctx.lineTo(x - 6, y + 7); ctx.lineTo(x - 6, y); ctx.lineTo(x - 9, y); }
+  else { ctx.arc(x, y - 4, 4, 0, TAU); ctx.moveTo(x + 7, y + 8); ctx.arc(x, y + 8, 7, 0, Math.PI, true); }
+  ctx.fill();
 }
 
 // A speech bubble as a ready-made picture, wrapped to about 200 px. Text is
