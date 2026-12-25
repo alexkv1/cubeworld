@@ -46,7 +46,9 @@ world name.
 ## What's in it
 
 - **The Wilderness** — where everyone starts: one endless world shared by all players,
-  with plains, forests, snow, deserts, lakes, caves and ores that get better with depth.
+  with plains, forests, swamps, snow, deserts, badlands, giant mushrooms, mountains, lakes
+  and caves. Ruins, pyramids, dungeons, mine shafts and islands in the sky hide treasure
+  chests. The further from the Main Door, the richer the ores and chests (`shared/wild.js`).
   Anyone can build and break there. World Locks don't work in it; up to five Small, Big or
   Huge Locks per player protect a base (`/base` takes you to the last one). You come back to
   where you left, until you use `/respawn` or die, which takes you to the Main Door.
@@ -116,6 +118,7 @@ server/        Node game server (authoritative)
   world.js       2D fg/bg tile storage, generation, (de)serialization
   profiles.js    accounts, passwords, sessions, inventory, gems, roles
   openworld.js   the Wilderness: endless terrain, made and stored in columns 32 tiles wide
+  ruins.js       the buildings that stand in it, drawn as text
   openroom.js    who sees which columns, and saving them a few at a time
   start.js       the areas around doors that nobody can change
   movement.js    anti-cheat: is this move physically possible?
