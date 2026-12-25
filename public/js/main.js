@@ -5,6 +5,7 @@ import { LocalPlayer } from '/js/player.js';
 import { RemotePlayers } from '/js/remote.js';
 import { EntityManager } from '/js/entities.js';
 import { Particles } from '/js/particles.js';
+import { drawSky } from '/js/art/sky.js';
 import { Net } from '/js/net.js';
 import { HUD } from '/js/ui.js';
 import { hitsToBreak, getItem, isSeedId, FIST } from '/shared/items.js';
@@ -396,10 +397,9 @@ class Game {
   render() {
     const ctx = this.ctx, cam = this.cam;
     // sky gradient (darkens underground)
-    const depth = this.inGame ? Math.max(0, Math.min(1, (cam.y - 6) / this.world.h)) : 0;
-    const g = ctx.createLinearGradient(0, 0, 0, this.canvas.height);
-    g.addColorStop(0, shade('#8fd0ff', depth)); g.addColorStop(1, shade('#cdecff', depth));
-    ctx.fillStyle = g; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    const depth = this.inGame ? Math.max(0, Math.min(1, (cam.y / this.world.h - 0.44) * 2)) : 0;
+    const horizon = this.inGame ? (this.world.h * 0.32 - cam.y) * TILE + cam.h / 2 : this.canvas.height * 0.8;
+    drawSky(ctx, this.canvas.width, this.canvas.height, cam.x, horizon, TILE, performance.now() / 1000, depth);
     if (!this.inGame) return;
 
     this.world.draw(ctx, cam);
@@ -473,12 +473,6 @@ function roundRectPath(ctx, x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2); ctx.beginPath();
   ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-}
-
-function shade(hex, dark) {
-  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
-  const f = 1 - dark * 0.8;
-  return `rgb(${Math.round(r * f)},${Math.round(g * f)},${Math.round(b * f)})`;
 }
 
 function boot() {

@@ -234,7 +234,7 @@ export class LocalPlayer {
     drawCharacter(ctx, sx, sy, cam.TILE, {
       facing: this.facing, walkPhase: this.walkPhase, moving: this.moving, punchT: this.punchT,
       cosmetics: this.equipped, name: this.name, role: this.role, owner: this.owner, ghost: this.ghost,
-      punchAngle: this.punchAngle, punchDist: this.punchDist,
+      punchAngle: this.punchAngle, punchDist: this.punchDist, air: !this.onGround,
     });
   }
 }

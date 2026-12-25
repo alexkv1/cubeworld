@@ -1,6 +1,7 @@
 // Client 2D tile world: foreground + background layers, decoded from the
 // server, with a draw() that renders the visible tiles for the camera.
-import { blockCanvas, crackCanvas } from '/js/textures.js';
+import { drawTile, wallShade, crackCanvas } from '/js/textures.js';
+import { isOpaque } from '/shared/blocks.js';
 
 function decodeB64(b64) {
   const bin = atob(b64 || '');
@@ -45,31 +46,33 @@ export class ClientWorld {
   }
   clearCrack(x, y, layer) { this.cracks.delete(`${x},${y},${layer}`); }
 
+  // rounded corners show the wall behind a block that has open air beside it
+  edgeOpen(x, y) { return !this.get(x - 1, y) || !this.get(x + 1, y) || !this.get(x, y - 1) || !this.get(x, y + 1); }
+
   draw(ctx, cam) {
     const T = cam.TILE;
     const x0 = Math.floor(cam.x - cam.w / 2 / T) - 1;
     const x1 = Math.ceil(cam.x + cam.w / 2 / T) + 1;
     const y0 = Math.floor(cam.y - cam.h / 2 / T) - 1;
     const y1 = Math.ceil(cam.y + cam.h / 2 / T) + 1;
-    for (let y = Math.max(0, y0); y <= Math.min(this.h - 1, y1); y++) {
-      for (let x = Math.max(0, x0); x <= Math.min(this.w - 1, x1); x++) {
-        const sx = Math.round((x - cam.x) * T + cam.w / 2);
-        const sy = Math.round((y - cam.y) * T + cam.h / 2);
-        const bg = this.bg[this.idx(x, y)];
-        const fg = this.fg[this.idx(x, y)];
-        if (bg) {
-          ctx.drawImage(blockCanvas(bg, T), sx, sy);
-          ctx.fillStyle = 'rgba(8,12,22,0.5)'; // darken background layer
-          ctx.fillRect(sx, sy, T, T);
-        }
-        if (fg) ctx.drawImage(blockCanvas(fg, T), sx, sy);
-        // shared crack overlay (server-authoritative break progress)
-        if (this.cracks.size) {
-          const cf = this.cracks.get(`${x},${y},fg`), cb = !fg && this.cracks.get(`${x},${y},bg`);
-          const cr = cf || cb;
-          if (cr) ctx.drawImage(crackCanvas(cr.stage, T), sx, sy);
-        }
-      }
-    }
+    const time = performance.now() / 1000;
+    const getFg = (x, y) => this.get(x, y, 'fg'), getBg = (x, y) => this.get(x, y, 'bg');
+    // one shared origin, so neighbouring tiles always meet on a whole pixel
+    const ox = Math.round(cam.w / 2 - cam.x * T), oy = Math.round(cam.h / 2 - cam.y * T);
+    const each = (fn) => {
+      for (let y = Math.max(0, y0); y <= Math.min(this.h - 1, y1); y++)
+        for (let x = Math.max(0, x0); x <= Math.min(this.w - 1, x1); x++) fn(x, y, ox + x * T, oy + y * T);
+    };
+    // walls first, then blocks, so grass and glows can spill over their tile
+    each((x, y, sx, sy) => {
+      const bg = getBg(x, y); if (!bg || isOpaque(getFg(x, y)) && !this.edgeOpen(x, y)) return;
+      drawTile(ctx, getBg, x, y, bg, sx, sy, T, time, true); wallShade(ctx, getFg, x, y, sx, sy, T);
+    });
+    each((x, y, sx, sy) => { const fg = getFg(x, y); if (fg) drawTile(ctx, getFg, x, y, fg, sx, sy, T, time, false); });
+    // shared crack overlay (server-authoritative break progress)
+    if (this.cracks.size) each((x, y, sx, sy) => {
+      const cr = this.cracks.get(`${x},${y},fg`) || (!getFg(x, y) && this.cracks.get(`${x},${y},bg`));
+      if (cr) ctx.drawImage(crackCanvas(cr.stage, T), sx, sy);
+    });
   }
 }

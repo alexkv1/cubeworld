@@ -78,10 +78,12 @@ shared/          code shared by server + browser (served at /shared)
   items.js       every item: blocks, seeds, tools, wearables, packs, the shop
   recipes.js     splicing + crafting recipes
 public/          browser client (Canvas 2D)
-  js/textures.js   procedural pixel-art tiles + UI icons (cached canvases)
+  js/art/          all artwork, drawn in code: core (colour, outlines, joining), blocks,
+                   items, wearables, sky
+  js/textures.js   turns js/art into cached tiles + icons, and works out how blocks join
   js/world.js      2D tile store + layered tile rendering
   js/player.js     2D platformer physics, jump/flight, auto-step
-  js/avatar.js     2D animated character + cosmetics
+  js/avatar.js     player drawing + animation (wearables come from js/art/wearables.js)
   js/remote.js     other players
   js/entities.js   dropped items + growing trees
   js/particles.js  break effects
