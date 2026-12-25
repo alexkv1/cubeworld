@@ -264,5 +264,10 @@ test('nobody can wall in newcomers at START, but they can build a few steps away
   // within reach of the door itself, but past the protected part
   const far = doorX + 4, farY = free(far);
   await p.ask({ t: 'place', x: far, y: farY, item: DIRT, layer: 'fg' }, (m) => m.t === 'block' && m.x === far && m.y === farY && m.type === DIRT);
-  await p.close();
+  // a World Lock would hand START to one player
+  const boss = await Player.join('Helper', 'START'); await boss.chat(`/admin ${ADMIN}`);
+  await boss.chat('/give Newcomer 38 1'); await p.quiet(50); assert.equal(count(p, 38), 1);
+  await says({ t: 'place', x: far, y: farY - 1, item: 38, layer: 'fg' }, /belongs to everyone/);
+  assert.equal(count(p, 38), 1);
+  await boss.close(); await p.close();
 });
