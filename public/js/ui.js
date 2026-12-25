@@ -3,10 +3,12 @@
 // (panels.js) and small windows (dialogs.js). Talks to the game through `cb`.
 import { h, svg, art, craftArt, gem, note, dialogOpen, dismissDialog, closeDialogs, trapTab } from '/js/kit.js';
 import { drawPortrait } from '/js/portrait.js';
-import { calm } from '/js/settings.js';
+import { calm, settings, changeSettings } from '/js/settings.js';
+import { play } from '/js/sound.js';
+import { Tips, showWaiting, hideWaiting, showGoing, hideGoing, showFresh, hideFresh } from '/js/welcome.js';
 import { renderInventory, renderPanel, WRENCH } from '/js/panels.js';
-import { dropDialog, recycleDialog, packDialog, signDialog, doorDialog, passwordDialog, menuDialog, connectionDialog } from '/js/dialogs.js';
-import { getItem, itemName, isSeedId, seedGrowSeconds, formatDuration, FIST, WORLD_LOCK, DIAMOND_LOCK } from '/shared/items.js';
+import { dropDialog, recycleDialog, packDialog, signDialog, doorDialog, passwordDialog, menuDialog, controlsDialog, connectionDialog } from '/js/dialogs.js';
+import { getItem, itemName, isSeedId, seedGrowSeconds, formatDuration, FIST, SHOP, WORLD_LOCK, DIAMOND_LOCK } from '/shared/items.js';
 import { MAIN_DOOR } from '/shared/blocks.js';
 import { parseColors } from '/shared/colors.js';
 
@@ -33,11 +35,17 @@ export class HUD {
     this.menuButtons = [];
     this.lists = { mine: [], top: FEATURED.map((name) => ({ name })) };
     this.recents = this.loadRecents();
+    this.tips = new Tips(() => this.bar, () => remember('cw_tips'));
+    this.checked = {}; // world name -> true if nobody has used it
     this.wire();
   }
 
   wire() {
-    // login
+    // title and login
+    const sound = () => { $('title-sound').replaceChildren(svg(settings.sfx ? 'sound' : 'mute')); $('title-sound').setAttribute('aria-pressed', String(!!settings.sfx)); };
+    $('title-sound').onclick = () => { changeSettings({ sfx: settings.sfx ? 0 : 70 }); sound(); play('item'); }; sound();
+    $('title-play').onclick = () => this.showLogin('register'); $('title-login').onclick = () => this.showLogin('login');
+    $('login-back').append(svg('back')); $('login-back').onclick = () => this.showTitle();
     $('tab-login').onclick = () => this.setAuthMode('login');
     $('tab-register').onclick = () => this.setAuthMode('register');
     $('login-form').onsubmit = (e) => { e.preventDefault(); this.doLogin(); };
@@ -46,7 +54,8 @@ export class HUD {
     $('wm-menu').append(svg('menu')); $('wm-menu').onclick = () => this.openMenu();
     $('wm-logout').append(svg('logout')); $('wm-logout').onclick = () => this.cb.onLogout();
     $('wm-form').onsubmit = (e) => { e.preventDefault(); this.goWorld($('wm-input').value); };
-    $('wm-input').oninput = () => this.worldHint();
+    $('wm-input').oninput = () => { this.askWorld(); this.worldHint(); };
+    $('wm-start-door').append(art(MAIN_DOOR, 64)); $('wm-go').onclick = () => this.goWorld('START');
     // world
     const button = (el, icon, onclick) => { el.append(icon); el.onclick = onclick; };
     $('btn-store').prepend(gem(26)); $('btn-store').onclick = () => this.togglePanel('shop');
@@ -69,6 +78,7 @@ export class HUD {
       if (e.key === 'Enter' && !e.isComposing) { const text = ci.value.trim(); if (text) this.cb.onChat(text); ci.value = ''; this.closeChat(); }
       else if (e.key === 'Escape') { ci.value = ''; this.closeChat(); }
     };
+    $('chat-close').append(svg('close')); $('chat-close').onpointerdown = (e) => { e.preventDefault(); ci.value = ''; this.closeChat(); };
     // inventory drawer: the grip at its top edge drags it down to close
     this.bag = h('div.bag-inside', { tabIndex: -1 });
     $('inv-drawer').append(h('div.grip', { 'aria-hidden': 'true', onpointerdown: (e) => this.dragDrawer(e) }, h('span')), this.bag);
@@ -76,10 +86,9 @@ export class HUD {
     $('panel').onpointerdown = (e) => { if (e.target === $('panel')) this.closePanel(); };
     $('panel').addEventListener('keydown', (e) => trapTab($('panel'), e));
     for (const size of ['(max-height: 480px)', '(max-width: 700px)']) matchMedia(size).addEventListener('change', () => { if (this.panel) this.renderPanel(true); });
-    $('sign-pop').onclick = () => show('sign-pop', false);
+    $('sign-close').append(svg('close')); $('sign-pop').onclick = () => this.hideSign();
     this.renderBar();
-    $('tips-ok').onclick = () => { show('tips', false); remember('cw_tips'); };
-    if (!remembered('cw_known')) this.setAuthMode('register'); // a first visit
+    this.setAuthMode('register');
   }
 
   // ---------- login ----------
@@ -88,17 +97,18 @@ export class HUD {
     $('tab-login').setAttribute('aria-pressed', String(!register));
     $('tab-register').setAttribute('aria-pressed', String(register));
     show('confirm-row', register);
+    $('login-head').textContent = register ? 'Make your player' : 'Welcome back!';
     $('in-pass').autocomplete = register ? 'new-password' : 'current-password';
-    $('in-pass').placeholder = register ? 'At least 8 characters' : 'Protects your account';
+    $('in-pass').placeholder = register ? 'At least 8 characters' : 'Your password';
     this.loginError('');
   }
   doLogin() {
     const name = $('in-name').value.trim(), pass = $('in-pass').value;
-    if (!/^\w{2,16}$/.test(name)) { this.loginError('Names are 2–16 letters, numbers or underscores.'); $('in-name').focus(); return; }
+    if (!/^\w{2,16}$/.test(name)) { this.loginError('Pick a name with 2 to 16 letters, numbers or _.'); $('in-name').focus(); return; }
     if (!pass) { this.loginError('Enter your password.'); $('in-pass').focus(); return; }
     if (this.authMode === 'register') {
-      if (pass.length < 8) { this.loginError('Choose a password of at least 8 characters.'); $('in-pass').focus(); return; }
-      if (pass !== $('in-pass2').value) { this.loginError('The passwords do not match.'); $('in-pass2').focus(); return; }
+      if (pass.length < 8) { this.loginError('Use at least 8 characters for your password.'); $('in-pass').focus(); return; }
+      if (pass !== $('in-pass2').value) { this.loginError('The two passwords are different.'); $('in-pass2').focus(); return; }
     }
     this.cb.onLogin(this.authMode, name, pass);
   }
@@ -108,38 +118,65 @@ export class HUD {
     $('btn-play').disabled = busy;
     $('btn-play').textContent = this.authMode === 'register' ? 'CREATE ACCOUNT' : 'LOG IN';
   }
-  showLogin() {
-    closeDialogs(); this.closePanel(); this.closeDrawer();
+  // The screens outside a world: only one shows at a time.
+  only(id) { for (const other of ['title', 'waiting', 'login-overlay', 'world-menu', 'hud']) show(other, other === id); if (id !== 'hud') { hideGoing(); this.hideSign(); } }
+  leaveScreens() { closeDialogs(); this.closePanel(); this.closeDrawer(); }
+  showTitle() { this.leaveScreens(); this.only('title'); }
+  showLogin(mode = remembered('cw_known') ? 'login' : 'register') {
+    this.leaveScreens(); this.setAuthMode(mode);
     $('in-pass').value = ''; $('in-pass2').value = '';
-    show('login-overlay', true); show('world-menu', false); show('hud', false);
+    this.only('login-overlay');
+    if (!document.body.classList.contains('touch')) $('in-name').focus();
+  }
+  // Signing in by itself. kind: 'signin' | 'lost'
+  showWaiting(kind, name) {
+    this.only('waiting');
+    showWaiting(kind, name, { retry: () => this.cb.onRetry(), other: () => { this.cb.onLogout(); this.showLogin('login'); } });
   }
 
   // ---------- world menu ----------
   showWorldMenu(notice = '') {
     remember('cw_known');
-    this.closePanel(); this.closeDrawer(); show('sign-pop', false);
-    show('login-overlay', false); show('hud', false); show('world-menu', true);
-    $('wm-enter').disabled = false; $('wm-enter').textContent = 'Enter World'; $('wm-input').value = '';
+    this.closePanel(); this.closeDrawer(); this.only('world-menu');
+    $('wm-input').value = '';
     this.showProfile(); this.renderWorlds(); this.worldHint(notice);
     if (!document.body.classList.contains('touch')) $('wm-input').focus();
     if (this.cb.onWorldMenu) this.cb.onWorldMenu();
   }
   get atWorldMenu() { return visible('world-menu'); }
-  enterGame() { closeDialogs(); show('world-menu', false); show('login-overlay', false); show('hud', true); show('tips', !remembered('cw_tips')); if (document.activeElement) document.activeElement.blur(); }
+  // fresh: nobody has ever used this world
+  enterGame(fresh) {
+    closeDialogs(); this.hideSign(); this.only('hud'); hideGoing(); hideFresh();
+    if (!remembered('cw_tips') && !this.tips.on) this.tips.start();
+    if (fresh && !this.tips.on) showFresh(this.world.name, this.profile.inventory[WORLD_LOCK] > 0, () => this.getLock());
+    if (document.activeElement) document.activeElement.blur();
+  }
+  getLock() {
+    if (this.profile.inventory[WORLD_LOCK] > 0) { this.hold(WORLD_LOCK); return; }
+    this.shopCat = SHOP.find((s) => s.id === WORLD_LOCK).cat; this.shopSel = WORLD_LOCK; this.shopQty = 1; this.openPanel('shop');
+  }
 
   goWorld(text) {
-    const name = worldName(text) || (this.recents.length ? '' : 'START'); if (!name) { $('wm-input').focus(); return; }
+    const name = worldName(text); if (!name) { this.worldHint('', true); $('wm-input').focus(); return; }
     this.addRecent(name);
-    $('wm-enter').disabled = true; $('wm-enter').textContent = 'Entering…';
+    this.leaveScreens(); show('world-menu', false); showGoing(name);
     this.cb.onEnterWorld(name);
   }
   // The line under the name: what will happen, or why you are back here.
-  worldHint(notice = '') {
-    const w = worldName($('wm-input').value);
+  worldHint(notice = '', asked = false) {
+    const w = worldName($('wm-input').value), fresh = this.checked[w];
     const known = [...this.lists.mine, ...this.lists.top].some((x) => x.name === w) || this.recents.includes(w);
     $('wm-notice').classList.toggle('told', !!notice);
-    $('wm-notice').textContent = notice || (!w ? (this.recents.length ? 'Type a name. An unused name becomes your new world!' : 'New here? Press Enter World to visit START, or type a name to make your own world.') : known ? `${w} is open. Press Enter to go in.` : `If nobody uses ${w} yet, it becomes your new world!`);
+    $('wm-notice').textContent = notice || (!w ? (asked ? 'Type a world name first, or pick one below.' : 'An unused name becomes your new world!')
+      : known || fresh === false ? `${w} is open. Go on in!` : fresh ? `${w} is unused. It becomes your new world!` : `Press Enter to go to ${w}.`);
+    $('wm-enter').textContent = w && fresh && !known ? 'Create World' : 'Enter World';
   }
+  // Ask the server, once the player stops typing, whether the name is taken.
+  askWorld() {
+    clearTimeout(this._askT); const w = worldName($('wm-input').value);
+    if (w) this._askT = setTimeout(() => this.cb.onCheckWorld(w), 300);
+  }
+  worldChecked({ name, fresh }) { this.checked = { [name]: fresh }; if (visible('world-menu')) this.worldHint(); }
   loadRecents() { try { const r = JSON.parse(localStorage.getItem('cw_recent')); return Array.isArray(r) ? r.filter((w) => typeof w === 'string').slice(0, 8) : []; } catch { return []; } }
   addRecent(w) {
     this.recents = [w, ...this.recents.filter((x) => x !== w)].slice(0, 8);
@@ -152,6 +189,9 @@ export class HUD {
     if (visible('world-menu')) this.renderWorlds();
   }
   renderWorlds() {
+    const newcomer = !this.recents.length && !this.lists.mine.length && (this.profile.level || 1) === 1;
+    show('wm-start', newcomer); show('wm-or', newcomer); show('wm-ask', !newcomer);
+    $('wm-enter').classList.toggle('main', !newcomer); $('wm-enter').classList.toggle('go', newcomer); // one main button at a time
     const { mine, top } = this.lists, players = new Map([...mine, ...top].map((w) => [w.name, w.players]));
     const pill = (own) => ({ name, players: n }) => h('button.world' + (own ? '.own' : ''), { onclick: () => this.goWorld(name) },
       own && svg('home', 16), name, n !== undefined && h('span.players', { 'aria-label': `${n} playing` }, svg('people', 14), String(n)));
@@ -195,7 +235,8 @@ export class HUD {
     this.world = info;
     $('world-name').textContent = info.name;
     $('world-icon').replaceChildren(art(info.owner ? WORLD_LOCK : MAIN_DOOR, 30));
-    $('world-owner').textContent = info.owner ? (info.owner === this.profile.name ? 'Your world' : `Owned by ${info.owner}`) : 'Not claimed';
+    $('world-owner').textContent = info.owner ? (info.owner === this.profile.name ? 'Your world' : `Owned by ${info.owner}`) : info.fresh ? 'Nobody owns this yet' : 'Anyone can build';
+    if (info.owner) hideFresh();
     if (info.population !== undefined) this.setPopulation(info.population);
   }
   setPopulation(n) { $('pop').replaceChildren(svg('people', 15), String(n)); $('pop').setAttribute('aria-label', `${n} here`); }
@@ -211,7 +252,7 @@ export class HUD {
     all.append(t); while (all.children.length > 4) all.firstChild.remove();
     setTimeout(() => t.remove(), 3200);
   }
-  openChat() { $('chat').classList.add('open'); $('chatinput').focus(); }
+  openChat() { if (document.body.classList.contains('touch')) $('chatinput').placeholder = 'Say something'; $('chat').classList.add('open'); $('chatinput').focus(); }
   closeChat() { $('chat').classList.remove('open'); $('chatinput').blur(); }
   get chatOpen() { return $('chat').classList.contains('open'); }
 
@@ -263,6 +304,7 @@ export class HUD {
   renderBar() {
     const bar = $('invbar'), ids = this.bar.join();
     if (ids !== this._barIds) { this._barIds = ids; bar.replaceChildren(...Array.from({ length: SLOTS }, (_, i) => this.barSlot(this.bar[i], i))); }
+    this.showHeld();
     this.bar.forEach((id, i) => { // same items as before: only counts and the selection can differ
       if (!id) return;
       const s = bar.children[i], n = this.profile.inventory[id] || 0, text = n > 9999 ? `${Math.floor(n / 1000)}k` : String(n), on = String(id === this.selectedId);
@@ -276,20 +318,21 @@ export class HUD {
     const lock = id === WORLD_LOCK || id === DIAMOND_LOCK;
     return h('button.slot', { title: itemName(id), 'aria-label': itemName(id), onclick: () => this.selectItem(id), ondblclick: lock ? () => this.cb.onConvert(id) : null }, art(id, 40), key, i >= FIXED && h('span.n'));
   }
-  selectItem(id) { this.selectedId = id; this.renderBar(); this.flashHeld(); }
+  selectItem(id) { this.selectedId = id; this.renderBar(); }
   selectSlot(i) { if (this.bar[i]) this.selectItem(this.bar[i]); }
   cycleSlot(dir) { const full = this.bar.filter(Boolean), n = full.length; this.selectItem(full[(full.indexOf(this.selectedId) + dir + n) % n]); }
   getHeld() { return this.selectedId === WRENCH || this.profile.inventory[this.selectedId] > 0 ? this.selectedId : FIST; }
-  flashHeld() {
-    const id = this.getHeld(), n = this.profile.inventory[id], el = $('held-name');
-    el.replaceChildren(itemName(id) + (n && id !== WRENCH ? ` ×${n.toLocaleString('en')}` : ''), ...(isSeedId(id) ? [' · ', svg('clock', 16), ` grows in ${formatDuration(seedGrowSeconds(id))}`] : []));
-    el.classList.add('show');
-    clearTimeout(this._heldT); this._heldT = setTimeout(() => el.classList.remove('show'), 1600);
+  // The line above the hotbar names what is in hand.
+  showHeld() {
+    const id = this.getHeld(), n = this.profile.inventory[id], what = id === FIST ? 'Fist · hold to punch and break' : id === WRENCH ? 'Wrench · use it on doors, signs and players' : `${itemName(id)} ×${n.toLocaleString('en')}`;
+    if (what === this._held) return;
+    this._held = what; $('held-name').replaceChildren(what, ...(isSeedId(id) ? [' · ', svg('clock', 16), ` grows in ${formatDuration(seedGrowSeconds(id))}`] : []));
   }
 
   // ---------- inventory drawer ----------
   get drawerIsOpen() { return this.drawerOpen; }
   openDrawer() {
+    this.tips.did('slots');
     this.drawerOpen = true; this.renderDrawer();
     const d = $('inv-drawer'); d.inert = false; d.style.transform = ''; d.classList.add('open'); this.bag.focus({ preventScroll: true });
   }
@@ -322,13 +365,14 @@ export class HUD {
   closeModal() { dismissDialog(); }
   // Escape closes the topmost thing. True if there was one.
   closeTop() {
-    if (dialogOpen()) dismissDialog(); else if (this.panel) this.closePanel(); else if (this.drawerOpen) this.closeDrawer(); else return false;
+    if (dialogOpen()) dismissDialog(); else if (this.panel) this.closePanel(); else if (this.drawerOpen) this.closeDrawer(); else if (this.signOpen) this.hideSign(); else return false;
     return true;
   }
   showSign(text) {
-    $('sign-pop').textContent = text; show('sign-pop', true);
-    clearTimeout(this._signT); this._signT = setTimeout(() => show('sign-pop', false), 4500);
+    $('sign-text').textContent = text; show('sign-pop', true);
   }
+  hideSign() { show('sign-pop', false); }
+  get signOpen() { return visible('sign-pop'); }
   openDoorConfig(kind, data, cb) { doorDialog(kind, data, cb); }
   openSignConfig(text, cb) { signDialog(text, cb); }
   openPasswordChange() { this._password = passwordDialog((old, next) => this.cb.onPassword(old, next)); }
@@ -344,12 +388,13 @@ export class HUD {
   addMenuButton(b) { this.menuButtons = [...this.menuButtons.filter((x) => x.id !== b.id), b]; }
   openMenu() {
     const inWorld = visible('hud');
-    menuDialog({ spawn: inWorld && this.cb.onSpawn, password: () => this.openPasswordChange(), logout: this.cb.onLogout, leave: inWorld && this.cb.onExit }, this.menuButtons);
+    menuDialog({ spawn: inWorld && this.cb.onSpawn, controls: () => controlsDialog(inWorld && (() => { hideFresh(); this.tips.start(); })), password: () => this.openPasswordChange(), logout: this.cb.onLogout, leave: inWorld && this.cb.onExit }, this.menuButtons);
   }
 
   // ---------- connection ----------
   // kind: 'lost' | 'full' | 'kicked' | 'elsewhere'. options: { attempt, world, text }
   showConnection(kind, options = {}) {
+    hideGoing();
     if (kind !== 'lost' || !this._lost) {
       const d = connectionDialog(kind, { inWorld: visible('hud'), ...options }, (action) => this.cb.onConnection(action, kind, options));
       if (kind === 'lost') this._lost = d;

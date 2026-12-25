@@ -87,12 +87,13 @@ export function doorDialog(kind, data, onSave) {
 // Stays open until the server answers; returns { result } for that answer.
 export function passwordDialog(onSave) {
   const field = (text, auto) => { const input = h('input.cw-input', { type: 'password', maxlength: '128', autocomplete: auto }); return { input, el: h('label.cw-field', null, text, input) }; };
-  const old = field('Current password', 'current-password'), next = field('New password (at least 8 characters)', 'new-password'), again = field('New password again', 'new-password');
+  const old = field('Current password', 'current-password'), next = field('New password, at least 8 characters', 'new-password'), again = field('New password again', 'new-password');
   const message = h('div', { role: 'alert' });
   const say = (text) => message.replaceChildren(...(text ? [note('danger', text)] : []));
   const save = button('sel', 'Save', () => {
-    if (next.input.value.length < 8) return say('Choose a password of at least 8 characters.');
-    if (next.input.value !== again.input.value) return say('The new passwords do not match.');
+    if (!old.input.value) return say('Enter your current password.');
+    if (next.input.value.length < 8) return say('Use at least 8 characters.');
+    if (next.input.value !== again.input.value) return say('The new passwords are different.');
     say(''); save.disabled = true; save.textContent = 'Saving…';
     onSave(old.input.value, next.input.value);
   });
@@ -107,7 +108,7 @@ export function passwordDialog(onSave) {
 
 const toggle = (text, hint, on, change) => h('label.cw-check', null, h('span', null, text, hint && h('small', null, hint)), h('input', { type: 'checkbox', checked: on, onchange: (e) => change(e.target.checked) }));
 
-// actions: { spawn, password, logout, leave } — those left out are not shown.
+// actions: { spawn, controls, password, logout, leave } — those left out are not shown.
 // extra: buttons from other parts of the game, [{ label, icon, onClick }].
 export function menuDialog(actions, extra) {
   const go = (fn) => () => { d.close(); fn(); };
@@ -115,6 +116,7 @@ export function menuDialog(actions, extra) {
   const top = [
     actions.spawn && button('', [svg('home', 20), 'Back to spawn'], go(actions.spawn)),
     ...extra.map((b) => button('', [icon(b.icon), b.label], go(b.onClick))),
+    button('', [svg('help', 20), 'How to play'], go(actions.controls)),
     button('', [svg('key', 20), 'Change password'], go(actions.password)),
   ].filter(Boolean);
   const shown = h('output.value', null, String(settings.sfx));
@@ -128,7 +130,7 @@ export function menuDialog(actions, extra) {
     body: [
       h('div.halves', null, top),
       h('h2.cw-heading', null, 'Sound'), effects,
-      h('h2.cw-heading', null, 'Display'),
+      h('h2.cw-heading', null, 'Screen'),
       toggle('Less motion', 'Stops drifting clouds and other idle movement', settings.lessMotion, (on) => changeSettings({ lessMotion: on })),
       toggle('Show player names', null, settings.names, (on) => changeSettings({ names: on })),
       h('div.halves.last', null,
@@ -136,6 +138,29 @@ export function menuDialog(actions, extra) {
         actions.leave && button('sel', 'Leave world', go(actions.leave))),
     ],
   });
+}
+
+const CONTROLS = [
+  ['Walk', ['A', 'D'], 'Left and right arrows'],
+  ['Jump', ['W', 'Space'], 'Up arrow'],
+  ['Go through a door', ['W'], 'Up arrow, in the door'],
+  ['Break or place', ['Click'], 'Tap the world, or hold'],
+  ['Work on the back wall', ['Shift'], 'Wall button'],
+  ['Pick a slot', ['1', 'to', '8'], 'Tap the slot'],
+  ['Drop one', ['Q'], 'Drop, in the inventory'],
+  ['Inventory', ['B'], 'Crate button'],
+  ['Store, Craft, Wardrobe', ['P', 'C', 'G'], 'Gems, or the inventory'],
+  ['Chat', ['Enter'], 'Chat button'],
+];
+// onTips: start the tips again; only given inside a world.
+export function controlsDialog(onTips) {
+  const list = h('dl.controls'), tabs = h('div.cw-choice', { role: 'group' });
+  const show = (phone) => {
+    tabs.replaceChildren(...[['Computer', false], ['Phone', true]].map(([label, on]) => h('button', { 'aria-pressed': String(on === phone), onclick: () => show(on) }, label)));
+    list.replaceChildren(...CONTROLS.map(([what, keys, tap]) => h('div', null, h('dt', null, what), h('dd', null, phone ? tap : keys.map((k) => (k === 'to' ? ' to ' : h('kbd', null, k)))))));
+  };
+  show(document.body.classList.contains('touch'));
+  const d = dialog({ title: 'How to play', icon: svg('help', 26), body: [tabs, list], foot: [onTips && button('', 'Show the tips again', () => { d.close(); onTips(); }), button('sel', 'Close', () => d.close())].filter(Boolean) });
 }
 
 // One of the four "you are not in the world any more" messages.
