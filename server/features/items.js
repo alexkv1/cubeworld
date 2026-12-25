@@ -26,6 +26,8 @@ export function makeItems(g) {
       }
       case 'doormover': return moveDoor(ws, x, y, eat);
       case 'firework': case 'confetti': eat(); g.broadcast(room, { t: 'fx', k: d.use, x: ws.player.pos[0], y: ws.player.pos[1] - 0.8, seed: (Math.random() * 1e6) | 0 }); return;
+      case 'heal': if ((ws.hp ?? 100) >= 100) return g.say(ws, 'You are already at full health.'); eat(); g.mobs.heal(ws, d.hp); return;
+      case 'boss': return g.mobs.summon(ws, item);
       case 'gift': return g.events.openGift(ws, item);
       case 'blast': return blast(ws, item, d);
       case 'megaphone': return g.social.megaphone(ws);

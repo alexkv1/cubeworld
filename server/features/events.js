@@ -3,6 +3,7 @@
 import { eventOn, GIFT_GOALS } from '../../shared/events.js';
 import { getItem, SUPER_SPRAY, SPRAY, FIREWORK, CONFETTI, LURE, CAKE } from '../../shared/items.js';
 import { isSolid } from '../../shared/blocks.js';
+import { WIDTH, HEIGHT } from '../world.js';
 import { addItem, addGems, removeItem, canHold } from '../profiles.js';
 
 const GIFT_EVERY = 240000, SPREAD = 120000;
@@ -30,13 +31,21 @@ export function makeEvents(g, now = Date.now) {
       g.say(ws, `${e.icon} A ${getItem(e.gift).name} landed near you!`);
     }
   }
-  // an open tile with ground under it, a few steps away
+  // An open tile with ground under it, a few steps away, that the player can
+  // walk or jump to: searches outward from their feet, up to three tiles above
+  // the last ground.
   function land(w, px, py) {
-    for (let i = 0; i < 40; i++) {
-      const x = Math.floor(px + (Math.random() - 0.5) * 14), y0 = Math.floor(py - 1);
-      for (let y = Math.max(1, y0 - 4); y < Math.min(w.fg.length / 100 - 1, y0 + 6); y++) if (x > 0 && x < 99 && !w.get(x, y, 'fg') && isSolid(w.get(x, y + 1, 'fg'))) return [x, y];
+    const open = (x, y) => x > 0 && x < WIDTH - 1 && y > 0 && y < HEIGHT - 1 && !isSolid(w.get(x, y, 'fg'));
+    const sx = Math.floor(px), sy = Math.floor(py - 0.1), queue = [[sx, sy, 0]], seen = new Map([[`${sx},${sy}`, 0]]), spots = [];
+    for (let i = 0; i < queue.length && i < 1500; i++) {
+      const [x, y, up] = queue[i], floor = isSolid(w.get(x, y + 1, 'fg')), rise = floor ? 0 : up;
+      if (floor && !w.get(x, y, 'fg') && Math.abs(x - sx) > 1) spots.push([x, y]);
+      for (const [nx, ny, nu] of [[x + 1, y, rise], [x - 1, y, rise], [x, y + 1, 3], [x, y - 1, rise + 1]]) {
+        const k = `${nx},${ny}`; if (nu > 3 || Math.abs(nx - sx) > 7 || Math.abs(ny - sy) > 6 || !open(nx, ny) || seen.get(k) <= nu) continue;
+        seen.set(k, nu); queue.push([nx, ny, nu]);
+      }
     }
-    return null;
+    return spots.length ? spots[(Math.random() * spots.length) | 0] : null;
   }
 
   function openGift(ws, item) {
@@ -64,5 +73,5 @@ export function makeEvents(g, now = Date.now) {
       open(ws);
     });
   }
-  return { entered, tick, openGift, open };
+  return { land, entered, tick, openGift, open };
 }

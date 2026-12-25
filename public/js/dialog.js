@@ -105,7 +105,7 @@ const ROWS = {
   },
   item(d, r) {
     const b = r.btn && d.button(r.btn[0], r.btn[1], r.btn[2]); if (b) b.disabled = !!r.off;
-    return h('div', 'cw-row', image(itemIconURL(r.id, 44)), h('div', 'grow', h('div', 'name', r.text), r.sub ? h('div', 'sub', r.sub) : null), b || null);
+    return h('div', 'cw-row', r.id ? image(itemIconURL(r.id, 44)) : null, h('div', 'grow', h('div', 'name', r.text), r.sub ? h('div', 'sub', r.sub) : null), b || null);
   },
   grid: (d, r) => (r.cells.length ? h('div', 'cw-grid', ...r.cells.map((c) => d.slot(c.id, c.n, c.action))) : h('div', 'cw-note', r.empty || 'Empty.')),
   picker(d, r) {

@@ -81,6 +81,7 @@ export function makeWorlds(g) {
     const m = w.meta;
     g.dialogs.open(ws, { key: 'worldlock', title: `Edit ${w.name}`, icon: 'lock', rows: [
       { t: 'check', name: 'public', label: 'Let anyone build and break', value: w.isPublic },
+      { t: 'check', name: 'monsters', label: 'Monsters in caves and at night', value: g.mobs.allowed(w) },
       { t: 'number', name: 'level', label: 'Lowest level that can enter', value: m.minLevel || 1, min: 1, max: 100 },
       { t: 'number', name: 'bpm', label: 'Music speed (beats per minute)', value: m.bpm || 100, min: 20, max: 200 },
       { t: 'check', name: 'quiet', label: 'Turn off music notes', value: !!m.noMusic },
@@ -88,7 +89,7 @@ export function makeWorlds(g) {
       ...accessRows(w.access), ...addRow(ws, w.access, w.owner),
     ], ok: 'Save', cancel: 'Close' }, (b, f) => {
       if (ws.roomRef !== room || w.owner !== me) return;
-      w.isPublic = f.bool('public'); m.minLevel = f.int('level', 1, 100); m.bpm = f.int('bpm', 20, 200); m.noMusic = f.bool('quiet');
+      w.isPublic = f.bool('public'); m.monsters = f.bool('monsters'); m.minLevel = f.int('level', 1, 100); m.bpm = f.int('bpm', 20, 200); m.noMusic = f.bool('quiet');
       edit(w.access, b, ws);
       if (b === 'home') { ws.profile.home = w.name; g.commit(ws); g.say(ws, `${w.name} is your home world. Type /home to come back.`); }
       if (b === 'unban') m.bans = {};

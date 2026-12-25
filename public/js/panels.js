@@ -44,6 +44,8 @@ const SPECIAL = {
   battle: 'Click it to join a battle. Fighters have three hearts, and the last one standing wins.',
   mannequin: 'Shows off clothes. Use the Wrench to dress it.',
   collector: 'Collects one kind of dropped item in a world that you own. Use the Wrench to choose it.',
+  clinic: 'Work as a doctor here. Uses one Medical Kit per patient.',
+  stove: 'Work as a cook here: remember the recipe, then make it.',
   platform: 'Jump up through it and land on top. Hold down to drop through.',
 };
 function rarities(roll) {

@@ -220,11 +220,14 @@ export const RACE_FINISH = machine('Race Finish Flag', 'racefinish', 'racefinish
 export const BATTLE      = machine('Battle Block', 'battle', 'battle', { light: true });
 export const MANNEQUIN   = machine('Mannequin', 'mannequin', 'mannequin');
 export const COLLECTOR   = machine('Item Magnet', 'collector', 'collector', { light: true });
+// jobs, see server/features/jobs.js
+export const CLINIC = machine('Clinic Bed', 'clinic', 'clinic');
+export const STOVE = machine('Stove', 'stove', 'stove', { light: true });
 export const WEATHER_KIND = {
   [WEATHER_NIGHT]: 'night', [WEATHER_RAIN]: 'rain', [WEATHER_SNOW]: 'snow', [WEATHER_SUNSET]: 'sunset', [WEATHER_SPACE]: 'space',
 };
 // Specials whose dialog opens when you press Up in front of them.
-export const DIALOG_SPECIALS = new Set(['vending', 'display', 'storage', 'donation', 'mailbox', 'bulletin', 'passdoor', 'racestart', 'racefinish', 'battle', 'mannequin', 'collector']);
+export const DIALOG_SPECIALS = new Set(['vending', 'display', 'storage', 'donation', 'mailbox', 'bulletin', 'passdoor', 'racestart', 'racefinish', 'battle', 'mannequin', 'collector', 'clinic', 'stove']);
 
 export const MAX_BLOCK_ID = BLOCKS.length - 1;
 
