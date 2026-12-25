@@ -99,9 +99,9 @@ export const SPLICE_LIST = SPLICE_DEFS.map(([a, b, out]) => ({
 // inputs consumed -> output produced (optionally also costs gems).
 export const CRAFTING = [
   { inputs: [[5, 1]], output: [6, 4] },                 // 1 log -> 4 planks
-  { inputs: [[4, 20], [ORE.coal, 5]], output: [FURNACE, 1] }, // cobble + coal -> furnace
-  { inputs: [[6, 8], [5, 4]], output: [501, 1] },       // planks + logs -> wood pickaxe
-  { inputs: [[3, 20], [6, 6]], output: [502, 1] },      // stone + planks -> stone pickaxe
+  { inputs: [[6, 4]], output: [501, 1] },               // planks -> wood pickaxe
+  { inputs: [[3, 3], [6, 2]], output: [502, 1] },       // stone pickaxe
+  { inputs: [[3, 20], [ORE.coal, 5]], output: [FURNACE, 1] }, // stone + coal -> furnace
   { inputs: [[6, 4]], output: [39, 1] },                // 4 planks -> door
   { inputs: [[6, 6]], output: [40, 1] },                // 6 planks -> sign
   { inputs: [[4, 4]], output: [11, 4] },                // 4 cobble -> 4 stone bricks
@@ -110,8 +110,6 @@ export const CRAFTING = [
   { inputs: [[24, 2], [27, 2]], output: [25, 1] },      // diamond+red -> ruby
   { inputs: [[24, 2], [30, 2]], output: [26, 1] },      // diamond+green -> emerald
   { inputs: [[10, 4], [13, 1]], output: [14, 1] },      // glass+gold -> lamp
-  { inputs: [[6, 4]], output: [501, 1] },               // planks -> wood pickaxe
-  { inputs: [[3, 3], [6, 2]], output: [502, 1] },       // stone pickaxe
   { inputs: [[23, 3], [6, 2]], output: [503, 1] },      // iron pickaxe
   { inputs: [[24, 3], [6, 2]], output: [504, 1] },      // diamond pickaxe
   { inputs: [[6, 4], [35, 1]], output: [510, 1] },      // fishing rod
