@@ -16,7 +16,7 @@ import { play, note } from '/js/sound.js';
 import { settings } from '/js/settings.js';
 
 const TAU = Math.PI * 2, TORCH = 642;
-const FONT = '"Century Gothic", "Avenir Next", Nunito, ui-rounded, system-ui, sans-serif';
+const FONT = 'Nunito, "Century Gothic", "Avenir Next", ui-rounded, system-ui, sans-serif';
 const TILE_ITEM = { vending: [0.42, 0.39, 0.36], display: [0.5, 0.38, 0.5], collector: [0.5, 0.62, 0.34] }; // centre x, y and size, in tiles
 const BUBBLE_MS = 6000, EMOTE_MS = 2600, NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const FIREWORK = ['#ff6b6b', '#ffd24a', '#52c76a', '#5cc8ff', '#c98aff', '#ff9ade'];
@@ -181,7 +181,7 @@ export class Features {
       if (spot && t.item) { const s = spot[2] * T; ctx.drawImage(this.icon(t.item, Math.round(s * res)), sx + spot[0] * T - s / 2, sy + spot[1] * T - s / 2, s, s); }
       else if (t.k === 'mannequin') {
         const look = (this._stands ||= new Map()); let c = look.get(`${t.x},${t.y}`); if (!c) look.set(`${t.x},${t.y}`, c = {});
-        drawCharacterCached(ctx, sx + T / 2, sy + T * 0.9, T * 0.86, { facing: 1, walkPhase: 0, moving: false, punchT: 0, cosmetics: { ...t.wear, skin: '#e2b478' }, doll: true, name: 'mannequin', noName: true, time: 1 }, c);
+        drawCharacterCached(ctx, sx + T / 2, sy + T * 0.9, T * 0.86, { facing: 1, walkPhase: 0, moving: false, punchT: 0, cosmetics: { ...t.wear, skin: '#e2b478' }, doll: true, name: 'mannequin', time: 1 }, c);
       } else if (t.k === 'dice') {
         const rolling = t.roll && now - t.roll < 600; ctx.save(); ctx.translate(sx, sy); ctx.scale(T / 32, T / 32); dicePips(ctx, rolling ? 1 + Math.floor(now / 70) % 6 : t.n); ctx.restore();
       } else if (t.k === 'music') {
@@ -237,7 +237,7 @@ export class Features {
       const s = p.size * T; ctx.globalAlpha = Math.min(1, 2 * (1 - p.age / p.life)); ctx.fillStyle = p.color; const w = p.spin ? s * Math.abs(Math.cos(p.age * p.spin)) : s; ctx.fillRect(x - w / 2, y - s / 2, w, s);
     }
     ctx.globalAlpha = 1;
-    this.drawWays(ctx, cam, time); this.drawWeather(ctx, cam, time, depth); this.drawGames(ctx, cam, X, Y, now); this.mobs.drawFront(ctx, cam);
+    this.drawWays(ctx, cam, time); this.drawWeather(ctx, cam, time, depth); this.game.drawNames(ctx, cam); this.drawGames(ctx, cam, X, Y, now); this.mobs.drawFront(ctx, cam);
     for (const [id, e] of this.emotes) {
       const age = now - e.at, p = age < EMOTE_MS && this.spot(id); if (!p) { this.emotes.delete(id); continue; }
       const k = Math.min(1, age / 160), s = Math.round(T * 0.62); ctx.save(); ctx.globalAlpha = Math.min(1, (EMOTE_MS - age) / 400); ctx.translate(X(p.x), Y(p.y - 1.75) - Math.sin(age / 200) * 3); ctx.scale(k, k);

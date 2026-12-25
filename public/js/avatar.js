@@ -79,7 +79,6 @@ export function drawCharacter(ctx, sx, sy, T, o) {
   if (punching) punchArm(ctx, sx + f * 0.14 * T, sy + (bob - 44) * T / 100, T, o.punchAngle, punch, shirt, glove, o.punchDist);
 
   ctx.globalAlpha = prevA;
-  if (!o.noName) drawName(ctx, sx, sy - (cos.hat ? 1.5 : 1.26) * T, o);
 }
 
 // Other players: painted to a small canvas 15 times a second, 8 when idle (staggered, so they
@@ -95,9 +94,8 @@ export function drawCharacterCached(ctx, sx, sy, T, o, cache) {
   const key = `${step}|${o.facing < 0 ? -1 : 1}|${o.moving ? 1 : 0}|${o.air ? 1 : 0}|${o.ghost ? 1 : 0}|${c.hat}|${c.face}|${c.back}|${c.hand}|${c.feet}|${c.body}|${c.skin}|${T * s}`;
   const w = Math.ceil(T * s * BOX * 2), hh = Math.ceil(T * s * (TOP + FOOT));
   if (!cache.sprite || cache.sprite.width !== w || cache.sprite.height !== hh) { cache.sprite = document.createElement('canvas'); cache.sprite.width = w; cache.sprite.height = hh; cache.key = ''; }
-  if (cache.key !== key) { const x = cache.sprite.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, hh); x.scale(s, s); drawCharacter(x, T * BOX, T * TOP, T, { ...o, time: t, noName: true }); cache.key = key; }
+  if (cache.key !== key) { const x = cache.sprite.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, hh); x.scale(s, s); drawCharacter(x, T * BOX, T * TOP, T, { ...o, time: t }); cache.key = key; }
   ctx.drawImage(cache.sprite, Math.round((sx - T * BOX) * s) / s, Math.round((sy - T * TOP) * s) / s, w / s, hh / s);
-  if (!o.noName) drawName(ctx, sx, sy - (c.hat ? 1.5 : 1.26) * T, o);
 }
 
 function arm(ctx, x, y, a, sleeve, hand, fit) {
@@ -135,9 +133,11 @@ function punchArm(ctx, x, y, T, angle, punch, sleeve, hand, dist) {
   ctx.restore();
 }
 
-const NAME_FONT = 'bold 13px "Century Gothic", "Avenir Next", Nunito, ui-rounded, system-ui, sans-serif';
+const NAME_FONT = 'bold 13px Nunito, "Century Gothic", "Avenir Next", ui-rounded, system-ui, sans-serif';
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
-function drawName(ctx, cx, y, o) {
+// The name above a player whose feet are at sx, sy. Drawn after the night, so it stays readable.
+export function drawName(ctx, sx, sy, T, o) {
+  const cx = sx, y = sy - (o.cosmetics?.hat ? 1.5 : 1.26) * T;
   const base = o.owner ? `${o.name} 🔑` : (o.role && o.role !== 'player' ? `[${o.role.toUpperCase()}] ${o.name}` : o.name);
   const label = o.ghost ? `👻 ${base}` : base;
   const color = o.owner ? '#7CFC6B' : (ROLE_COLOR[o.role] || '#f2fbff');

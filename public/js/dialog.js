@@ -2,6 +2,7 @@
 // sends back the pressed button with the field values. It never decides
 // anything: a button is only a request. Styles: css/dialog.css.
 import { itemIconURL, tileDataURL } from '/js/textures.js';
+import { svg, trapTab } from '/js/kit.js';
 import { getItem, rarityOf, rarityInfo, isTradeable } from '/shared/items.js';
 
 const ICON = { mail: 'mailbox', music: 'musicnote', lock: 'lock_big', door: 'passdoor', megaphone: 'use_megaphone' };
@@ -29,7 +30,7 @@ export class Dialogs {
     if (!old) this.back = document.activeElement;
     this.remove(); this.spec = spec; this.fields = {};
     const title = h('h1', 'cw-title', spec.title); title.id = 'cw-dialog-title';
-    const x = this.button('', '✕', 'icon'); x.setAttribute('aria-label', 'Close');
+    const x = this.button('', svg('close'), 'icon'); x.setAttribute('aria-label', 'Close');
     const box = h('div', `cw-dialog${spec.wide ? ' wide' : ''}`, h('div', 'cw-head', spec.icon ? image(iconURL(spec.icon)) : null, title, x));
     if (again) box.style.animation = 'none';
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', title.id); box.tabIndex = -1;
@@ -39,8 +40,11 @@ export class Dialogs {
     this.root.addEventListener('keydown', (e) => this.onKey(e));
     if (again) [...this.root.querySelectorAll('.cw-body, .cw-grid')].forEach((e, i) => { e.scrollTop = scroll[i] || 0; });
     const want = typing || spec.focus, field = want && this.root.querySelector(`[name="${CSS.escape(want)}"]`);
-    if (field) { field.focus(); if (!typing) field.select?.(); } else box.focus();
+    if (field) { field.focus(); if (!typing) field.select?.(); } else if (again && this.pressed >= 0) (this.buttons()[this.pressed] || box).focus({ preventScroll: true }); // stay on the button for the next press
+    else box.focus();
+    this.pressed = -1;
   }
+  buttons() { return [...this.root.querySelectorAll('button')]; }
   remove() { if (this.root) this.root.remove(); this.root = null; }
   close() {
     if (!this.root) return;
@@ -50,17 +54,14 @@ export class Dialogs {
   press(action) {
     const { id } = this.spec, fields = Object.fromEntries(Object.entries(this.fields).map(([k, get]) => [k, get()]));
     // a dialog with a key is redrawn by the server's answer; the rest close now
-    if (!action || !this.spec.key || action === 'ok') this.close(); else this.root.inert = true;
+    if (!action || !this.spec.key || action === 'ok') this.close(); else { this.pressed = this.buttons().indexOf(document.activeElement); this.root.inert = true; }
     this.send({ t: 'dialog', id, button: action, fields });
   }
   onKey(e) {
     e.stopPropagation(); // the game must not walk or dig behind a dialog
     if (e.key === 'Escape') { e.preventDefault(); this.press(''); return; }
     if (e.key === 'Enter' && e.target.tagName === 'INPUT') { const a = this.spec.enter || (this.spec.ok && 'ok'); if (a) { e.preventDefault(); this.press(a); } return; }
-    if (e.key !== 'Tab') return;
-    const all = [...this.root.querySelectorAll('button:not(:disabled), input, textarea')], first = all[0], last = all[all.length - 1], at = document.activeElement;
-    if (!all.includes(at)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
-    else if (e.shiftKey ? at === first : at === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    trapTab(this.root, e);
   }
 
   button(action, label, style) {
@@ -96,7 +97,7 @@ const ROWS = {
     const get = () => Math.max(lo, Math.min(hi, Math.floor(Number(i.value)) || lo)); d.fields[r.name] = get;
     const step = (by, sign, name) => { const b = h('button', 'cw-btn icon', sign); b.type = 'button'; b.setAttribute('aria-label', `${name} ${r.label}`); b.onclick = () => { i.value = Math.max(lo, Math.min(hi, get() + by)); }; return b; };
     const max = h('button', 'cw-btn', 'Max'); max.type = 'button'; max.onclick = () => { i.value = hi; };
-    return h('div', 'cw-field', r.label, h('div', 'cw-number', step(-1, '−', 'Less'), i, step(1, '+', 'More'), hi > 1 && hi <= 9999 ? max : null));
+    return h('div', 'cw-field', r.label, h('div', 'cw-number', step(-1, svg('minus'), 'Less'), i, step(1, svg('plus'), 'More'), hi > 1 && hi <= 9999 ? max : null));
   },
   check(d, r) { const i = h('input'); i.type = 'checkbox'; i.name = r.name; i.checked = !!r.value; d.fields[r.name] = () => i.checked; return h('label', 'cw-check', r.label, i); },
   choice(d, r) {

@@ -55,6 +55,8 @@ world name.
   Anyone can build and break there. World Locks don't work in it; up to five Small, Big or
   Huge Locks per player protect a base (`/base` takes you to the last one). You come back to
   where you left, until you use `/respawn` or die, which takes you to the Main Door.
+- **Browsers** — played in Chromium, Firefox and WebKitGTK (the engine family behind Safari), at computer and
+  phone sizes. Every menu works with the keyboard alone; digging and building need a mouse or a finger.
 - **First goals** — after the tips, a new player is led from the first log to a pickaxe, a
   Furnace, iron gear and a locked base, with gems for each step (`shared/goals.js`).
 - **Worlds of your own** — 100×52 side-view worlds you enter **by name**, with separate

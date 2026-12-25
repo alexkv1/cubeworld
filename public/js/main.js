@@ -2,6 +2,7 @@
 // mouse-to-tile building, render loop, and server message routing.
 import { ClientWorld } from '/js/world.js';
 import { LocalPlayer } from '/js/player.js';
+import { drawName } from '/js/avatar.js';
 import { RemotePlayers } from '/js/remote.js';
 import { EntityManager } from '/js/entities.js';
 import { Particles } from '/js/particles.js';
@@ -229,9 +230,10 @@ class Game {
   busy() { return this.hud.chatOpen || this.hud.panelOpen || this.hud.drawerIsOpen || this.features.dialogs.isOpen; }
 
   onKeyDown(e) {
+    if (e.metaKey) this.keys.clear(); // a Mac never reports keys released while Command is down
     if (this.features.dialogs.isOpen) { this.features.dialogs.onKey(e); return; }
     if (!this.inGame || this.offline || e.ctrlKey || e.metaKey || e.altKey) return;
-    const c = e.code, hud = this.hud, on = document.activeElement;
+    const c = e.code === 'NumpadEnter' ? 'Enter' : e.code, hud = this.hud, on = document.activeElement;
     if (c === 'Escape') { if (!hud.closeTop()) hud.openMenu(); return; }
     if (on && (on.tagName === 'INPUT' || on.tagName === 'TEXTAREA')) return;
     if (hud.panelOpen && !hud.panel) return; // a small window is open
@@ -243,7 +245,11 @@ class Game {
     if (this.busy()) return;
     if (c.startsWith('Digit')) { hud.selectSlot(parseInt(c.slice(5), 10) - 1); return; }
     if (c === 'KeyQ') { const held = hud.getHeld(); if (hud.profile.inventory[held] > 0) this.net.send({ t: 'drop', item: held, count: e.shiftKey ? 100 : 1 }); return; } // drop held (Shift = 100)
+    // A HUD button reached with Tab: Enter presses it, and walking on lets go of it
+    const chosen = on && on.tagName === 'BUTTON' && document.getElementById('hud').contains(on);
+    if (c === 'Enter' && chosen) return;
     if (c === 'Enter') { e.preventDefault(); hud.openChat(); return; }
+    if (chosen && (c === 'Space' || /^(Key[WASD]|Arrow)/.test(c))) on.blur();
     if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); // no scrolling, no pressing the last button again
     if (!e.repeat && (c === 'Space' || c === 'KeyW' || c === 'ArrowUp')) this.pressUp(c !== 'Space'); // W/Up enters a door; Space always jumps
     this.keys.add(c);
@@ -625,12 +631,19 @@ class Game {
     this.entities.drawTrees(ctx, cam);
     this.entities.drawDrops(ctx, cam);
     this.features.drawPets(ctx, cam, time, this.dpr);
-    this.remotes.draw(ctx, cam, !settings.names);
-    this.player.draw(ctx, cam, !settings.names);
+    this.remotes.draw(ctx, cam);
+    this.player.draw(ctx, cam);
     this.particles.draw(ctx, cam);
     this.features.drawFront(ctx, cam, time, depth, this.dpr);
     this.drawAim(ctx, cam);
     this.drawVitals(ctx);
+  }
+
+  drawNames(ctx, cam) {
+    if (!settings.names) return;
+    const name = (x, y, o) => { const sx = (x - cam.x) * TILE + cam.w / 2, sy = (y - cam.y) * TILE + cam.h / 2; if (sx > -120 && sx < cam.w + 120 && sy > -20 && sy < cam.h + 120) drawName(ctx, sx, sy, TILE, o); };
+    for (const e of this.remotes.players.values()) name(e.x, e.y, e);
+    const p = this.player; name(p.rx, p.ry, { name: p.name, role: p.role, owner: p.owner, ghost: p.ghost, cosmetics: p.equipped });
   }
 
   // a red flash when hurt; the health bar is in the HUD

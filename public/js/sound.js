@@ -13,7 +13,7 @@ function ready() {
     ac = new AC(); out = ac.createGain(); out.gain.value = volume * LOUDEST; out.connect(ac.destination);
     noise = ac.createBuffer(1, ac.sampleRate * 0.4, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  if (ac.state === 'suspended') ac.resume();
+  if (ac.state !== 'running') ac.resume(); // Safari also has 'interrupted', after a phone call
   return true;
 }
 function env(t, dur, vol) { const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); g.connect(out); return g; }
@@ -53,7 +53,7 @@ const NOTES = [ // one voice per instrument of a Music Note block
   (f) => { tone('sine', f * 2, f * 2, 0.8, 0.3); tone('sine', f * 5.4, f * 5.4, 0.25, 0.08); }, (f) => { hiss(f * 3, 0.09, 0.7); tone('sine', f / 2, f / 5, 0.12, 0.7); },
 ];
 // semitones above C4, played by instrument number
-export function note(n, instrument) { if (!muted && !document.hidden && ready()) (NOTES[instrument] || NOTES[0])(261.63 * 2 ** (n / 12)); }
+export function note(n, instrument) { if (volume && !document.hidden && ready()) (NOTES[instrument] || NOTES[0])(261.63 * 2 ** (n / 12)); }
 const last = {};
 export function play(name) {
   if (!volume || document.hidden) return;
