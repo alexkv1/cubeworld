@@ -58,7 +58,7 @@ export class Features {
       case 'shout': this.line(`📢 ${m.from}${m.world ? ` (${m.world})` : ''}`, m.text, '#ffd24a'); hud.toast(`📢 ${m.from}: ${stripColors(m.text)}`); return true;
       case 'guildchat': this.line(`[${m.guild}] ${m.from}`, m.text, '#b9a2ff'); return true;
       case 'fish': if (m.x === null) this.lines.delete(m.id); else { this.lines.set(m.id, { x: m.x, y: m.y, bit: 0 }); play('splash'); } return true;
-      case 'bite': { const l = this.lines.get(m.id); if (l) l.bit = performance.now(); if (m.id === this.game.myId) { play('bite'); hud.toast('🎣 A bite! Click now!'); } return true; }
+      case 'bite': { const l = this.lines.get(m.id); if (l) l.bit = performance.now(); if (m.id === this.game.myId) { play('bite'); hud.toast('🎣 A bite! Click now!', null, true); } return true; }
       case 'fx': this.effect(m); return true;
       case 'treasure': this.effect({ k: 'gift', x: m.x + 0.5, y: m.y + 0.5 }); return true;
       case 'star': this.star = m.at; return true;

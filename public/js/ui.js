@@ -302,7 +302,9 @@ export class HUD {
   addSystem(text) { this.pushLine(h('div.line.sys', null, text)); this.toast(text); }
   pushLine(line) { const log = $('chatlog'); log.append(line); while (log.children.length > 60) log.firstChild.remove(); log.classList.toggle('more', log.scrollHeight > log.clientHeight); log.scrollTop = log.scrollHeight; }
   // Messages wait their turn, so they never pile up over the player.
-  toast(text, icon) {
+  // now: this one can't wait, so it takes the place of an older one.
+  toast(text, icon, now = false) {
+    if (now) { this.toasts.unshift({ text, icon }); $('toasts').firstChild?.remove(); this.nextToast(); return; }
     if (this.toasts.some((t) => t.text === text)) return;
     this.toasts.push({ text, icon }); if (this.toasts.length > 6) this.toasts.shift(); this.nextToast();
   }
