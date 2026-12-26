@@ -13,6 +13,7 @@ import { dropDialog, recycleDialog, packDialog, passwordDialog, claimDialog, lea
 import { getItem, itemName, isSeedId, seedGrowSeconds, formatDuration, FIST, SHOP, WORLD_LOCK, DIAMOND_LOCK } from '/shared/items.js';
 import { MAIN_DOOR } from '/shared/blocks.js';
 import { parseColors } from '/shared/colors.js';
+import { iconURL } from '/js/dialog.js';
 import { TIERS, tierAt } from '/shared/wild.js';
 import { drawWildScene } from '/js/wildscene.js';
 
@@ -207,8 +208,9 @@ export class HUD {
     try { localStorage.setItem('cw_recent', JSON.stringify(this.recents)); } catch { /* private mode */ }
   }
   // Live lists from the server: worlds you own and busy worlds, [{ name, players }].
-  setWorldLists({ mine = [], top = [], online, open = 0, resume = false }) {
+  setWorldLists({ mine = [], top = [], best = null, liked = [], online, open = 0, resume = false }) {
     this.wild = { players: open, saved: resume }; // resume: you have a place to go back to
+    this.best = best; this.liked = liked;
     this.lists = { mine, top: top.length ? top : FEATURED.map((name) => ({ name })) };
     $('wm-online').textContent = online ? ` · ${online} online` : '';
     if (visible('world-menu')) this.renderWorlds();
@@ -223,7 +225,10 @@ export class HUD {
     const list = (title, worlds) => worlds.length ? [h('h3', null, title), h('div.world-list', null, worlds.map(pill(false)))] : [];
     $('wm-mine').replaceChildren(...mine.map(pill(true)), h('button.world.new', { onclick: () => this.newWorld() }, svg('plus', 16), 'New world'));
     const recent = this.recents.filter((name) => name !== OPEN && !mine.some((w) => w.name === name)).map((name) => ({ name, players: players.get(name) }));
-    $('wm-lists').replaceChildren(...list(top.some((w) => w.players) ? 'Busy now' : 'Or try one of these', top.filter((w) => !mine.some((m) => m.name === w.name))), ...list('Recently visited', recent));
+    const { best, liked = [] } = this, likes = (n) => h('span.players', { 'aria-label': `${n} likes` }, svg('heart', 14), String(n));
+    const award = best && h('button.best', { onclick: () => this.goWorld(best.name) }, h('img', { src: iconURL('trophy', 40), alt: '', width: 40, height: 40 }), h('span.what', null, h('small', null, 'World of the Day'), h('b', null, best.name), h('small', null, `by ${best.owner}`)), likes(best.likes));
+    const loved = liked.length ? [h('h3', null, 'Most liked'), h('div.world-list', null, liked.map((w) => h('button.world', { onclick: () => this.goWorld(w.name) }, w.name, likes(w.likes))))] : [];
+    $('wm-lists').replaceChildren(...(best ? [award] : []), ...loved, ...list(top.some((w) => w.players) ? 'Busy now' : 'Or try one of these', top.filter((w) => !mine.some((m) => m.name === w.name))), ...list('Recently visited', recent));
   }
 
   newWorld() {
@@ -292,12 +297,18 @@ export class HUD {
     const step = (now) => { if (run !== this._gemRun) return; const k = Math.min(1, Math.max(0, (now - start) / 450)); this._gems = Math.round(from + (to - from) * (1 - (1 - k) ** 3)); el.textContent = this._gems.toLocaleString('en'); if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }
+  // n: how many like this world, or null where nobody can. mine: so do you.
+  setLikes({ n = null, mine = false, own = false }) {
+    const b = $('btn-like'); show('btn-like', n !== null); if (n === null) return;
+    b.className = mine ? 'mine' : ''; b.replaceChildren(svg('heart', 18), String(n)); b.title = own ? 'Likes from visitors' : mine ? 'You like this world' : 'Like this world';
+    b.setAttribute('aria-label', `${b.title}, ${n} so far`); b.onclick = () => { b.blur(); this.cb.onLike(); };
+  }
   setWorld(info) {
     this.world = info;
     $('world-name').textContent = titleOf(info.name); this._distance = null;
     $('world-icon').replaceChildren(art(info.owner ? WORLD_LOCK : info.open ? 1 : MAIN_DOOR, 30));
     $('world-owner').textContent = info.owner ? (info.owner === this.profile.name ? 'Your world' : `Owned by ${info.owner}`) : info.fresh ? 'Nobody owns this yet' : info.open ? 'Everyone’s world' : 'Anyone can build';
-    if (info.owner) hideFresh();
+    if (info.owner) hideFresh(); else show('btn-like', false);
     if (info.population !== undefined) this.setPopulation(info.population);
   }
   // The Open World: how far the Main Door is, in blocks.

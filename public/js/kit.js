@@ -29,6 +29,7 @@ const PATHS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
   logout: '<path d="M10 4H5v16h5M10 12h10M16 8l4 4-4 4"/>',
+  heart: '<path d="M12 20C5 15.5 3 12 3 8.8A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 9 1.8c0 3.2-2 6.7-9 11.2z"/>',
   home: '<path d="M4 11l8-7 8 7M6.5 9.5V20h11V9.5"/>',
   drop: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
   recycle: '<path d="M5 12a7 7 0 0 1 12-5l2 2M19 4v5h-5M19 12a7 7 0 0 1-12 5l-2-2M5 20v-5h5"/>',

@@ -94,6 +94,8 @@ button { font: inherit; color: inherit; }
 .world-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .world { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 0 18px; border: 1px solid var(--cw-line); border-radius: 22px; background: var(--cw-well); font-size: 14px; font-weight: 800; letter-spacing: .5px; overflow-wrap: anywhere; cursor: pointer; }
 .world.own { border: 2px solid var(--cw-go); } .world.own svg:first-child { color: #7fe08c; }
+.best { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 18px 10px 12px; border: 2px solid var(--cw-gold); border-radius: 14px; background: var(--cw-well); text-align: left; cursor: pointer; } .best .what { flex: 1; min-width: 0; display: grid; } .best small { font-size: 13px; color: var(--cw-muted); } .best small:first-child { color: var(--cw-gold); font-weight: 800; } .best b { font-size: 18px; font-weight: 900; letter-spacing: .5px; overflow-wrap: anywhere; }
+.best .players { display: inline-flex; align-items: center; gap: 4px; color: var(--cw-muted); font-weight: 800; }
 .world .players { display: inline-flex; align-items: center; gap: 4px; color: var(--cw-muted); font-size: 13px; }
 
 /* ---------- in the world ---------- */
@@ -109,6 +111,7 @@ button.plate { cursor: pointer; transition: transform .1s, filter .12s; } button
 #hud-world { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 7px 18px; white-space: nowrap; }
 #world-name { font-size: 18px; font-weight: 900; line-height: 1.15; letter-spacing: 1px; }
 #world-sub { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--cw-muted); }
+#world-name { max-width: min(360px, 100vw - 150px); overflow: hidden; text-overflow: ellipsis; } #btn-like { flex: none; position: relative; display: flex; align-items: center; gap: 5px; margin-right: -8px; padding: 6px 10px; border: 1px solid var(--cw-line); border-radius: 12px; background: var(--cw-well); font-weight: 800; cursor: pointer; } #btn-like::after { content: ""; position: absolute; inset: -9px -8px; } #btn-like.hidden { display: none; } #btn-like.mine svg { fill: #ff5d73; stroke: #ff5d73; }
 #world-owner::after { content: " ·"; } #pop { display: flex; align-items: center; gap: 4px; }
 #hud-right { position: absolute; right: 10px; top: 10px; display: flex; gap: 8px; }
 #btn-store { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 18px; color: var(--cw-gold); font-size: 17px; font-weight: 900; }

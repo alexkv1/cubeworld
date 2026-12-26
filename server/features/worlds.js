@@ -17,10 +17,10 @@ export function makeWorlds(g) {
     const w = room.world, before = w.owner && g.find(w.owner);
     if (before) { forget(before.profile, w.name); g.commit(before); }
     w.owner = ws.profile.name; w.access = []; w.isPublic = false;
-    remember(ws.profile, w.name); announce(room); room.markDirty();
+    remember(ws.profile, w.name); announce(room); room.markDirty(); g.likes.showAll(room);
     g.tellRoom(room, `${w.name} now belongs to ${w.owner}.`);
   }
-  function claimed(ws) { remember(ws.profile, ws.roomRef.world.name); g.commit(ws); }
+  function claimed(ws) { remember(ws.profile, ws.roomRef.world.name); g.commit(ws); g.likes.showAll(ws.roomRef); }
   function released(ownerName, world) { const o = ownerName && g.find(ownerName); if (o) { forget(o.profile, world); g.commit(o); } }
   // Worlds can change hands while the old owner is offline: tidy up on entry.
   function entered(ws) {
@@ -159,7 +159,7 @@ export function makeWorlds(g) {
 
   // --- lists for the world menu ------------------------------------------------------------
   function top() { return [...g.rooms.values()].filter((r) => r.members.size && !r.world.open && !r.world.meta.jammed).sort((a, b) => b.members.size - a.members.size).slice(0, 12).map((r) => ({ name: r.world.name, players: r.members.size })); }
-  function sendList(ws) { g.send(ws, { t: 'worldlist', top: top(), mine: (ws.profile.worlds || []).slice(-24).reverse().map((name) => ({ name, players: g.rooms.has(name) ? g.rooms.get(name).members.size : 0 })), home: ws.profile.home || null, open: g.rooms.has(OPEN) ? g.rooms.get(OPEN).members.size : 0, resume: !!ws.profile.openAt, online: g.online().length }); }
+  function sendList(ws) { g.send(ws, { t: 'worldlist', top: top(), ...g.likes.lists(), mine: (ws.profile.worlds || []).slice(-24).reverse().map((name) => ({ name, players: g.rooms.has(name) ? g.rooms.get(name).members.size : 0 })), home: ws.profile.home || null, open: g.rooms.has(OPEN) ? g.rooms.get(OPEN).members.size : 0, resume: !!ws.profile.openAt, online: g.online().length }); }
   const publicMeta = (w) => ({ weather: w.meta.weather || null, bpm: w.meta.bpm || 100, noMusic: !!w.meta.noMusic, jammed: !!w.meta.jammed });
 
   function command(ws, cmd, parts) {

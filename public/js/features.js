@@ -49,6 +49,7 @@ export class Features {
       case 'dialog': this.game.stopPrimary(); this.game.keys.clear(); this.dialogs.open(m); return true;
       case 'dialog_close': this.dialogs.close(); return true;
       case 'worldlist': hud.setWorldLists?.(m); return true;
+      case 'likes': hud.setLikes(m); return true;
       case 'worldmeta': this.meta = m.meta; return true;
       case 'tile': this.setTile(m.x, m.y, m.d); return true;
       case 'dice': { const t = this.tiles.get(`${m.x},${m.y}`); if (t) t.roll = performance.now(); if (this.game.nearView(m.x, m.y)) play('dice'); return true; }

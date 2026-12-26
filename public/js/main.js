@@ -63,6 +63,7 @@ class Game {
       onExit: () => { this.leaveWorld(); this.net.send({ t: 'exit' }); },
       onCheckWorld: (name) => this.net.send({ t: 'worldcheck', name }),
       onRetry: () => { if (!this.net.connecting) this.connect(); },
+      onLike: () => this.net.send({ t: 'like' }),
       onWorldMenu: () => this.net.send({ t: 'worldlist' }),
       onSpawn: () => this.net.send({ t: 'respawn' }),
       onConnection: (action, kind, about) => this.onConnection(action, kind, about),
