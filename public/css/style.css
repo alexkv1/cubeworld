@@ -211,6 +211,7 @@ body:has(#panel:not(.hidden), .cw-scrim) #toasts { top: auto; bottom: 10px; } bo
 .buy .short { min-height: 52px; display: flex; align-items: center; justify-content: center; padding: 0 8px; border: 1px solid var(--cw-danger); border-radius: 12px; background: var(--cw-deep); color: var(--cw-danger); font-size: 14px; font-weight: 800; text-align: center; }
 
 .filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .tip { font-size: 14px; }
+.find { display: flex; align-items: center; gap: 10px; } .find .cw-input { flex: 1; } .find .chip { flex: none; } .find input::-webkit-search-cancel-button { filter: brightness(0) invert(1); opacity: 0.8; }
 .recipes { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .recipe { flex: none; min-height: 66px; display: flex; align-items: center; gap: 14px; padding: 6px 12px; border: 1px solid var(--cw-line); border-radius: 12px; background: var(--cw-well); }
 .recipe > svg, .parts > svg { color: var(--cw-gold); }

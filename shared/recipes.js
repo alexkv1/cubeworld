@@ -2,7 +2,8 @@
 // (Cubic-Castles-style: materials -> item). Shared by server and browser.
 import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE, GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, SLIME_CROWN, BONE_SWORD,
   IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, MOON_DUST, MOON_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, FIREWORK, SPRAY, SUPER_SPRAY } from './items.js';
-import { ORE, FURNACE, BIRCH_LOG } from './blocks.js';
+import * as B from './blocks.js';
+const { ORE, FURNACE, BIRCH_LOG } = B;
 
 // --- splicing ------------------------------------------------------------
 // Combine two different seeds to discover a new seed. Keyed by the sorted
@@ -64,6 +65,26 @@ const SPLICE_DEFS = [
   [6, 23, 122], [6, 7, 123], [15, 34, 124], [15, 30, 125],
   // --- metals and treasures ---
   [23, 28, 126], [23, 34, 127], [13, 126, 128], [10, 24, 129], [24, 32, 130], [17, 27, 131], [18, 32, 132], [14, 17, 133],
+  // --- what grows wild ---
+  [5, 34, B.BIRCH_LOG], [7, 12, B.PINE_LEAVES], [7, 29, B.GOLDEN_LEAVES], [7, 33, B.BLOSSOM_LEAVES], [1, 27, B.POPPY], [1, 31, B.BLUEBELL],
+  [1, 34, B.DAISY], [1, 2, B.TALL_GRASS], [7, B.POPPY, B.BERRY_BUSH], [7, 8, B.DEAD_BUSH], [5, 7, B.VINES], [14, 117, B.GLOW_SHROOM],
+  [15, 18, B.ICICLE], [3, 12, B.FROST_ROCK], [3, 32, B.VIOLET_ROCK], [3, 19, B.SCORCHED_ROCK],
+  // --- garden ---
+  [B.POPPY, 33, B.ROSE], [B.DAISY, 29, B.SUNFLOWER], [B.BLUEBELL, 32, B.LAVENDER], [B.POPPY, 28, B.TULIP], [B.LAVENDER, 77, B.MOONFLOWER], [B.ROSE, 114, B.THORN_BUSH],
+  [5, 8, B.PALM_LOG], [7, B.PALM_LOG, B.PALM_LEAVES], [B.BIRCH_LOG, 33, B.CHERRY_LOG], [6, B.BLOSSOM_LEAVES, B.CHERRY_PLANKS], [6, 27, B.MAHOGANY_PLANKS],
+  // --- sweets ---
+  [41, 55, B.CANDY_CANE], [62, 108, B.CHOCOLATE], [62, 113, B.GINGERBREAD], [12, 33, B.ICING], [B.CANDY_CANE, 125, B.GUMDROP],
+  // --- roofs, walls and floors ---
+  [9, 27, B.RED_ROOF], [31, B.RED_ROOF, B.BLUE_ROOF], [41, 56, B.CHECKER], [68, 107, B.MOSAIC], [11, 90, B.MARBLE_COLUMN], [34, 63, B.STRIPED_PAPER],
+  [B.ROSE, B.STRIPED_PAPER, B.FLOWER_PAPER], [34, 80, B.PAPER_WALL], [84, 113, B.STRAW_MAT], [11, 13, B.GOLDEN_BRICKS],
+  // --- metal and machinery ---
+  [23, 48, B.STEEL_PANEL], [10, B.STEEL_PANEL, B.STEEL_GRATE], [45, 56, B.HAZARD], [126, B.STEEL_PANEL, B.GEARS], [74, B.GEARS, B.CIRCUIT], [78, B.CHECKER, B.DISCO_FLOOR],
+  // --- furniture and lights ---
+  [14, B.PAPER_WALL, B.PAPER_LANTERN], [14, 41, B.CANDLE], [14, B.VINES, B.FAIRY_LIGHTS], [64, 68, B.ROSE_WINDOW], [107, B.DAISY, B.FLOWER_POT],
+  [6, 122, B.TABLE], [6, B.TABLE, B.CHAIR], [27, B.CHAIR, B.SOFA], [9, 133, B.FIREPLACE], [36, 117, B.BOUNCY_SHROOM],
+  // --- the longest trees: hours of growing for the finest blocks ---
+  [17, B.SCORCHED_ROCK, B.MAGMA_ROCK], [130, B.VIOLET_ROCK, B.MOONSTONE], [B.SUNFLOWER, 133, B.SUNSTONE], [26, B.MAGMA_ROCK, B.DRAGON_SCALE],
+  [24, B.GUMDROP, B.RAINBOW], [19, B.MOONSTONE, B.STARRY_SKY], [77, B.MOONSTONE, B.AURORA_GLASS], [129, B.AURORA_GLASS, B.PRISM], [B.PRISM, B.SUNSTONE, B.COSMIC_CRYSTAL],
 ];
 
 // Splice rarity: base seeds count 1, a splice is the sum of its two parents.
@@ -72,7 +93,7 @@ export const SPLICE_RARITY = {};
 {
   const parents = new Map(SPLICE_DEFS.map(([a, b, out]) => [out, [a, b]]));
   const calc = (id) => (SPLICE_RARITY[id] ??= parents.has(id) ? parents.get(id).reduce((n, p) => n + calc(p), 0) : 1);
-  for (const d of Object.values(ITEMS)) if (d.kind === 'seed') { const r = calc(d.grows); d.growSecs = r ** 3 + 30 * r; d.rarity = r < 2 ? 1 : r < 4 ? 2 : r < 6 ? 3 : r < 8 ? 4 : 5; }
+  for (const d of Object.values(ITEMS)) if (d.kind === 'seed') { const r = calc(d.grows); d.growSecs = r ** 3 + 30 * r; d.rarity = r < 2 ? 1 : r < 4 ? 2 : r < 6 ? 3 : r < 8 ? 4 : r < 14 ? 5 : 6; }
 }
 
 export const SPLICES = {};
@@ -110,7 +131,6 @@ export const CRAFTING = [
   { inputs: [[ORE.emerald, 2]], output: [26, 1] }, { inputs: [[ORE.amethyst, 2]], output: [130, 1] },
   { inputs: [[10, 4], [13, 1]], output: [14, 1] },      // glass+gold -> lamp
   { inputs: [[6, 4], [35, 1]], output: [510, 1] },      // fishing rod
-  { inputs: [[3, 20], [GOLD_BAR, 10]], output: [38, 1] }, // world lock
   { inputs: [[6, 2], [33, 2]], output: [36, 1] },       // bounce pad
   { inputs: [[GEL, 4], [GLOW_CAP, 1]], output: [POTION, 2] },
   { inputs: [[6, 6], [IRON_BAR, 3], [BAT_WING, 2]], output: [640, 1] }, // planks, iron, bat wings -> sword
