@@ -32,19 +32,19 @@ export const getBan = (name) => active('bans', name);
 export const getMute = (name) => active('mutes', name);
 export const ban = (name, seconds, by, reason) => add('bans', name, seconds, by, reason);
 export const mute = (name, seconds, by) => add('mutes', name, seconds, by);
-export function unban(name) {
-  for (const [key, e] of lists.networks) if (e.name === String(name).toLowerCase()) lists.networks.delete(key);
-  return remove('bans', name);
-}
-// A banned player could be back in seconds with a new account. So for a day, or until the
-// ban ends, nobody makes one from the address they had. Accounts that exist still work
+export const unban = (name) => { freeNetwork(name); return remove('bans', name); };
+// A banned or muted player could be back in seconds with a new account. So for a day, or
+// until it ends, nobody makes one from the address they had. Accounts that exist still work
 // there, as an address can be a whole school. It is kept as a hash.
 const NETWORK_BAN = 86400;
 const networkKey = (ip) => crypto.createHash('sha256').update(`network ${ip}`).digest('hex').slice(0, 24);
-export function banNetwork(ip, name, seconds) {
+function freeNetwork(name) { for (const [key, e] of lists.networks) if (e.name === String(name).toLowerCase()) lists.networks.delete(key); }
+export function closeNetwork(ip, name, seconds) {
   for (const [key, e] of lists.networks) if (e.until < Date.now()) lists.networks.delete(key);
-  lists.networks.set(networkKey(ip), { until: Date.now() + Math.min(seconds, NETWORK_BAN) * 1000, name: String(name).toLowerCase() });
+  const key = networkKey(ip), until = Date.now() + Math.min(seconds, NETWORK_BAN) * 1000;
+  if (lists.networks.get(key)?.until > until) return; // a mute doesn't shorten a ban
+  lists.networks.set(key, { until, name: String(name).toLowerCase() });
   persist();
 }
 export const newAccountsBlocked = (ip) => !!active('networks', networkKey(ip));
-export const unmute = (name) => remove('mutes', name);
+export const unmute = (name) => { freeNetwork(name); return remove('mutes', name); };
