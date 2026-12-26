@@ -13,6 +13,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { round: [1, 2, 3, 4, 5, 6] } }
     services:
       mysql:
         image: mysql:8.4
