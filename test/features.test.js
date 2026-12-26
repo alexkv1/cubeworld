@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
-import { VENDING, STORAGE, DISPLAY, PASSDOOR, MAILBOX, DICE, DONATION, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE, SMALL_LOCK, HUGE_LOCK, DOOR, SIGN, PORTAL, GATE, WEATHER_RAIN, JAMMER, BULLETIN, CHICKEN } from '../shared/blocks.js';
-import { WORLD_LOCK, DIAMOND_LOCK, FIREWORK, ROD, WORM, BASE_SLOTS, ITEMS } from '../shared/items.js';
-import { SPLICES } from '../shared/recipes.js';
+import { VENDING, STORAGE, DISPLAY, PASSDOOR, MAILBOX, DICE, DONATION, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE, SMALL_LOCK, HUGE_LOCK, DOOR, SIGN, PORTAL, GATE, WEATHER_RAIN, JAMMER, BULLETIN, CHICKEN, getBlockDef, MAX_BLOCK_ID } from '../shared/blocks.js';
+import { WORLD_LOCK, DIAMOND_LOCK, FIREWORK, ROD, WORM, BASE_SLOTS, ITEMS, SHOP } from '../shared/items.js';
+import { SPLICES, SPLICE_LIST, CRAFTING, SMELTING } from '../shared/recipes.js';
+import { LOOT } from '../server/features/treasure.js';
 
 const server = makeServer(), DIRT = 2, PLANKS = 6;
 before(() => server.start());
@@ -187,7 +188,28 @@ test('a full backpack loses nothing', async () => {
 });
 
 test('every splice makes something new and none repeats', () => {
-  const all = Object.values(SPLICES); assert.ok(all.length >= 113); assert.equal(new Set(all).size, all.length);
+  const all = Object.values(SPLICES); assert.ok(all.length >= 180); assert.equal(new Set(all).size, all.length);
+});
+
+test('blocks keep their numbers, because saved worlds hold nothing else', () => {
+  const at = { 1: 'Grass', 38: 'World Lock', 98: 'Coal Ore', 133: 'Glowstone', 137: 'Main Door', 171: 'Furnace', 172: 'Birch Log', 189: 'Scorched Rock', 190: 'Rose', 240: 'Cosmic Crystal' };
+  for (const id in at) assert.equal(getBlockDef(+id)?.name, at[id]);
+  assert.ok(MAX_BLOCK_ID <= 255, 'a tile is one byte');
+  for (const s of SPLICE_LIST) for (const id of [s.a, s.b, s.out]) assert.equal(ITEMS[id]?.kind, 'seed', String(id));
+});
+
+test('the newest seeds splice, grow, and stand in a saved world', async () => {
+  const prism = 238, sunstone = 232, cosmic = 240, p = await rich('Splicer', 'LONGTREE', { [1000 + prism]: 1, [1000 + sunstone]: 1, [cosmic]: 1 });
+  const [x, y] = spot(p); p.send({ t: 'plant', x, y, seed: 1000 + prism }); await p.quiet(); p.send({ t: 'plant', x, y, seed: 1000 + sunstone }); await p.quiet();
+  assert.equal(p.log.filter((m) => m.t === 'tree_update').at(-1)?.blockId, cosmic); assert.ok(!p.has(1000 + sunstone));
+  assert.ok(ITEMS[1000 + cosmic].growSecs > 20 * 3600 && ITEMS[1000 + cosmic].growSecs < 25 * 3600, 'about a day');
+  const at = await place(p, cosmic, 1); await p.close(); await sleep(100);
+  const q = await join('Splicer', 'LONGTREE'); assert.equal(q.fg[at[0] + at[1] * 100], cosmic); await q.close();
+});
+
+test('World Locks come from the Store only', () => {
+  const made = [...CRAFTING, ...SMELTING].map((r) => r.output[0]), found = LOOT.flatMap(([, list]) => list.map(([id]) => id));
+  assert.ok(!made.includes(WORLD_LOCK) && !found.includes(WORLD_LOCK) && SHOP.some((s) => s.id === WORLD_LOCK && s.price > 0));
 });
 
 test('races: the server keeps the clock, and touching the finish twice counts once', async () => {

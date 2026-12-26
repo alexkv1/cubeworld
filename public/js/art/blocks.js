@@ -12,13 +12,13 @@ export const ANIM = new Set();   // tiles with an idle animation
 export const OBJECTS = new Set(); // stand-alone things that never join up
 export const TALL = new Set();   // art that rises above its own tile
 const def = (name, paint, o = {}) => { ART[name] = paint; if (o.anim) ANIM.add(name); if (o.object) OBJECTS.add(name); if (o.tall) TALL.add(name); };
-const mat = (hex, paint, o) => { const P = pal(hex); return (ctx, e, r, f) => body(ctx, e, P, (c, ed) => paint(c, ed, r, f, P), o); };
+export const mat = (hex, paint, o) => { const P = pal(hex); return (ctx, e, r, f) => body(ctx, e, P, (c, ed) => paint(c, ed, r, f, P), o); };
 
 // --- small building pieces --------------------------------------------------
 function pebble(ctx, x, y, rx, ry, P) { el(ctx, x + 0.5, y + 1, rx, ry); fill(ctx, P.dp); el(ctx, x, y, rx, ry); fill(ctx, P.lt); el(ctx, x - rx * 0.2, y - ry * 0.3, rx * 0.6, ry * 0.45); fill(ctx, P.hi); }
 function clod(ctx, x, y, rx, ry, P) { el(ctx, x, y, rx, ry); fill(ctx, P.dk); el(ctx, x + 0.5, y + 1.1, rx * 0.86, ry * 0.7); fill(ctx, alpha(P.lt, 0.55)); }
 
-function soil(ctx, e, r, P) {
+export function soil(ctx, e, r, P) {
   for (const [x, y] of [[8, 9], [23, 7], [15, 18], [26, 22], [7, 25]]) if (r() < 0.78) clod(ctx, x + r() * 4 - 2, y + r() * 4 - 2, 2.2 + r() * 2.4, 1.6 + r() * 1.3, P);
   const S = pal(mix(P.lt, '#c9b8a0', 0.55));
   if (r() < 0.7) pebble(ctx, 6 + r() * 20, 13 + r() * 13, 1.7 + r() * 0.9, 1.4 + r() * 0.5, S);
@@ -26,7 +26,7 @@ function soil(ctx, e, r, P) {
 }
 
 // A layer that sits on the top edge and drips down: grass, snow, moss.
-function cap(ctx, e, r, P, o = {}) {
+export function cap(ctx, e, r, P, o = {}) {
   if (e.n === 2) return;
   const open = e.n === 0, top = open ? -(o.rise ?? 1.6) : 0, base = o.base ?? 7.5, lob = [];
   const n = o.lobes ?? 4, w = U / n; for (let i = 0; i < n; i++) lob.push(base + (o.min ?? 1.5) + r() * (o.var ?? 7));
@@ -113,7 +113,7 @@ def('obsidian', mat('#3a2c5a', (c, e, r, f, P) => { for (const [a, b] of [[4, 6]
 ART.obsidian.shine = 1;
 
 // --- wood -------------------------------------------------------------------
-function planks(hex) {
+export function planks(hex) {
   return mat(hex, (c, e, r, f, P) => {
     for (let row = 0; row < 2; row++) {
       const y = row * 16; c.fillStyle = row ? P.c : mix(P.c, P.lt, 0.45); c.fillRect(0, y, U, 16);
@@ -135,7 +135,7 @@ def('log_side', (ctx, e, r) => {
   });
 });
 ART.log_top = ART.log_side;
-function brickwork(hex, mortar) {
+export function brickwork(hex, mortar) {
   return mat(hex, (c, e, r, f, P) => {
     c.fillStyle = mortar || mix(P.dp, '#4a4358', 0.35); c.fillRect(0, 0, U, U);
     for (let row = 0; row < 4; row++) for (let i = 0; i < 3; i++) {
@@ -155,7 +155,7 @@ const wool = (hex) => mat(hex, (c, e, r, f, P) => { c.fillStyle = P.dk; c.fillRe
 const WOOLS = { red: '#e0402f', orange: '#f58a22', yellow: '#fbd22e', green: '#4fc03a', blue: '#3d6fe6', purple: '#9a48dc', pink: '#f77cba', white: '#f2f4fa', black: '#3a3a48' };
 for (const k in WOOLS) def(`wool_${k}`, wool(WOOLS[k]));
 
-const metal = (hex) => mat(hex, (c, e, r, f, P) => {
+export const metal = (hex) => mat(hex, (c, e, r, f, P) => {
   rr(c, 3.6, 3.6, 24.8, 24.8, 3.4); fill(c, P.dp); rr(c, 4.8, 4.8, 23.6, 23.6, 3); fill(c, P.hi); rr(c, 4.8, 4.8, 22.4, 22.4, 2.6); fill(c, P.c);
   c.save(); rr(c, 4.8, 4.8, 22.4, 22.4, 2.6); c.clip(); c.fillStyle = lin(c, 0, 5, 0, 27, [P.lt, P.c, mix(P.c, P.dk, 0.6)]); c.fillRect(0, 0, U, U); poly(c, [9, 28, 21, 4, 26.5, 4, 14.5, 28]); fill(c, alpha(P.hi, 0.62)); poly(c, [17, 28, 29, 4, 30.6, 4, 18.6, 28]); fill(c, alpha(P.hi, 0.45)); c.restore();
   for (const [x, y] of [[3.6, 3.6], [28.4, 3.6], [3.6, 28.4], [28.4, 28.4]]) { el(c, x, y + 0.6, 1.5); fill(c, P.ol); el(c, x, y, 1.2); fill(c, P.hi); }
@@ -173,12 +173,12 @@ const jewel = (hex) => mat(hex, (c, e, r, f, P) => {
 }, { r: 6 });
 def('diamond', jewel('#46dfe6'), { anim: true }); def('ruby', jewel('#f03a5c'), { anim: true }); def('emerald', jewel('#2fcf62'), { anim: true });
 
-const glass = (hex) => { const P = pal(hex); return (ctx, e, r) => body(ctx, e, P, (c) => { c.fillStyle = alpha(P.c, 0.3); c.fillRect(0, 0, U, U); bodyPath(c, e, 3.4, 3); stroke(c, alpha(P.hi, 0), 0); c.save(); const v = Math.floor(r() * 3); c.fillStyle = 'rgba(255,255,255,0.55)'; if (v !== 1) { poly(c, [6, 19, 19, 6, 24, 6, 6, 24]); c.fill(); poly(c, [6, 27.5, 27.5, 6, 29, 6, 6, 29]); c.globalAlpha = 0.6; c.fill(); } else { poly(c, [13, 27, 27, 13, 27, 17, 17, 27]); c.globalAlpha = 0.6; c.fill(); } c.restore(); c.fillStyle = 'rgba(255,255,255,0.8)'; if (e.n !== 2) c.fillRect(0, 2, U, 1.4); if (e.w !== 2) c.fillRect(2, 0, 1.4, U); c.fillStyle = alpha(P.dk, 0.7); if (e.s !== 2) c.fillRect(0, U - 3.6, U, 1.7); if (e.e !== 2) c.fillRect(U - 3.6, 0, 1.7, U); }, { clear: true, noEdge: true, ol: mix(P.ol, P.dk, 0.35) }); };
+export const glass = (hex) => { const P = pal(hex); return (ctx, e, r) => body(ctx, e, P, (c) => { c.fillStyle = alpha(P.c, 0.3); c.fillRect(0, 0, U, U); bodyPath(c, e, 3.4, 3); stroke(c, alpha(P.hi, 0), 0); c.save(); const v = Math.floor(r() * 3); c.fillStyle = 'rgba(255,255,255,0.55)'; if (v !== 1) { poly(c, [6, 19, 19, 6, 24, 6, 6, 24]); c.fill(); poly(c, [6, 27.5, 27.5, 6, 29, 6, 6, 29]); c.globalAlpha = 0.6; c.fill(); } else { poly(c, [13, 27, 27, 13, 27, 17, 17, 27]); c.globalAlpha = 0.6; c.fill(); } c.restore(); c.fillStyle = 'rgba(255,255,255,0.8)'; if (e.n !== 2) c.fillRect(0, 2, U, 1.4); if (e.w !== 2) c.fillRect(2, 0, 1.4, U); c.fillStyle = alpha(P.dk, 0.7); if (e.s !== 2) c.fillRect(0, U - 3.6, U, 1.7); if (e.e !== 2) c.fillRect(U - 3.6, 0, 1.7, U); }, { clear: true, noEdge: true, ol: mix(P.ol, P.dk, 0.35) }); };
 def('glass', glass('#a5e2ff'));
 def('ice', (ctx, e, r, f) => { const P = pal('#9adcff'), g = r(); body(ctx, e, P, (c) => { c.fillStyle = 'rgba(150,215,255,0.82)'; c.fillRect(0, 0, U, U); const q = Math.floor(r() * 3), dx = r() * 6 - 3, dy = r() * 6 - 3; c.save(); c.translate(dx, dy); if (q !== 1) { poly(c, [4, 20, 14, 6, 20, 10, 9, 26]); fill(c, 'rgba(255,255,255,0.45)'); } if (q !== 0) { poly(c, [17, 26, 25, 13, 27, 20, 23, 27]); fill(c, 'rgba(255,255,255,0.34)'); } if (r() < 0.5) { line(c, [20, 5, 22, 11, 19, 15, 23, 21], '#ffffff', 1.2); line(c, [22, 11, 26, 12], '#ffffff', 1); } c.restore(); spark(c, 9, 9, 4 * Math.max(0, wave(f, g)), '#ffffff'); }, { clear: true, ol: '#3f7fc4' }); if (e.s === 0) for (const [x, h] of [[7, 5], [14, 3], [25, 6]]) { poly(ctx, [x - 2, U - 1, x + 2, U - 1, x, U + h]); stroke(ctx, '#3f7fc4', 1.6); fill(ctx, '#d6f2ff'); } }, { anim: true });
 
 // Neon runs as one continuous tube through joined tiles.
-const neon = (hex) => { const P = pal(hex); return (ctx, e, r, f) => { const k = 0.85 + wave(f) * 0.15; glow(ctx, 16, 16, 27, hex, 0.42 * k); body(ctx, e, P, (c) => { c.fillStyle = mix(P.c, P.dk, 0.6); c.fillRect(0, 0, U, U); bodyPath(c, e, 5, 5); fill(c, P.c); bodyPath(c, e, 8, 4); fill(c, mix(P.c, '#ffffff', 0.5)); c.globalAlpha = 0.75 + 0.25 * k; bodyPath(c, e, 10.5, 3); fill(c, mix(P.c, '#ffffff', 0.86)); c.globalAlpha = 1; }, { noEdge: true, ol: mix(P.dp, '#2a1840', 0.4) }); }; };
+export const neon = (hex) => { const P = pal(hex); return (ctx, e, r, f) => { const k = 0.85 + wave(f) * 0.15; glow(ctx, 16, 16, 27, hex, 0.42 * k); body(ctx, e, P, (c) => { c.fillStyle = mix(P.c, P.dk, 0.6); c.fillRect(0, 0, U, U); bodyPath(c, e, 5, 5); fill(c, P.c); bodyPath(c, e, 8, 4); fill(c, mix(P.c, '#ffffff', 0.5)); c.globalAlpha = 0.75 + 0.25 * k; bodyPath(c, e, 10.5, 3); fill(c, mix(P.c, '#ffffff', 0.86)); c.globalAlpha = 1; }, { noEdge: true, ol: mix(P.dp, '#2a1840', 0.4) }); }; };
 def('lamp', (ctx, e, r, f) => { const P = pal('#b9772c'), k = 0.9 + wave(f) * 0.1; glow(ctx, 16, 16, 34, '#ffc84a', 0.55 * k); body(ctx, LONE, P, (c) => { rr(c, 4.6, 4.6, 22.8, 22.8, 5); fill(c, P.ol); rr(c, 6, 6, 20, 20, 4); c.fillStyle = rad(c, 16, 16, 15, ['#fffdf0', '#fff0a0', '#ffbe36', '#f08a1e']); c.fill(); line(c, [9.5, 14, 9.5, 11, 12, 9.5], '#ffffff', 2); c.fillStyle = P.ol; c.fillRect(15.1, 5, 1.8, 22); c.fillRect(5, 15.1, 22, 1.8); el(c, 16, 16, 4.6); fill(c, P.ol); el(c, 16, 16, 3.2); fill(c, '#fff6c4'); for (const [x, y] of [[4.4, 4.4], [27.6, 4.4], [4.4, 27.6], [27.6, 27.6]]) { el(c, x, y, 1.3); fill(c, P.hi); } }); }, { anim: true });
 
 // --- liquids ----------------------------------------------------------------
