@@ -74,6 +74,11 @@ button.cw-slot { cursor: pointer; } .cw-slot canvas, .cw-slot img { width: 74%; 
 .cw-slot.empty { border: 2px dashed var(--cw-line); background: transparent; }
 .cw-slot[aria-pressed="true"] { border-color: var(--cw-sel); box-shadow: 0 0 0 2px var(--cw-sel), 0 0 12px rgba(25,185,255,.6); }
 
+/* something to reach, with its prize */
+.cw-feat { padding-block: 9px; } .cw-feat > img { filter: grayscale(1) brightness(.75); opacity: .75; } .cw-feat .cw-bar { height: 18px; margin-top: 6px; } .cw-feat .cw-bar span { line-height: 16px; }
+.cw-feat .prizes { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 62px; } .cw-feat .prize { display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 900; color: var(--cw-gold); } .cw-feat .prize img { width: 18px; height: 18px; }
+.cw-feat.done { border-color: #c79a2e; background: linear-gradient(100deg, #5b5230, var(--cw-well) 60%); } .cw-feat.done > img { filter: none; opacity: 1; } .cw-feat .tick { padding-right: 8px; font-size: 20px; color: var(--cw-ok); }
+
 /* progress bar: <div class="cw-bar"><i style="width:40%"></i><span>4 / 10</span></div> */
 .cw-bar { position: relative; height: 22px; overflow: hidden; border: 1px solid var(--cw-line); border-radius: 11px; background: var(--cw-deep); }
 .cw-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #7fe08c, #2f9a48); }

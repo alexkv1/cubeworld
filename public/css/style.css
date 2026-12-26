@@ -332,3 +332,5 @@ body:has(#panel:not(.hidden), .cw-scrim) #toasts { top: auto; bottom: 10px; } bo
 .calm *, .calm *::before, .calm *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (max-width: 380px) and (min-height: 481px) { #touch button { width: 60px; height: 60px; } #touch button.small { width: 46px; height: 46px; } }
+/* over a window, news comes at the top on a phone: the buttons are at the bottom */
+@media (max-width: 700px) { body:has(.cw-scrim, #panel .none) #toasts { top: 8px; bottom: auto; } }
