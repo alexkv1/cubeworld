@@ -9,3 +9,8 @@ backups/
 .deploying
 .failed
 .deployed
+.bucket
+.bucket.new
+.sent
+.checked
+status/

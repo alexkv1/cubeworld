@@ -6,3 +6,6 @@ test
 tools
 .env
 *.log
+backups
+status
+.bucket*

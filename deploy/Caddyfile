@@ -1,6 +1,11 @@
 {$DOMAIN} {
 	encode zstd gzip
 	header Strict-Transport-Security "max-age=31536000"
+	handle /status.json { # for deploy/watch.sh
+		root * /status
+		header Cache-Control no-store
+		file_server
+	}
 	reverse_proxy game:3000 {
 		lb_try_duration 5s
 	}

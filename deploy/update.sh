@@ -35,7 +35,7 @@ main() {
   failed() { echo "$new" > .failed; echo "$1" >&2; exit 1; }
   git checkout -q --detach "$new" || failed "Files were changed on this server, so the new version can't be put in place. See: git status"
   if git diff --quiet "$old" "$new" -- server shared public deploy/Caddyfile Dockerfile package.json package-lock.json docker-compose.yml; then
-    echo "Nothing in it changes the running game, so no restart."; exit 0
+    echo "Nothing in it changes the running game, so no restart."; deploy/schedule.sh; exit 0
   fi
   docker tag cubicworld-game cubicworld-game:previous
   version "$new"
@@ -49,6 +49,7 @@ main() {
   if docker compose up -d --quiet-pull --no-build --remove-orphans --wait --wait-timeout 300; then
     git diff --quiet "$old" "$new" -- deploy/Caddyfile || docker compose up -d --no-build --no-deps --force-recreate web # it reads that file when it starts
     rm -f .failed; docker image prune -f >/dev/null
+    deploy/schedule.sh
     echo "Live: $(git log -1 --format='%h %s')"; exit 0
   fi
   docker compose logs --no-log-prefix --tail 30 game

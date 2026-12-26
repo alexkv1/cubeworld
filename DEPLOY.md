@@ -25,8 +25,7 @@ sudo /opt/cubeworld/deploy/setup.sh
 
 This installs Docker, adds swap space if there is little memory, makes the passwords and
 an admin code, starts the game, its MySQL database and HTTPS, and turns on a backup every
-night. It takes a few minutes
-and ends by showing the game's address and your admin code. The game starts again by
+6 hours. It takes a few minutes and ends by showing the game's address and your admin code. The game starts again by
 itself when the droplet restarts.
 
 You need no domain name for this. The address looks like `https://203-0-113-7.sslip.io`:
@@ -132,17 +131,67 @@ shows the password: `sudo /opt/cubeworld/deploy/mysql.sh --password`
 | Task | Command |
 |---|---|
 | Back up now | `sudo /opt/cubeworld/deploy/backup.sh` |
-| See the backups (the newest 30 are kept) | `sudo ls -lh /opt/cubeworld/backups` |
+| See the backups (the newest 60 are kept) | `sudo ls -lh /opt/cubeworld/backups` |
 | Restore one (backs up the present state, then replaces all of it) | `sudo /opt/cubeworld/deploy/restore.sh /opt/cubeworld/backups/FILE.sql.gz` |
+| Try whether the newest backup can be restored (cron does this every Sunday) | `sudo /opt/cubeworld/deploy/check-backup.sh` |
 | See the game's log | `cd /opt/cubeworld && sudo docker compose logs -f game` |
 | Is it running? | open `https://your-address/healthz` |
 
-A backup on the same disk does not survive losing the disk. Copy the newest one to
-your own computer now and then, by running this **there**:
+### Keep the backups in a bucket
+
+A backup on the same disk does not survive losing the disk. A storage bucket keeps copies
+elsewhere: every one for 30 days, and the first of each month for 400 days.
+
+1. Make a **private** bucket, and a key that can read and write in that bucket only:
+   - **Cloudflare R2**: R2 > Create bucket. Then Manage API tokens > Create, with "Object
+     Read & Write" for this bucket. It shows the endpoint, the key ID and the secret.
+   - **DigitalOcean Spaces**: Create > Spaces Object Storage, with file listing restricted,
+     in another region than the droplet. Then make an access key with read, write and delete
+     for this bucket. The endpoint is on the bucket's page.
+2. Run this on your own computer, and paste the four things it asks for:
+
+   ```bash
+   ssh -t root@DROPLET-IP /opt/cubeworld/deploy/bucket.sh
+   ```
+
+It tries the key, refuses a bucket that everybody can read, sends the first backup, and
+tests that it can be restored. The key stays on the server, in `/opt/cubeworld/.bucket`.
+Run it again to change the bucket or the key.
+
+Whoever breaks into the server could delete the copies with that key. A rule in the bucket
+prevents it: "Bucket lock rules" at R2, or versioning at Spaces.
+
+**When the server is lost**: do step 2 of this guide on a new one, run `deploy/bucket.sh`
+with the same bucket, and then
 
 ```bash
-ssh root@DROPLET-IP 'cat $(ls -t /opt/cubeworld/backups/*.gz | head -n 1)' > cubicworld-backup.sql.gz
+sudo /opt/cubeworld/deploy/bucket.sh --list
+sudo /opt/cubeworld/deploy/bucket.sh --get recent/FILE.sql.gz
+sudo /opt/cubeworld/deploy/restore.sh /opt/cubeworld/backups/FILE.sql.gz
 ```
+
+Take the last file from before the loss: the new server has sent one of its own, with an
+empty game in it. Everything since that backup is gone, which is 6 hours at most.
+
+### Hear about problems
+
+GitHub looks at the game every 10 minutes (`.github/workflows/watch.yml`), from outside, so
+it also notices when the whole server is gone. Tell it where the game is: Settings >
+Secrets and variables > Actions > New repository secret, with the name `SITE_URL` and for
+example `https://play.example.com` as value.
+
+It opens an issue, assigned to the owner of the repository, and GitHub mails them. The issue
+closes by itself when all is well again. It looks for:
+
+- the game does not answer for two minutes, or its HTTPS certificate is about to run out
+- no backup in the last 8 hours, on the server or in the bucket
+- a backup that can't be restored, or none tested for 8 days
+- a new version that could not be put live
+- a disk that is almost full
+
+The server finds the last four itself, every 5 minutes, and shows them at
+`https://your-address/status.json`. GitHub stops such workflows in a public repository
+after 60 days without any change to the code, and mails you before it does.
 
 ## What is saved, and when
 
