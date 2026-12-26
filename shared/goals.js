@@ -4,6 +4,7 @@
 // done(p, out) gets the player's profile, and whether they stand outside the
 // lobby around the Main Door, where nothing can be changed. `outside` marks what
 // can't be done in there: the card then says how far it is to the edge. have(p) is [so far, needed] for the counter.
+// `owns`: takes an account, see guests.js.
 import { getItem } from './items.js';
 import { ORE, FURNACE, SMALL_LOCK } from './blocks.js';
 
@@ -24,7 +25,7 @@ export const GOALS = [
   { icon: FURNACE, title: 'Make a Furnace', text: 'Open Craft and make a Furnace from the stone and coal.', open: 'craft', gems: 30, done: (p) => own(p, FURNACE) > 0 || stat(p, 'smelt') > 0 },
   { icon: 870, title: 'Forge your first gear', text: 'Place the Furnace and use the Wrench on it. Smelt Iron Ore into bars, then make an Iron Sword, Armor or Pickaxe.', gems: 60, outside: true,
     done: (p) => any(p, (d) => d.id === 503 || d.damage >= 14 || d.armor > 0) },
-  { icon: SMALL_LOCK, title: 'Lock a base', text: 'Get a Small Lock in the Store and place it at least 10 blocks outside the lobby. Only you can build around it.', open: 'shop', outside: true, gems: 60, done: (p) => (p.bases || []).length > 0 },
+  { icon: SMALL_LOCK, title: 'Lock a base', text: 'Get a Small Lock in the Store and place it at least 10 blocks outside the lobby. Only you can build around it.', open: 'shop', outside: true, owns: true, gems: 60, done: (p) => (p.bases || []).length > 0 },
 ];
 
 // How to get out of the protected area around a Main Door from x, y: blocks to

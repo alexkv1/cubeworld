@@ -5,10 +5,11 @@ import { h, svg, art, craftArt, gem, note, dialogOpen, dismissDialog, closeDialo
 import { drawPortrait } from '/js/portrait.js';
 import { calm, settings, changeSettings } from '/js/settings.js';
 import { play } from '/js/sound.js';
-import { Tips, showGoal, showWaiting, hideWaiting, showGoing, hideGoing, showFresh, hideFresh, showWay } from '/js/welcome.js';
+import { Tips, showGoal, showWaiting, hideWaiting, showGoing, hideGoing, showFresh, showSave, hideFresh, showWay } from '/js/welcome.js';
+import { isGuest } from '/shared/guests.js';
 import { wayOut } from '/shared/goals.js';
 import { renderInventory, renderPanel, WRENCH } from '/js/panels.js';
-import { dropDialog, recycleDialog, packDialog, passwordDialog, menuDialog, controlsDialog, connectionDialog } from '/js/dialogs.js';
+import { dropDialog, recycleDialog, packDialog, passwordDialog, claimDialog, leaveGuestDialog, menuDialog, controlsDialog, connectionDialog } from '/js/dialogs.js';
 import { getItem, itemName, isSeedId, seedGrowSeconds, formatDuration, FIST, SHOP, WORLD_LOCK, DIAMOND_LOCK } from '/shared/items.js';
 import { MAIN_DOOR } from '/shared/blocks.js';
 import { parseColors } from '/shared/colors.js';
@@ -50,7 +51,7 @@ export class HUD {
     // title and login
     const sound = this.showMuted = () => { $('title-sound').replaceChildren(svg(settings.muted ? 'mute' : 'sound')); $('title-sound').setAttribute('aria-pressed', String(!settings.muted)); };
     $('title-sound').onclick = () => { changeSettings({ muted: !settings.muted }); sound(); play('item'); }; sound();
-    $('title-play').onclick = () => this.showLogin('register'); $('title-login').onclick = () => this.showLogin('login');
+    $('title-play').onclick = () => this.cb.onGuest(); $('title-login').onclick = () => this.showLogin('login');
     $('login-back').append(svg('back')); $('login-back').onclick = () => this.showTitle();
     $('tab-login').onclick = () => this.setAuthMode('login');
     $('tab-register').onclick = () => this.setAuthMode('register');
@@ -58,6 +59,7 @@ export class HUD {
     // world menu
     $('wm-menu').append(svg('menu')); $('wm-menu').onclick = () => this.openMenu();
     $('wm-logout').append(svg('logout')); $('wm-logout').onclick = () => this.cb.onLogout();
+    $('wm-claim').onclick = $('btn-save').onclick = () => this.openClaim();
     $('wm-form').onsubmit = (e) => { e.preventDefault(); this.goWorld($('wm-input').value); };
     $('wm-input').oninput = () => { this.askWorld(); this.worldHint(); };
     $('wm-go').onclick = () => this.goWild(); $('wm-spawn').onclick = () => this.goWild(true);
@@ -128,7 +130,12 @@ export class HUD {
   only(id) { for (const other of ['title', 'waiting', 'login-overlay', 'world-menu', 'hud']) show(other, other === id); if (id !== 'hud') { hideGoing(); this.hideSign(); } }
   clearToasts() { this.toasts = []; $('toasts').replaceChildren(); } // old news must not cover the window that opens; the chat keeps it
   leaveScreens() { this.clearToasts(); closeDialogs(); this.closePanel(); this.closeDrawer(); }
-  showTitle() { this.leaveScreens(); this.only('title'); }
+  showTitle() { this.leaveScreens(); this.titleTold(''); this.only('title'); }
+  // busy: a guest is on the way in
+  titleTold(text, busy = false) {
+    $('title-told').replaceChildren(...(text ? [note('danger', text)] : []));
+    $('title-play').disabled = busy; $('title-play').textContent = busy ? 'STARTING…' : 'PLAY';
+  }
   showLogin(mode = remembered('cw_known') ? 'login' : 'register') {
     this.leaveScreens(); this.setAuthMode(mode);
     $('in-pass').value = ''; $('in-pass2').value = '';
@@ -138,12 +145,12 @@ export class HUD {
   // Signing in by itself. kind: 'signin' | 'lost'
   showWaiting(kind, name) {
     this.only('waiting');
-    showWaiting(kind, name, { retry: () => this.cb.onRetry(), other: () => { this.cb.onLogout(); this.showLogin('login'); } });
+    showWaiting(kind, name, { retry: () => this.cb.onRetry(), other: () => this.cb.onLogout(() => this.showLogin('login')) });
   }
 
   // ---------- world menu ----------
   showWorldMenu(notice = '') {
-    remember('cw_known');
+    if (!this.guest) remember('cw_known');
     this.leaveScreens(); this.only('world-menu');
     $('wm-input').value = '';
     this.showProfile(); this.renderWorlds(); this.worldHint();
@@ -157,6 +164,7 @@ export class HUD {
     closeDialogs(); this.hideSign(); this.only('hud'); hideGoing(); hideFresh();
     if (!remembered('cw_tips') && !this.tips.on) this.tips.start();
     this.showGoal();
+    this.askedSave = false;
     if (fresh && !this.tips.on) showFresh(this.world.name, this.profile.inventory[WORLD_LOCK] > 0, () => this.getLock());
     if (document.activeElement) document.activeElement.blur();
   }
@@ -235,7 +243,8 @@ export class HUD {
 
   // ---------- state ----------
   setProfile(me) {
-    this.profile = me;
+    const { name, level } = this.profile; this.profile = me;
+    if (this.guest && name === me.name && me.level > level && me.level >= 3) this.suggestSave();
     this.showProfile(); this.computeBar(); this.renderBar();
     // rebuilding a list is slow, so only do it for a change it shows
     const shown = JSON.stringify([me.gems, me.inventory, me.equipped]);
@@ -247,7 +256,7 @@ export class HUD {
   // The current goal of a new player, { at, have }, or null. It waits for the
   // tips, and only shows in the wilderness, where all of it can be done.
   setGoal(goal) { this.goal = goal; this.showGoal(); }
-  showGoal() { showGoal(this.goal && !this.tips.on && this.world.open ? this.goal : null, (panel) => { if (panel === 'shop') this.shopCat = 'world'; this.openPanel(panel); }); }
+  showGoal() { showGoal(this.goal && !this.tips.on && this.world.open ? this.goal : null, (panel) => { if (panel === 'account') { this.openClaim('lock a place of your own'); return; } if (panel === 'shop') this.shopCat = 'world'; this.openPanel(panel); }, this.guest); }
   // Every frame: is the player out of the area nobody can change?
   walked(x, y, safe) { const way = wayOut(safe, x, y); showWay({ ...way, wild: !!safe }); this.tips.walked(x, way.left); }
   // While hurt, the level bar in the player card shows health instead.
@@ -267,6 +276,7 @@ export class HUD {
     this.rollGems(me.gems); $('btn-store').setAttribute('aria-label', `${gems} gems, open the Store`);
     $('hp-name').textContent = $('wm-name').textContent = me.name;
     $('wm-level').textContent = `Lv ${lv}`; this.showLevel();
+    show('wm-save', this.guest); show('btn-save', this.guest);
     $('wm-gems').replaceChildren(gem(26), gems);
   }
   // The number of gems counts up or down to what it is now.
@@ -444,6 +454,22 @@ export class HUD {
   hideSign() { show('sign-pop', false); }
   get signOpen() { return visible('sign-pop'); }
   toggleMute() { changeSettings({ muted: !settings.muted }); this.showMuted(); this.toast(settings.muted ? 'Sound is off. Press M to turn it on.' : 'Sound is on.'); }
+  // ---------- guests ----------
+  get guest() { return isGuest(this.profile.name); }
+  openClaim(why = '') {
+    if (!this.guest || this._claim?.el.isConnected) return;
+    this.clearToasts(); this.closeDrawer(); hideFresh();
+    this._claim = claimDialog(why, this.profile, { onSave: (name, password) => this.cb.onClaim(name, password), onLogin: () => this.cb.onLogout(() => this.showLogin('login')) });
+  }
+  claimResult(res) {
+    if (this._claim) this._claim.result(res);
+    if (res.ok) { play('level'); this.addSystem(`Saved! From now on you are ${res.name}, on any device.`); hideFresh(); }
+  }
+  // The quick bar goes along to the new name.
+  renamed(was, name) { try { localStorage.setItem('cw_bar_' + name, localStorage.getItem('cw_bar_' + was)); localStorage.removeItem('cw_bar_' + was); } catch { /* private mode */ } remember('cw_known'); }
+  // After a new level, once for each visit to a world and not over the tips.
+  suggestSave() { if (this.askedSave || this.tips.on || !visible('hud')) return; this.askedSave = true; showSave(this.profile.level, () => this.openClaim()); }
+  askLeave(canSave, onLeave, onStay) { leaveGuestDialog(this.guest ? this.profile.name : 'This player', canSave, { onLeave, onStay, onSave: () => this.openClaim() }); }
   openPasswordChange() { this._password = passwordDialog((old, next) => this.cb.onPassword(old, next)); }
   passwordResult(res) { if (this._password) this._password.result(res); if (res.ok) this.toast(res.text); }
   // { id: the pack, items: [[item id, count], …], gems }
@@ -457,7 +483,7 @@ export class HUD {
   addMenuButton(b) { this.menuButtons = [...this.menuButtons.filter((x) => x.id !== b.id), b]; }
   openMenu() { this.clearToasts();
     const inWorld = visible('hud');
-    menuDialog({ spawn: inWorld && this.cb.onSpawn, controls: () => controlsDialog(inWorld && (() => { hideFresh(); this.tips.start(); })), password: () => this.openPasswordChange(), logout: this.cb.onLogout, leave: inWorld && this.cb.onExit },
+    menuDialog({ save: this.guest && (() => this.openClaim()), spawn: inWorld && this.cb.onSpawn, controls: () => controlsDialog(inWorld && (() => { hideFresh(); this.tips.start(); })), password: !this.guest && (() => this.openPasswordChange()), logout: () => this.cb.onLogout(), leave: inWorld && this.cb.onExit },
       this.menuButtons.map((b) => (b.id === 'f-world' && inWorld && this.world.open ? { ...b, label: 'My bases' } : b)));
   }
 

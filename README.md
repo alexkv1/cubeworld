@@ -14,8 +14,9 @@ npm install
 npm start            # -> http://localhost:3000
 ```
 
-Open the URL, **Register** a name + password (or **Log In**), and explore
-the Wilderness (new players land there right away), make your own world, or type a name to visit one. On your own machine the **first account created becomes an admin**; others can
+Open the URL and press **Play**: you start as a guest in the Wilderness, without an account.
+**Save my progress** turns a guest into an account and keeps everything. Guests can't own
+or give away anything until then (`shared/guests.js`). Later, make your own world, or type a name to visit one. On your own machine the **first account created becomes an admin**; others can
 be promoted with `/setrole`, or with `/admin <code>` (the server prints the code when
 it starts, or set your own with `ADMIN_CODE`).
 
