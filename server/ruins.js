@@ -38,11 +38,12 @@ const pyramid = (x, y, tall) => { // the ground row is its lowest one
   return up === 1 && x < 0 ? '.' : '#'; // the way in is at the bottom left
 };
 
+// seedOf(k): the number that decides about cell k.
 // put(x, y, fg, bg): replaces a tile; an undefined layer stays as it is.
 // ground: { surfaceAt, biomeAt, regionAt, sea, tierAt }
-export function build(x0, x1, seed, ground, put) {
+export function build(x0, x1, seedOf, ground, put) {
   for (let k = Math.floor((x0 - REACH) / CELL); k <= Math.floor((x1 + REACH) / CELL); k++) {
-    const roll = (n) => hash2(k, n, seed), spot = (n) => k * CELL + REACH + Math.floor(roll(n) * (CELL - 2 * REACH));
+    const seed = seedOf(k), roll = (n) => hash2(k, n, seed), spot = (n) => k * CELL + REACH + Math.floor(roll(n) * (CELL - 2 * REACH));
     const draw = (picture, cx, top, mat, { worn = 0, wall, legs, wet } = {}) => {
       const left = cx - (picture[0].length >> 1);
       if (left > x1 || left + picture[0].length <= x0) return;

@@ -1352,7 +1352,7 @@ function handleMove(ws, m) {
 
   const facing = m.facing < 0 ? -1 : 1;
   if (to[0] !== pl.pos[0] || to[1] !== pl.pos[1] || facing !== pl.facing) pl.moved = true;
-  pl.pos = to; pl.facing = facing; room.place(ws); features.moved(ws); pl.held = m.held | 0;
+  pl.pos = to; pl.facing = facing; room.place(ws); features.moved(ws); pl.held = hasItem(ws.profile, m.held | 0) ? m.held | 0 : 0;
   if (m.anim && m.anim.punch) { pl.punch = [finite(m.anim.pa, -10, 10, 0), finite(m.anim.pd, 0, REACH, 1)]; pl.moved = true; }
   if (pl.arrivedAt) { const [ax, ay] = pl.arrivedAt.split(',').map(Number); if (!bodyOverlapsTile(to, ax, ay)) pl.arrivedAt = null; }
 }

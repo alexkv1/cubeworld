@@ -8,7 +8,7 @@ import { getItem, GEL } from '../../shared/items.js';
 import { MOBS, PLAYER_HP, SWING_MS, SWING_REACH, NATURAL_WALLS, MAX_LEVEL, stronger, attackPower } from '../../shared/mobs.js';
 import { lockAt } from '../../shared/access.js';
 import { inLobby } from '../start.js';
-import { tierAt, isNight } from '../../shared/wild.js';
+import { tierAt, isNight as nightAt } from '../../shared/wild.js';
 import { columnOf, biomeAt } from '../openworld.js';
 import { regionAt } from '../../shared/terrain.js';
 import { addItem, addGems, removeItem, canHold } from '../profiles.js';
@@ -19,6 +19,7 @@ const SIGHT = 11, FORGET = 26, SAFE_MS = 900, REST_MS = 6000, BOSS_MS = 300000;
 const cap = (players) => Math.min(14, 4 + players * 2);
 // Near the Main Door, new players meet few monsters, and none right after a knock-out.
 const NEW_LEVEL = 5, QUIET_MS = 60000;
+const isNight = (now) => (process.env.NIGHT ? process.env.NIGHT === 'always' : nightAt(now)); // tests run by day, or monsters would knock out their players now and then
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 export function makeMobs(g) {
