@@ -28,7 +28,7 @@ import { lockAt, allowedAt, barredFrom, wallsFor, lockArea, lockInWay, nearDoor,
 import { START, safeArea, isSafe, inLobby, NO_LOCKS } from './start.js';
 import { WORLDS_DIR, DATA_DIR, readJson, isSaved, setAside, writeFileSoon, writeAllNow } from './storage.js';
 import { isGuest } from '../shared/guests.js';
-import { getBan, getMute, ban, unban, mute, unmute, banNetwork, newAccountsBlocked } from './moderation.js';
+import { getBan, getMute, ban, unban, mute, unmute, closeNetwork, newAccountsBlocked } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
 import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre } from '../shared/blocks.js';
@@ -1006,10 +1006,10 @@ function handleCommand(ws, line) {
     }
     case 'mute': {
       if (roleRank(p.role) < ROLES.mod) { sys('No permission.'); break; }
-      const target = findByName(parts[1]); const secs = parseInt(parts[2], 10) || 300;
+      const target = findByName(parts[1]); const secs = Math.max(1, Math.min(parseInt(parts[2], 10) || 300, 30 * 86400));
       if (!target) { sys('Player not found.'); break; }
       if (!outranks(target.profile)) break;
-      mute(target.profile.name, Math.min(secs, 30 * 86400), p.name);
+      mute(target.profile.name, secs, p.name); closeNetwork(target.ip, target.profile.name, secs);
       sys(`Muted ${target.profile.name} for ${secs}s.`); send(target, { t: 'system', text: `You were muted for ${secs}s.` });
       break;
     }
@@ -1028,7 +1028,7 @@ function handleCommand(ws, line) {
       const reason = parts.slice(timed ? 3 : 2).join(' ').slice(0, 120);
       ban(profile.name, hours * 3600, p.name, reason);
       const target = findByName(profile.name);
-      if (target) banNetwork(target.ip, profile.name, hours * 3600);
+      if (target) closeNetwork(target.ip, profile.name, hours * 3600);
       if (target) disconnect(target, 4003, banText(getBan(profile.name)));
       console.log(`[ban] ${p.name} banned ${profile.name} for ${hours}h ${reason}`);
       sys(`Banned ${profile.name} for ${hours} hour(s).`);
@@ -1235,7 +1235,7 @@ async function handleLogin(ws, m) {
     // One limit for both: a guest is a new player, and becoming an account later is free.
     if (m.mode === 'guest') {
       if (online.size >= MAX_WITH_GUESTS) { fail('The server is almost full, so there is no room for new guests. Try again in a moment.'); return; }
-      if (newAccountsBlocked(ws.ip)) { fail('New players can’t start from your network right now. Try again tomorrow, or log in.'); return; }
+      if (newAccountsBlocked(ws.ip)) { fail('New players can’t start from your network right now. Try again later, or log in.'); return; }
       if (!registerLimit.take(ws.ip)) { fail('Too many new players from your network. Try again later, or log in.'); return; }
       const profile = newGuest(); save(profile);
       console.log(`[guest] ${profile.name} (${ws.ip})`);
@@ -1246,7 +1246,7 @@ async function handleLogin(ws, m) {
     if (m.mode === 'register') {
       const problem = passwordProblem(name, m.password);
       if (problem) { fail(problem); return; }
-      if (newAccountsBlocked(ws.ip)) { fail('New accounts can’t be made from your network right now. Try again tomorrow.'); return; }
+      if (newAccountsBlocked(ws.ip)) { fail('New accounts can’t be made from your network right now. Try again later.'); return; }
       if (!registerLimit.take(ws.ip)) { fail('Too many new accounts from your network. Try again later.'); return; }
       const res = await register(String(m.name || ''), m.password, { firstIsAdmin: !PRODUCTION });
       if (res.error) { fail(res.error); return; }
@@ -1256,7 +1256,7 @@ async function handleLogin(ws, m) {
     }
 
     if (typeof m.password !== 'string' || m.password.length > 128) { fail('Wrong name or password.'); return; }
-    if (!accountLimit.take(`${ws.ip}|${name.toLowerCase()}`) || !loginLimit.take(ws.ip)) { fail('Too many tries. Wait a minute and try again.'); return; }
+    if (!loginLimit.take(ws.ip) || !accountLimit.take(`${ws.ip}|${name.toLowerCase()}`)) { fail('Too many tries. Wait a minute and try again.'); return; }
     const profile = findProfile(name);
     if (!profile) { fail('No account with that name — Register first.'); return; }
     if (!profile.passHash) { fail('This account has no password yet. Ask an admin to reset it.'); return; }
@@ -1300,7 +1300,7 @@ async function handleClaim(ws, m) {
     const res = await claim(profile, name, m.password, { firstIsAdmin: !PRODUCTION, present: () => ws.profile === profile && ws.readyState === ws.OPEN });
     if (res.error) { fail(res.error); return; }
     online.delete(guest.toLowerCase()); online.set(name.toLowerCase(), ws);
-    const muted = getMute(guest); if (muted) mute(name, (muted.until - Date.now()) / 1000, muted.by);
+    const muted = getMute(guest); if (muted) { const left = (muted.until - Date.now()) / 1000; unmute(guest); mute(name, left, muted.by); closeNetwork(ws.ip, name, left); } // so that /unmute with the new name ends all of it
     ws.sessionToken = createSession(profile); saveProfile(profile);
     console.log(`[register] ${name}, until now ${guest} (${ws.ip})`);
     send(ws, { t: 'claim', ok: true, name, token: ws.sessionToken });

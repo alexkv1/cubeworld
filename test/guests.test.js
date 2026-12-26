@@ -104,6 +104,8 @@ test('a guest who sends an odd name along is let in like any other', async () =>
 test('a mute stays when the name changes', async () => {
   const p = await guest('QUIET'), admin = await Player.join(server, 'Strict', 'QUIET'); await admin.chat('/admin test-admin-code-123'); await admin.chat(`/mute ${p.name} 600`);
   assert.ok((await claim(p, 'Shouter')).ok); assert.match((await p.ask({ t: 'chat', text: 'hey' }, (m) => m.t === 'system' && /muted/.test(m.text) && !/were/.test(m.text))).text, /You are muted/);
+  assert.equal((await connect({ mode: 'guest' })).auth.ok, false, 'nor does it end with another guest');
+  await admin.chat('/unmute Shouter'); const free = await connect({ mode: 'guest' }); assert.ok(free.auth.ok, free.auth.error); await free.close();
   await p.close(); await admin.close();
 });
 
