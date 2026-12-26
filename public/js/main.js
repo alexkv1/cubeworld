@@ -2,7 +2,7 @@
 // mouse-to-tile building, render loop, and server message routing.
 import { ClientWorld } from '/js/world.js';
 import { LocalPlayer } from '/js/player.js';
-import { drawName } from '/js/avatar.js';
+import { drawName, drawOwner } from '/js/avatar.js';
 import { RemotePlayers } from '/js/remote.js';
 import { EntityManager } from '/js/entities.js';
 import { Particles } from '/js/particles.js';
@@ -739,12 +739,11 @@ class Game {
   drawLocks(ctx, cam) {
     const held = getItem(this.hud.getHeld()), lock = held && held.kind === 'block' && blockSpecial(held.blockId) === 'lock' ? getBlockDef(held.blockId) : null;
     const grid = !!lock || this.hud.getHeld() === WRENCH;
-    ctx.font = 'bold 12px system-ui, sans-serif';
     for (const l of this.locks) {
       const own = l.owner === this.myName, may = own || l.isPublic || (l.access || []).includes(this.myName);
       if (this.drawArea(ctx, cam, l, may ? '88,206,120' : '255,120,90', grid)) {
-        ctx.fillStyle = may ? '#7CFC6B' : '#ff9f43';
-        ctx.fillText(barredFrom(l, this.myName) ? `⛔ ${l.owner} keeps you out` : `🔒 ${l.title ? `${l.title} (${l.owner})` : l.owner}`, Math.round((l.x0 - cam.x) * TILE + cam.w / 2) + 5, Math.round((l.y0 - cam.y) * TILE + cam.h / 2) - 5);
+        const shut = barredFrom(l, this.myName), text = shut ? `${l.owner} keeps you out` : l.title ? `${l.title} (${l.owner})` : l.owner;
+        drawOwner(ctx, (l.x0 - cam.x) * TILE + cam.w / 2, (l.y0 - cam.y) * TILE + cam.h / 2, text, may ? '#7CFC6B' : '#ffb067', shut);
       }
     }
     if (!lock || !this.aim || !this.aim.inReach) return;

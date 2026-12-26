@@ -2,7 +2,7 @@
 // sends back the pressed button with the field values. It never decides
 // anything: a button is only a request. Styles: css/dialog.css.
 import { itemIconURL, tileDataURL } from '/js/textures.js';
-import { svg, trapTab } from '/js/kit.js';
+import { svg, gem, trapTab } from '/js/kit.js';
 import { getItem, rarityOf, rarityInfo, isTradeable } from '/shared/items.js';
 
 const ICON = { mail: 'mailbox', music: 'musicnote', lock: 'lock_big', door: 'passdoor', megaphone: 'use_megaphone' };
@@ -126,6 +126,13 @@ const ROWS = {
     const fill = h('i'), num = (n) => n.toLocaleString('en-US'), bar = h('div', 'cw-bar', fill, h('span', '', `${num(r.value)} / ${num(r.max)}`)); fill.style.width = `${Math.min(100, r.value / r.max * 100)}%`;
     bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', r.label); bar.setAttribute('aria-valuemin', 0); bar.setAttribute('aria-valuemax', r.max); bar.setAttribute('aria-valuenow', r.value);
     return h('div', 'cw-field', r.label, bar, r.sub ? h('span', 'cw-sub', r.sub) : null);
+  },
+  // something to reach: { icon, name, sub, value, max, done, gems, tokens }
+  feat(d, r) {
+    const fill = h('i'), num = (n) => n.toLocaleString('en-US'); fill.style.width = `${Math.min(100, r.value / r.max * 100)}%`;
+    const prize = (n, what, art) => { if (!n) return null; const p = h('span', 'prize', art, num(n)); p.title = what; return p; };
+    return h('div', `cw-row cw-feat${r.done ? ' done' : ''}`, image(iconURL(r.icon, 40)), h('div', 'grow', h('div', 'name', r.name), h('div', 'sub', r.sub), r.done ? null : h('div', 'cw-bar', fill, h('span', '', `${num(r.value)} / ${num(r.max)}`))),
+      r.done ? h('span', 'tick', '✔') : h('div', 'prizes', prize(r.gems, 'gems', gem(18)), prize(r.tokens, 'tokens', image(iconURL('token', 18)))));
   },
   cols(d, r) {
     const side = (c) => { const s = h('div', `cw-side${c.ok ? ' ok' : ''}`, h('h2', 'cw-heading', `${c.title}${c.ok ? ' ✔' : ''}`)); d.rows(s, c.rows); return s; };

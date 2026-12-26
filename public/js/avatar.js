@@ -135,6 +135,15 @@ function punchArm(ctx, x, y, T, angle, punch, sleeve, hand, dist) {
 
 const NAME_FONT = 'bold 13px Nunito, "Century Gothic", "Avenir Next", ui-rounded, system-ui, sans-serif';
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+// Who owns a lock: a sign that hangs from the top left corner (sx, sy) of its area.
+export function drawOwner(ctx, sx, sy, text, color, shut) {
+  ctx.font = NAME_FONT; const w = ctx.measureText(text).width;
+  drawLabel(ctx, Math.round(sx + w / 2 + 24), Math.round(sy - 6), NAME_FONT, text, `lock${shut ? '-shut' : ''} ${color}`, 26, (c, tw) => {
+    const x = -tw / 2 - 11; c.fillStyle = 'rgba(16,34,64,0.86)'; rr(c, -tw / 2 - 24, -16, tw + 32, 20, 7); c.fill(); c.fillStyle = c.strokeStyle = color; c.lineWidth = 2;
+    if (shut) { c.beginPath(); c.arc(x, -6, 4.8, 0, 7); c.moveTo(x - 3.2, -9.2); c.lineTo(x + 3.2, -2.8); c.stroke(); } else { rr(c, x - 4.8, -7.4, 9.6, 7.4, 1.8); c.fill(); c.beginPath(); c.arc(x, -8, 3, Math.PI, 0); c.stroke(); }
+    c.textBaseline = 'middle'; c.fillText(text, 0, -5.6);
+  });
+}
 // The name above a player whose feet are at sx, sy. Drawn after the night, so it stays readable.
 export function drawName(ctx, sx, sy, T, o) {
   const cx = sx, y = sy - (o.cosmetics?.hat ? 1.5 : 1.26) * T;
