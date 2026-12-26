@@ -50,7 +50,7 @@ test('a guest plays, comes back with the token, and keeps everything in a new ac
   const again = await connect({ mode: 'login', name: 'keeper', password: 'correct horse' }); assert.ok(again.auth.ok, again.auth.error);
   assert.deepEqual([again.me.inventory, again.me.gems, again.me.xp], [now.inventory, now.gems, now.xp]); assert.equal(saved('guests', p.name), null, 'and stays gone');
   const token = await connect({ mode: 'resume', name: 'Keeper', token: res.token }); assert.ok(token.auth.ok);
-  for (const c of [friend, old, again, token]) await c.close();
+  for (const c of [friend, old, token]) await c.close(); // `again` was signed out by `token`
 });
 
 test('a guest can own nothing and hand over nothing', async () => {
