@@ -1,7 +1,9 @@
 // 2D entity renderer: floating/bobbing collectible drops and growing trees.
 import { gemDropCanvas, drawDrop, drawLabel, drawTree } from '/js/textures.js';
-import { getItem, rarityOf, rarityInfo } from '/shared/items.js';
+import { getItem, itemName, rarityOf, rarityInfo, seedIdFor, blockIdOfSeed, formatDuration } from '/shared/items.js';
+import { spliceResult } from '/shared/recipes.js';
 
+const NOTE_FONT = '800 13px Nunito, "Century Gothic", system-ui, sans-serif';
 const COUNT_FONT = 'bold 12px Nunito, "Century Gothic", system-ui, sans-serif';
 
 export class EntityManager {
@@ -24,14 +26,14 @@ export class EntityManager {
 
   addTree(e) {
     this.removeTree(e.id);
-    this.trees.set(e.id, { x: e.x, y: e.y, blockId: e.blockId, stage: e.stage || 0, ready: (e.stage || 0) >= 3, bob: Math.random() * 6 });
+    this.trees.set(e.id, { x: e.x, y: e.y, blockId: e.blockId, stage: e.stage || 0, ready: (e.stage || 0) >= 3, bob: Math.random() * 6, ripe: performance.now() + (e.left || 0) * 1000 });
     this.treeCells.set(`${e.x},${e.y}`, e.id);
   }
   applyTreeUpdate(m) {
     const t = this.trees.get(m.id);
     if (!t) { this.addTree(m); return; }
     if (m.blockId !== undefined) t.blockId = m.blockId;
-    t.stage = m.stage; t.ready = m.stage >= 3;
+    t.stage = m.stage; t.ready = m.stage >= 3; t.ripe = performance.now() + (m.left || 0) * 1000;
   }
   treeReady(id) { const t = this.trees.get(id); return !!(t && t.ready); }
   removeTree(id) { const t = this.trees.get(id); if (t) { this.treeCells.delete(`${t.x},${t.y}`); this.trees.delete(id); } }
@@ -66,6 +68,21 @@ export class EntityManager {
       const sy = (t.y + 1 - cam.y) * T + cam.h / 2; // base at tile bottom
       drawTree(ctx, sx, sy, T, t.blockId, t.stage, this.t, t.bob);
     }
+  }
+
+  // A small plate above one tree. held: the definition of what is in your hand.
+  drawNote(ctx, cam, id, held, touch) {
+    const t = this.trees.get(id); if (!t) return;
+    const T = cam.TILE, sx = (t.x + 0.5 - cam.x) * T + cam.w / 2, sy = (t.y - 0.62 - cam.y) * T + cam.h / 2, rows = [[`${itemName(t.blockId)} tree`, '#ffffff']];
+    if (t.ready) rows.push([touch ? 'Ripe! Tap it with your Fist' : 'Ripe! Click it with your Fist', '#ffd24a']);
+    else {
+      rows.push([`Ripe in ${formatDuration(Math.max(1, Math.ceil((t.ripe - performance.now()) / 1000)))}`, '#a9d8ea']);
+      if (held && held.kind === 'seed') { const out = spliceResult(seedIdFor(t.blockId), held.id); rows.push(out ? [`Mixes into ${itemName(blockIdOfSeed(out))}`, '#7dfb7d'] : ['Doesn’t mix with your seed', '#ffa8a8']); }
+    }
+    ctx.save(); ctx.font = NOTE_FONT; ctx.textAlign = 'center';
+    const w = Math.max(...rows.map(([text]) => ctx.measureText(text).width)) + 22, h = rows.length * 17 + 10, x = Math.max(6, Math.min(cam.w - w - 6, sx - w / 2)), y = sy - h;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 9); ctx.fillStyle = 'rgba(18,36,58,0.92)'; ctx.fill(); ctx.strokeStyle = '#3f93b0'; ctx.lineWidth = 1.5; ctx.stroke();
+    rows.forEach(([text, color], i) => { ctx.fillStyle = color; ctx.fillText(text, x + w / 2, y + 18 + i * 17); }); ctx.restore();
   }
 
   drawDrops(ctx, cam) {

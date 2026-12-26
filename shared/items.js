@@ -250,6 +250,7 @@ for (const p of PACKS) { PACK_BY_ID[p.id] = p; reg({ id: p.id, name: p.name, kin
 
 // Diamond Lock is Mythic and worth 100 World Locks (Growtopia lock currency).
 if (ITEMS[DIAMOND_LOCK]) ITEMS[DIAMOND_LOCK].rarity = 6;
+ITEMS[BIG_LOCK].rarity = 2; ITEMS[HUGE_LOCK].rarity = 3; ITEMS[WORLD_LOCK].rarity = 4;
 export const LOCK_UPGRADE = { [WORLD_LOCK]: { to: DIAMOND_LOCK, ratio: 100 } };     // 100 WL -> 1 DL
 export const LOCK_DOWNGRADE = { [DIAMOND_LOCK]: { to: WORLD_LOCK, ratio: 100 } };    // 1 DL -> 100 WL
 

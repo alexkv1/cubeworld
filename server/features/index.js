@@ -93,7 +93,7 @@ export function makeFeatures(core) {
     punched: g.blocks.punched,
     interact: g.blocks.open,
     claimed: g.worlds.claimed, released: g.worlds.released,
-    track: g.track, goal: g.goals.goal,
+    track: g.track, grew: g.progress.grew, goal: g.goals.goal,
     hears: g.social.hears,
     cleanChat: g.cleanChat,
     busy: (ws) => !!ws.trade,

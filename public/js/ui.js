@@ -35,6 +35,7 @@ export class HUD {
     this.world = { name: '', owner: null };
     this.bar = [FIST, WRENCH]; this.selectedId = FIST; this.barOwner = null;
     this.drawerOpen = false; this.invSel = null; this.invGroup = 'all';
+    this.grown = new Set(); // the seed book: blocks whose tree you have harvested
     this.panel = null; this.shopCat = 'blocks'; this.shopSel = null; this.shopQty = 1; this.craftTab = 'craft'; this.wearSlot = 'all'; this.lookLeft = false;
     this.authMode = 'login';
     this.wallMode = false; // touch only: place and break the background, like holding Shift
@@ -255,7 +256,11 @@ export class HUD {
   }
   // The current goal of a new player, { at, have }, or null. It waits for the
   // tips, and only shows in the wilderness, where all of it can be done.
-  setGoal(goal) { this.goal = goal; this.showGoal(); }
+  setGoal(goal) {
+    const was = this.goal; this.goal = goal;
+    if (was && was.at < 3 && goal && goal.at >= 3 && this.tips.on) this.tips.stop(); // who has made a pickaxe knows the basics: the goals take over
+    else this.showGoal();
+  }
   showGoal() { showGoal(this.goal && !this.tips.on && this.world.open ? this.goal : null, (panel) => { if (panel === 'account') { this.openClaim('lock a place of your own'); return; } if (panel === 'shop') this.shopCat = 'world'; this.openPanel(panel); }, this.guest); }
   // Every frame: is the player out of the area nobody can change?
   walked(x, y, safe) { const way = wayOut(safe, x, y); showWay({ ...way, wild: !!safe }); this.tips.walked(x, way.left); }

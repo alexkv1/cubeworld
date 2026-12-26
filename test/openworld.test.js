@@ -178,6 +178,26 @@ test('entrances let in the people a lock allows', async () => {
   b.canPass = () => true; await b.walk(x + 2.6); await a.close(); await b.close();
 });
 
+test('a cut trunk brings its whole tree down, but no wall that somebody built', async () => {
+  land.loadAround(300, 3, () => {}); const LOG = 5, LEAF = 7; let x = 260;
+  const trunk = (x) => { const y = land.surfaceAt(x) - 1; return [1, 2].every((i) => land.get(x, y - i + 1, 'bg') === LOG) && y; }; while (!trunk(x)) x++; const y = trunk(x);
+  const tree = land.treeAbove(x, y); assert.ok(tree.length > 5 && tree.some(([, , id]) => id === LEAF) && tree.every(([tx, ty]) => Math.abs(tx - x) <= 4 && ty < y));
+  const p = await settler('Lumber', x + 1, { [LOG]: 3 }); await p.quiet();
+  const chop = async (cx, cy) => { const at = p.log.length; for (let i = 0; i < 9 && !p.log.slice(at).some((m) => m.t === 'block' && !m.type && m.x === cx && m.y === cy); i++) { p.send({ t: 'hit', x: cx, y: cy, layer: 'bg' }); await sleep(190); } await p.quiet(); };
+  await chop(x, y); const fell = p.log.filter((m) => m.t === 'block' && !m.type); assert.equal(fell.length >= tree.length + 1, true, `${fell.length} of ${tree.length + 1}`);
+  for (const i of [0, 1]) { p.send({ t: 'place', x: x + 1, y: y - i, item: LOG, layer: 'bg' }); await p.quiet(); }
+  const from = p.log.length; await chop(x + 1, y); assert.equal(p.log.slice(from).filter((m) => m.t === 'block' && !m.type).length, 1, 'only the one that was hit'); await p.close();
+});
+
+test('cut trees grow back, but not through what somebody built there', () => {
+  const w = new OpenWorld(); w.loadAround(300, 3, () => {}); let x = 290; while (w.wildTree(x).tiles.length < 8) x++;
+  // one tree comes back at a time, and neighbours can share leaves
+  const { tiles } = w.wildTree(x), cx = x >> 5, [, y] = tiles[0], cut = () => { for (const [tx, ty] of tiles) w.set(tx, ty, 0, 'bg'); }, grow = () => { let n = 0; for (let g; (g = w.regrow(cx)).length;) n += g.length; return n; }, stands = () => tiles.every(([tx, ty, id]) => w.get(tx, ty, 'bg') === id);
+  assert.deepEqual(w.regrow(cx), [], 'nothing is missing'); cut(); assert.equal(grow(), tiles.length); assert.ok(stands());
+  cut(); w.set(x, y - 1, 6); grow(); assert.ok(!stands(), 'a block stands there'); w.set(x, y - 1, 0);
+  w.locks.push({ id: 1, owner: 'A', x, y, x0: x - 2, x1: x + 2, y0: y - 2, y1: y + 2 }); grow(); assert.ok(!stands(), 'inside a base'); w.locks.length = 0; grow(); assert.ok(stands());
+});
+
 test('what players build survives a restart, and untouched land takes no space', async () => {
   const x = flatNear(6000), y = groundAt(x) - 1, a = await settler('Builder', x, { 6: 9, [SMALL_LOCK]: 1, [DISPLAY]: 1, 1006: 2, 40: 1 });
   await place(a, x + 2, y, SMALL_LOCK); await place(a, x + 1, y, 6); await place(a, x + 3, y, 40);

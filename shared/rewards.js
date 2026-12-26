@@ -5,6 +5,8 @@ import { SPLICE_RARITY } from './recipes.js';
 
 export const SEED_CHANCE = 0.28, GEM_CHANCE = 0.2;
 export const dropChance = (blockId) => (isOre(blockId) ? 1 : 0.45);
+// Once for every kind of tree, the first time somebody harvests it.
+export const firstHarvest = (blockId) => 5 * (SPLICE_RARITY[blockId] || 1);
 // [least, most] of each. Trees that take longer pay more, but less for every
 // minute, so a field is something to come back to rather than to stand in.
 export function harvest(blockId) {

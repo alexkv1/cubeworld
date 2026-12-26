@@ -5,13 +5,14 @@
 // lobby around the Main Door, where nothing can be changed. `outside` marks what
 // can't be done in there: the card then says how far it is to the edge. have(p) is [so far, needed] for the counter.
 // `owns`: takes an account, see guests.js.
-import { getItem } from './items.js';
+import { getItem, SHOP, WORLD_LOCK } from './items.js';
 import { ORE, FURNACE, SMALL_LOCK } from './blocks.js';
 
 const own = (p, id) => p.inventory[id] || 0;
 const any = (p, fits) => Object.keys(p.inventory).some((id) => p.inventory[id] > 0 && fits(getItem(Number(id)) || {}));
 const stat = (p, name) => (p.stats && p.stats[name]) || 0;
 const pickaxe = (p) => any(p, (d) => d.kind === 'tool' && d.power > 1);
+const WORLD_PRICE = SHOP.find((s) => s.id === WORLD_LOCK).price;
 const WOOD = 5, STONE = 3, NEED = { wood: 2, stone: 20, coal: 5 };
 
 export const GOALS = [
@@ -25,7 +26,12 @@ export const GOALS = [
   { icon: FURNACE, title: 'Make a Furnace', text: 'Open Craft and make a Furnace from the stone and coal.', open: 'craft', gems: 30, done: (p) => own(p, FURNACE) > 0 || stat(p, 'smelt') > 0 },
   { icon: 870, title: 'Forge your first gear', text: 'Place the Furnace and use the Wrench on it. Smelt Iron Ore into bars, then make an Iron Sword, Armor or Pickaxe.', gems: 60, outside: true,
     done: (p) => any(p, (d) => d.id === 503 || d.damage >= 14 || d.armor > 0) },
+  { icon: 1032, title: 'Mix two seeds', text: 'Plant a Red Wool Seed on open ground. Then use a Blue Wool Seed on the young tree: they mix into Purple Wool. Craft lists all mixes under Splicing.', gems: 40, outside: true,
+    done: (p) => stat(p, 'splice') > 0 },
+  { icon: 7, title: 'Harvest a tree', text: 'Point at your tree to see when it is ripe. Then click it with your Fist for blocks, seeds and gems.', gems: 40, outside: true, done: (p) => stat(p, 'harvest') > 0 },
   { icon: SMALL_LOCK, title: 'Lock a base', text: 'Get a Small Lock in the Store and place it at least 10 blocks outside the lobby. Only you can build around it.', open: 'shop', outside: true, owns: true, gems: 60, done: (p) => (p.bases || []).length > 0 },
+  { icon: WORLD_LOCK, title: 'Get a world of your own', text: 'Save gems for a World Lock from the Store. Then leave, type a name nobody uses yet, and place the lock there.', open: 'shop', owns: true, gems: 250,
+    have: (p) => [own(p, WORLD_LOCK) ? WORLD_PRICE : Math.min(WORLD_PRICE, p.gems), WORLD_PRICE], done: (p) => (p.worlds || []).length > 0 },
 ];
 
 // How to get out of the protected area around a Main Door from x, y: blocks to
