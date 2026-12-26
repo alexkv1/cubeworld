@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { makeServer, Player } from './harness.js';
+import { makeServer, Player, sleep } from './harness.js';
 import { WORLD_LOCK } from '../shared/items.js';
 import { WOTD_PRIZE, GUILD_PRIZE } from '../shared/rewards.js';
 
@@ -66,5 +66,7 @@ test('a guild reaches its weekly goal together, and only those who helped are pa
   guilds.track(a, 'harvest', 200); assert.ok(b.heard.some((t) => /goal of the week/.test(t))); guilds.track(c, 'harvest', 60);
   const gems = a.profile.gems; for (let i = 0; i < 2; i++) for (const p of all) open(p).answer('week');
   assert.deepEqual([a.profile.gems - gems, a.profile.tokens, b.profile.tokens, c.profile.tokens], [GUILD_PRIZE.gems, GUILD_PRIZE.tokens, 0, 0]);
-  time += WEEK; assert.match(open(a).text, /Mine ore","value":0,"max":300/); fs.rmSync(dir, { recursive: true });
+  time += WEEK; assert.match(open(a).text, /Mine ore","value":0,"max":300/);
+  for (let i = 0; i < 100 && !fs.existsSync(path.join(dir, 'guilds.json')); i++) await sleep(20); // it is written in the background
+  fs.rmSync(dir, { recursive: true });
 });
