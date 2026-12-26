@@ -10,12 +10,14 @@ import { Mobs } from '/js/mobs.js';
 import { drawCharacterCached } from '/js/avatar.js';
 import { parseColors, stripColors } from '/shared/colors.js';
 import { getItem } from '/shared/items.js';
-import { pal } from '/js/art/core.js';
+import { pal, alpha } from '/js/art/core.js';
+import { BLOCK_COLOR, getBlockDef } from '/shared/blocks.js';
 import { darkness } from '/shared/wild.js';
 import { play, note } from '/js/sound.js';
+import { glowOf } from '/js/ambience.js';
 import { settings } from '/js/settings.js';
 
-const TAU = Math.PI * 2, TORCH = 642;
+const TAU = Math.PI * 2, TORCH = 642, WARM = new Set(['Lamp', 'Stove', 'Furnace', 'Lava', 'Treasure Chest', 'Vending Machine']); // these shine like a fire
 const FONT = 'Nunito, "Century Gothic", "Avenir Next", ui-rounded, system-ui, sans-serif';
 const TILE_ITEM = { vending: [0.42, 0.39, 0.36], display: [0.5, 0.38, 0.5], collector: [0.5, 0.62, 0.34] }; // centre x, y and size, in tiles
 const BUBBLE_MS = 6000, EMOTE_MS = 2600, NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -145,6 +147,11 @@ export class Features {
   }
 
   // --- drawing --------------------------------------------------------------------
+  // For drawSky(): what covers the sky, and the tint it gives the scenery in front of it.
+  skyWeather(ctx, w, h, time) {
+    const k = this.meta.weather, [far, amount] = { night: ['rgba(20,28,84', 0.72], space: ['rgba(26,14,62', 0.85], sunset: ['rgba(190,70,96', 0.42], rain: ['rgba(84,104,132', 0.6], snow: ['rgba(214,230,246', 0.45] }[k] || ['rgba(20,28,84', 0.72 * this.darkness];
+    return k || this.darkness ? { sky: () => this.drawSky(ctx, w, h, time), far, k: amount } : null;
+  }
   // Behind the world, on top of the normal sky.
   drawSky(ctx, w, h, time) {
     const dark = this.darkness, k = this.meta.weather || (dark && 'evening'); if (!k) return;
@@ -166,7 +173,7 @@ export class Features {
     if (this._nightH !== h) { this._nightH = h; const g = this._night = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(10,14,56,0.93)'); g.addColorStop(0.5, 'rgba(24,34,96,0.84)'); g.addColorStop(1, 'rgba(60,80,150,0.7)'); }
     ctx.fillStyle = this._night; ctx.fillRect(0, 0, w, h);
     this.drawStars(ctx, w, h, time, a);
-    ctx.fillStyle = '#fff3c8'; ctx.beginPath(); ctx.arc(w * 0.78, h * 0.2, 30, 0, TAU); ctx.fill(); ctx.fillStyle = '#e2d29a'; for (const [x, y, r] of [[-9, -6, 6], [8, 9, 4.6], [10, -10, 3]]) { ctx.beginPath(); ctx.arc(w * 0.78 + x, h * 0.2 + y, r, 0, TAU); ctx.fill(); }
+    ctx.drawImage(glowOf('#c9d4ff'), w * 0.78 - 150, h * 0.2 - 150, 300, 300); ctx.fillStyle = '#fff3c8'; ctx.beginPath(); ctx.arc(w * 0.78, h * 0.2, 30, 0, TAU); ctx.fill(); ctx.fillStyle = '#e2d29a'; for (const [x, y, r] of [[-9, -6, 6], [8, 9, 4.6], [10, -10, 3]]) { ctx.beginPath(); ctx.arc(w * 0.78 + x, h * 0.2 + y, r, 0, TAU); ctx.fill(); }
   }
   drawStars(ctx, w, h, time, a) {
     ctx.fillStyle = '#ffffff';
@@ -239,7 +246,7 @@ export class Features {
       const s = p.size * T; ctx.globalAlpha = Math.min(1, 2 * (1 - p.age / p.life)); ctx.fillStyle = p.color; const w = p.spin ? s * Math.abs(Math.cos(p.age * p.spin)) : s; ctx.fillRect(x - w / 2, y - s / 2, w, s);
     }
     ctx.globalAlpha = 1;
-    this.drawWays(ctx, cam, time); this.drawWeather(ctx, cam, time, depth); this.game.drawNames(ctx, cam); this.drawGames(ctx, cam, X, Y, now); this.mobs.drawFront(ctx, cam);
+    this.drawCave(ctx, cam, depth); this.drawWeather(ctx, cam, time, depth); this.drawWays(ctx, cam, time); this.game.drawNames(ctx, cam); this.drawGames(ctx, cam, X, Y, now); this.mobs.drawFront(ctx, cam);
     for (const [id, e] of this.emotes) {
       const age = now - e.at, p = age < EMOTE_MS && this.spot(id); if (!p) { this.emotes.delete(id); continue; }
       const k = Math.min(1, age / 160), s = Math.round(T * 0.62); ctx.save(); ctx.globalAlpha = Math.min(1, (EMOTE_MS - age) / 400); ctx.translate(X(p.x), Y(p.y - 1.75) - Math.sin(age / 200) * 3); ctx.scale(k, k);
@@ -278,18 +285,30 @@ export class Features {
     }
     ctx.restore();
   }
-  // Lamps, lava and torches light up the night around them.
+  // Lamps, lava and torches light up the dark around them, each in its own colour.
+  lightOf(color) {
+    const all = (this._lights ||= new Map()); let c = all.get(color); if (c) return c;
+    c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
+    for (const [at, a] of [[0, 0.62], [0.45, 0.24], [1, 0]]) g.addColorStop(at, alpha(color, a)); x.fillStyle = g; x.fillRect(0, 0, 128, 128); all.set(color, c); return c;
+  }
   drawLights(ctx, cam, a) {
-    if (!this._light) {
-      const c = this._light = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
-      g.addColorStop(0, 'rgba(255,214,130,0.62)'); g.addColorStop(0.45, 'rgba(255,180,90,0.24)'); g.addColorStop(1, 'rgba(255,170,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
-    }
-    const T = cam.TILE, { world, player, remotes } = this.game, spot = (x, y, r) => { const sx = (x - cam.x) * T + cam.w / 2, sy = (y - cam.y) * T + cam.h / 2; r *= T; if (sx > -r && sy > -r && sx < cam.w + r && sy < cam.h + r) ctx.drawImage(this._light, sx - r, sy - r, r * 2, r * 2); };
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
-    for (const [x, y] of world.lights()) spot(x + 0.5, y + 0.5, 3.4);
+    const T = cam.TILE, { world, player, remotes } = this.game, spot = (x, y, r, color = '#ffcb78') => { const sx = (x - cam.x) * T + cam.w / 2, sy = (y - cam.y) * T + cam.h / 2; r *= T; if (sx > -r && sy > -r && sx < cam.w + r && sy < cam.h + r) ctx.drawImage(this.lightOf(color), sx - r, sy - r, r * 2, r * 2); };
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; let n = 0;
+    for (const [x, y] of world.lights()) { if (n++ > 90) break; const fg = world.get(x, y), id = getBlockDef(fg)?.light ? fg : world.get(x, y, 'bg'); spot(x + 0.5, y + 0.5, 3.4, WARM.has(getBlockDef(id)?.name) ? undefined : BLOCK_COLOR[id]); }
     if (player.equipped.hand === TORCH) spot(player.rx, player.ry - 0.5, 5);
     for (const e of remotes.players.values()) if (e.cosmetics && e.cosmetics.hand === TORCH) spot(e.x, e.y - 0.5, 5);
     ctx.restore();
+  }
+  // Deep down it gets darker away from the player. In worlds of one's own, only a little.
+  drawCave(ctx, cam, depth) {
+    const { player: p, world } = this.game, k = Math.min(1, Math.max(0, (depth - 0.06) / 0.4)) * (world.open ? 1 : 0.45); if (!k || p.ghost) return;
+    const { w, h, TILE: T } = cam, key = `${w}|${h}|${T}`, r = Math.hypot(w, h);
+    if (this._caveKey !== key) { // small, because it is only a soft shade
+      this._caveKey = key; const c = this._cave ||= document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, Math.min(100, T * 2.5 / r * 128), 128, 128, Math.min(128, T * 10.5 / r * 128));
+      g.addColorStop(0, 'rgba(8,8,34,0)'); g.addColorStop(0.5, 'rgba(8,8,34,0.3)'); g.addColorStop(1, 'rgba(8,8,34,0.62)'); x.clearRect(0, 0, 256, 256); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    }
+    ctx.globalAlpha = k; ctx.drawImage(this._cave, (p.rx - cam.x) * T + cam.w / 2 - r, (p.ry - 0.5 - cam.y) * T + cam.h / 2 - r, r * 2, r * 2); ctx.globalAlpha = 1;
+    this.drawLights(ctx, cam, k * 0.8);
   }
   drawWeather(ctx, cam, time, depth) {
     const k = this.meta.weather, dark = this.darkness, a = 1 - Math.min(1, depth * 3); if ((!k && !dark) || a <= 0) return;

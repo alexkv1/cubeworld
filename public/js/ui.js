@@ -41,6 +41,7 @@ export class HUD {
     this.lists = { mine: [], top: FEATURED.map((name) => ({ name })) };
     this.recents = this.loadRecents();
     this.tips = new Tips(() => this.bar, () => { remember('cw_tips'); this.showGoal(); });
+    this.toasts = []; // waiting to be shown
     this.checked = {}; // world name -> true if nobody has used it
     this.wire();
   }
@@ -125,7 +126,7 @@ export class HUD {
   }
   // The screens outside a world: only one shows at a time.
   only(id) { for (const other of ['title', 'waiting', 'login-overlay', 'world-menu', 'hud']) show(other, other === id); if (id !== 'hud') { hideGoing(); this.hideSign(); } }
-  clearToasts() { $('toasts').replaceChildren(); } // old news must not cover the window that opens; the chat keeps it
+  clearToasts() { this.toasts = []; $('toasts').replaceChildren(); } // old news must not cover the window that opens; the chat keeps it
   leaveScreens() { this.clearToasts(); closeDialogs(); this.closePanel(); this.closeDrawer(); }
   showTitle() { this.leaveScreens(); this.only('title'); }
   showLogin(mode = remembered('cw_known') ? 'login' : 'register') {
@@ -263,10 +264,18 @@ export class HUD {
   }
   showProfile() {
     const me = this.profile, lv = me.level || 1, gems = me.gems.toLocaleString('en');
-    $('stat-gems').textContent = gems; $('btn-store').setAttribute('aria-label', `${gems} gems, open the Store`);
+    this.rollGems(me.gems); $('btn-store').setAttribute('aria-label', `${gems} gems, open the Store`);
     $('hp-name').textContent = $('wm-name').textContent = me.name;
     $('wm-level').textContent = `Lv ${lv}`; this.showLevel();
     $('wm-gems').replaceChildren(gem(26), gems);
+  }
+  // The number of gems counts up or down to what it is now.
+  rollGems(to) {
+    const from = this._gems ?? to, el = $('stat-gems'), start = performance.now(), run = (this._gemRun = (this._gemRun || 0) + 1);
+    if (from === to || calm.matches || !visible('hud')) { this._gems = to; el.textContent = to.toLocaleString('en'); return; }
+    const icon = $('btn-store').querySelector('img'); if (to > from && icon.animate) icon.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.4) rotate(-8deg)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' });
+    const step = (now) => { if (run !== this._gemRun) return; const k = Math.min(1, Math.max(0, (now - start) / 450)); this._gems = Math.round(from + (to - from) * (1 - (1 - k) ** 3)); el.textContent = this._gems.toLocaleString('en'); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
   }
   setWorld(info) {
     this.world = info;
@@ -292,10 +301,21 @@ export class HUD {
   }
   addSystem(text) { this.pushLine(h('div.line.sys', null, text)); this.toast(text); }
   pushLine(line) { const log = $('chatlog'); log.append(line); while (log.children.length > 60) log.firstChild.remove(); log.classList.toggle('more', log.scrollHeight > log.clientHeight); log.scrollTop = log.scrollHeight; }
+  // Messages wait their turn, so they never pile up over the player.
   toast(text, icon) {
-    const all = $('toasts'), t = h('div.toast', null, icon && art(icon, 28), text);
-    all.append(t); while (all.children.length > 4) all.firstChild.remove();
-    setTimeout(() => t.remove(), 3200);
+    if (this.toasts.some((t) => t.text === text)) return;
+    this.toasts.push({ text, icon }); if (this.toasts.length > 6) this.toasts.shift(); this.nextToast();
+  }
+  nextToast() {
+    const all = $('toasts'), room = this.tips.on || innerHeight < 480 ? 1 : innerWidth < 700 ? 2 : 3;
+    while (this.toasts.length && all.children.length < room) {
+      const { text, icon } = this.toasts.shift(), t = h('div.toast', null, icon && art(icon, 28), h('span', null, text)); all.append(t);
+      setTimeout(() => t.classList.add('leaving'), Math.min(6000, 2600 + text.length * 22) / (this.toasts.length > 2 ? 2 : 1));
+      setTimeout(() => { t.remove(); this.nextToast(); }, Math.min(6000, 2600 + text.length * 22) / (this.toasts.length > 2 ? 2 : 1) + 220);
+    }
+  }
+  levelUp(level) {
+    const banner = h('div.level-up', { role: 'status' }, h('span', null, 'Level up!'), h('b', null, String(level))); $('hud').querySelector('.level-up')?.remove(); $('hud').append(banner); setTimeout(() => banner.remove(), 2600);
   }
   openChat() { if (document.body.classList.contains('touch')) $('chatinput').placeholder = 'Say something'; $('chat').classList.add('open'); $('chatinput').focus(); }
   closeChat() { $('chat').classList.remove('open'); $('chatinput').blur(); }
@@ -403,7 +423,7 @@ export class HUD {
 
   // ---------- Store / Craft / Wardrobe ----------
   get panelOpen() { return !!this.panel || dialogOpen(); }
-  openPanel(type) { this.clearToasts(); this.closeDrawer(); this.panel = type; show('panel', true); this.renderPanel(); $('panel').focus({ preventScroll: true }); }
+  openPanel(type) { this.clearToasts(); this.closeDrawer(); const fresh = !this.panel; this.panel = type; show('panel', true); this.renderPanel(); if (fresh) { $('panel').classList.add('opening'); setTimeout(() => $('panel').classList.remove('opening'), 260); } $('panel').focus({ preventScroll: true }); }
   closePanel() { if (!this.panel) return; this.panel = null; show('panel', false); $('panel').replaceChildren(); }
   togglePanel(type) { if (this.panel === type) this.closePanel(); else this.openPanel(type); }
   // keepScroll: the same screen again with new numbers
