@@ -1144,7 +1144,8 @@ function setGhost(ws, on) {
 }
 
 // --- accounts ------------------------------------------------------------
-const loginLimit = new KeyedLimiter(20 / 600, 20);          // tries per address: 20, then one every 30 s
+const LOGIN_TRIES = Number(process.env.LOGIN_TRIES) || 20;
+const loginLimit = new KeyedLimiter(20 / 600, LOGIN_TRIES); // tries per address: 20, then one every 30 s
 const accountLimit = new KeyedLimiter(8 / 600, 8);          // tries per address on one account
 const registerLimit = new KeyedLimiter(REGISTER_PER_HOUR / 3600, REGISTER_PER_HOUR);
 const adminLimit = new KeyedLimiter(5 / 3600, 5);

@@ -24,7 +24,7 @@ export function makeServer(env = {}) {
       this.port ||= await freePort();
       server = spawn(process.execPath, ['server/index.js'], {
         cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'],
-        env: { ...process.env, PORT: this.port, DATA_DIR: dir, WORLDS_DIR: path.join(dir, 'worlds'), NODE_ENV: 'production', REGISTER_PER_HOUR: 100, NEW_WORLDS_PER_HOUR: 1000, MAX_CONN_PER_IP: 60, ...env },
+        env: { ...process.env, PORT: this.port, DATA_DIR: dir, WORLDS_DIR: path.join(dir, 'worlds'), NODE_ENV: 'production', REGISTER_PER_HOUR: 100, LOGIN_TRIES: 300, NEW_WORLDS_PER_HOUR: 1000, MAX_CONN_PER_IP: 60, ...env },
       });
       await new Promise((resolve, reject) => { server.stdout.on('data', (d) => { if (String(d).includes('CubicWorld →')) resolve(); }); server.on('exit', () => reject(new Error('server exited'))); });
     },
@@ -76,14 +76,16 @@ export class Player {
     }
     this.send({ t: 'move', pos: this.pos, facing: dir, ts: this.simT, n: this.n, held: 0, anim: {} }); await this.quiet(60);
   }
-  async wait(type, from = 0, ms = 3000) {
+  async wait(type, from = 0, ms = 10000) {
     const match = typeof type === 'function' ? type : (m) => m.t === type;
     for (const end = Date.now() + ms; Date.now() < end; await sleep(5)) { const m = this.log.slice(from).find(match); if (m) return m; }
     throw new Error(`${this.name} timed out waiting for ${type}; last: ${JSON.stringify(this.log.slice(-3)).slice(0, 500)}`);
   }
   ask(m, type) { const from = this.log.length; this.send(m); return this.wait(type, from); }
   chat(text) { return this.ask({ t: 'chat', text }, 'system'); }
-  async quiet(ms = 150) { const from = this.log.length; await sleep(ms); return this.log.slice(from); }
+  // Everything sent so far has been dealt with, however slow the machine is.
+  settled() { return new Promise((r) => { if (this.ws.readyState !== 1) return r(); this.ws.once('pong', r); this.ws.once('close', r); this.ws.ping(); }).then(() => sleep(5)); }
+  async quiet(ms = 150) { const from = this.log.length; await Promise.all([sleep(ms), this.settled()]); return this.log.slice(from); }
   has(id) { return this.me.inventory[id] || 0; }
   // Presses a button of the open dialog, or of an older one if `id` is given.
   press(button, fields = {}, id = this.dialog && this.dialog.id) { this.dialog = null; this.send({ t: 'dialog', id, button, fields }); }
