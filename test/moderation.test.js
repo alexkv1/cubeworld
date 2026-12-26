@@ -75,6 +75,8 @@ test('a banned player can’t come straight back with a new account', async () =
   const mod = await staff('Warden', 'mod', 'COURT'), t = await join('Returner', 'COURT');
   const login = async (m) => { const p = new Player(); p.log = []; p.name = m.name; p.ws = new (t.ws.constructor)(`ws://127.0.0.1:${server.port}`); p.ws.on('message', (d) => p.log.push(JSON.parse(d))); await new Promise((r) => p.ws.on('open', r)); const a = await p.ask({ t: 'login', password: 'correct horse', ...m }, 'auth'); p.ws.close(); return a; };
   assert.match((await login({ mode: 'register', name: 'Easy', password: 'Password1' })).error, /Too many people use/);
+  await mod.chat('/mute Returner 600'); assert.match((await login({ mode: 'register', name: 'Loud2' })).error, /New accounts/); // nor around a mute
+  await mod.chat('/unmute Returner'); assert.equal((await login({ mode: 'register', name: 'Loud3' })).error, undefined);
   await mod.chat('/ban Returner 5 being rude'); await t.wait('kicked');
   assert.match((await login({ mode: 'login', name: 'Returner' })).error, /banned/);
   assert.match((await login({ mode: 'register', name: 'Returner2' })).error, /New accounts/);
