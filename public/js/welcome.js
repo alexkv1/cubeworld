@@ -112,17 +112,17 @@ export function showWay(next) {
   $('goal').classList.toggle('in-lobby', way.left > 0);
 }
 let shownGoal = '', shownAt = -1, folded = false;
-export function showGoal(goal, onOpen) {
-  const box = $('goal'), key = JSON.stringify(goal); box.classList.toggle('hidden', !goal);
+export function showGoal(goal, onOpen, guest) {
+  const box = $('goal'), key = JSON.stringify([goal, guest]); box.classList.toggle('hidden', !goal);
   if (!goal || key === shownGoal) return;
   const small = matchMedia('(max-width: 700px), (max-height: 480px)').matches;
   if (small && goal.at !== shownAt) folded = true;
   shownGoal = key; shownAt = goal.at;
-  const { icon, title, text, open, outside } = GOALS[goal.at], [n, of] = goal.have || [];
+  const { icon, title, text, open, outside } = guest && GOALS[goal.at].owns ? { ...GOALS[goal.at], text: 'Make a free account first, so that the lock and all you have stay yours.', open: 'account', outside: false } : GOALS[goal.at], [n, of] = goal.have || [];
   const top = h('button.top', { 'aria-expanded': String(!folded), onclick: () => { folded = !folded; box.classList.toggle('folded', folded); top.setAttribute('aria-expanded', String(!folded)); } },
     art(icon, 30), h('span.what', null, title), h('span.at' + (goal.at ? '' : '.way'), null, !goal.at ? wayText() : goal.have ? `${n} / ${of}` : `${goal.at + 1} of ${GOALS.length}`), svg('down', 16));
   box.classList.toggle('folded', folded);
-  box.replaceChildren(top, h('div.more', null, outside && goal.at > 0 && h('p.first', null, 'First leave the lobby: ', h('b.way', null, wayText()), '.'), h('p', null, text), open && h('button.cw-btn.go', { onclick: () => onOpen(open) }, open === 'shop' ? 'Open the Store' : 'Open Craft')));
+  box.replaceChildren(top, h('div.more', null, outside && goal.at > 0 && h('p.first', null, 'First leave the lobby: ', h('b.way', null, wayText()), '.'), h('p', null, text), open && h('button.cw-btn.go', { onclick: () => onOpen(open) }, { shop: 'Open the Store', craft: 'Open Craft', account: 'Save my progress' }[open])));
 }
 
 // ---------- a world nobody has used before ----------
@@ -130,6 +130,13 @@ export function showFresh(world, hasLock, onLock) {
   const box = $('fresh'), hide = () => box.classList.add('hidden');
   box.replaceChildren(art(WORLD_LOCK, 52), h('div', null, h('h2', null, `${world} is brand new!`), h('p', null, 'Anyone can build here until you place a lock.')),
     h('button.cw-btn.go', { onclick: () => { hide(); onLock(); } }, hasLock ? 'Hold my lock' : [gem(20), 'Get one']), closeButton(hide));
+  box.classList.remove('hidden');
+}
+// A guest is getting somewhere: the same card asks them to keep it.
+export function showSave(level, onSave) {
+  const box = $('fresh'), hide = () => box.classList.add('hidden');
+  box.replaceChildren(art(WORLD_LOCK, 52), h('div', null, h('h2', null, `Level ${level}, well done!`), h('p', null, 'You’re a guest. Make a free account so you don’t lose it.')),
+    h('button.cw-btn.go', { onclick: () => { hide(); onSave(); } }, 'Save'), closeButton(hide));
   box.classList.remove('hidden');
 }
 export function hideFresh() { $('fresh').classList.add('hidden'); }

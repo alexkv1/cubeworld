@@ -22,8 +22,9 @@
     <div class="title-go">
       <button id="title-play" class="cw-btn main">PLAY</button>
       <button id="title-login" class="cw-btn">I already have an account</button>
+      <div id="title-told" role="alert"></div>
     </div>
-    <p class="title-foot">Plays right here in your browser, on a computer or a phone.</p>
+    <p class="title-foot">No account needed. Start as a guest, and save your progress whenever you like.</p>
   </main>
 
   <!-- Signing in, or the game can't be reached -->
@@ -64,6 +65,10 @@
         <button id="wm-logout" class="cw-btn icon" aria-label="Log out" title="Log out"></button>
       </div>
       <div id="wm-told" class="hidden" role="status"></div>
+      <section id="wm-save" class="hidden" aria-label="Save your progress">
+        <div><h2>You’re playing as a guest</h2><p>Make a free account to keep everything you have, and to play on any device.</p></div>
+        <button type="button" id="wm-claim" class="cw-btn go">Save my progress</button>
+      </section>
       <section id="wm-wild" aria-labelledby="wm-wild-name">
         <canvas id="wm-scene" aria-hidden="true"></canvas>
         <div class="under">
@@ -90,6 +95,7 @@
         <div id="hp-name" class="name"></div>
         <div id="hp-xp" class="cw-bar" role="img"><i id="hp-xpfill"></i><span id="hp-level">Lv 1</span></div>
       </div>
+      <button id="btn-save" class="cw-btn go hidden" title="Make a free account to keep your progress">Save</button>
     </div>
 
     <div id="hud-world" class="plate">

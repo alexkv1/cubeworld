@@ -21,11 +21,13 @@ import { wearNew,
   register, loadProfile, passwordMatches, passwordProblem, setPassword, BusyError,
   createSession, sessionValid, endSession, safeName, save, addItem, removeItem, hasItem,
   addGems, spendGems, roleRank, ROLES, canHold, slotsOf,
+  knownName, newGuest, claim, accountProblem, renewSession, forgetOldGuests,
 } from './profiles.js';
 import { countryName } from './geo/country.js';
 import { lockAt, allowedAt, barredFrom, wallsFor, lockArea, lockInWay, nearDoor, LOCK_GAP } from '../shared/access.js';
 import { START, safeArea, isSafe, inLobby, NO_LOCKS } from './start.js';
 import { WORLDS_DIR, DATA_DIR, readJson, isSaved, setAside, writeFileSoon, writeAllNow } from './storage.js';
+import { isGuest } from '../shared/guests.js';
 import { getBan, getMute, ban, unban, mute, unmute, closeNetwork, newAccountsBlocked } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
@@ -33,6 +35,7 @@ import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre } from '../sha
 import { recycleValue } from '../shared/economy.js';
 import { makeFeatures } from './features/index.js';
 import { THINGS } from './features/bases.js';
+import { OWNED } from './features/blocks.js';
 const CRACK_TTL = 2000; // a crack resets if nobody hits the block for 2s (Growtopia)
 function playerPower(ws) { const t = ws.profile && ws.profile.equipped && ws.profile.equipped.tool; const d = t && getItem(t); return d && d.power ? d.power : 1; }
 import {
@@ -196,6 +199,14 @@ function broadcast(room, obj, except = null, at = null) {
   for (const c of room.audience(obj, at)) if (c !== except) sendRaw(c, data);
 }
 function sys(ws, text) { send(ws, { t: 'system', text }); }
+// Guests can't own anything or give things away (see shared/guests.js). True if this
+// player is one; they are then asked to make an account. `why` ends "Create an account to…".
+function needsAccount(ws, why) {
+  if (!isGuest(ws.profile.name)) return false;
+  const now = Date.now();
+  if (now - (ws.askedAccountAt || 0) > 1500) { ws.askedAccountAt = now; send(ws, { t: 'needaccount', why }); }
+  return true;
+}
 // For refusals that a held mouse button would repeat many times a second.
 function notice(ws, text) {
   const now = Date.now();
@@ -589,6 +600,8 @@ function handlePlace(ws, x, y, item, layer) {
   }
 
   const special = layer === 'fg' ? blockSpecial(item) : null;
+  if ((special === 'worldlock' || special === 'lock') && needsAccount(ws, 'lock a place of your own')) return;
+  if (OWNED.has(special) && needsAccount(ws, 'place things that belong to you')) return;
   if ((special === 'worldlock' || special === 'lock') && w.name === START && !isStaff(ws.profile)) { notice(ws, 'START belongs to everyone, so locks don’t work here.'); return; }
   if (w.open && layer === 'fg') {
     const no = special === 'worldlock' ? 'The wilderness belongs to everyone. Use a Small, Big or Huge Lock here, or make a world of your own.'
@@ -814,7 +827,7 @@ function handleConvert(ws, item) {
 
 function handleDrop(ws, item, count) {
   const room = ws.roomRef; if (!room) return;
-  const def = getItem(item); if (!def) return;
+  const def = getItem(item); if (!def || needsAccount(ws, 'drop items for other players')) return;
   const have = ws.profile.inventory[item] || 0;
   count = Math.max(1, Math.min(have, count | 0 || 1));
   const x = ws.player.pos[0] + ws.player.facing * 0.6, y = ws.player.pos[1] - 0.3;
@@ -897,6 +910,7 @@ function handleChat(ws, text) {
   for (const c of room.audience(line, ws)) if (features.hears(c, ws.profile.name)) send(c, line);
 }
 
+const GUEST_NOT_YET = (name) => `${name} is a guest. They need an account first.`;
 function handleCommand(ws, line) {
   const parts = line.trim().split(/\s+/);
   const cmd = (parts[0] || '').toLowerCase();
@@ -938,6 +952,7 @@ function handleCommand(ws, line) {
       if (sub === 'add' && who) {
         const profile = findProfile(who); // only real accounts, spelled the way they are
         if (!profile) { sys(`There is no player called ${who}.`); break; }
+        if (isGuest(profile.name)) { sys(GUEST_NOT_YET(profile.name)); break; }
         if (w.access.length >= 50) { sys('The access list is full (50 players).'); break; }
         if (!w.access.includes(profile.name)) w.access.push(profile.name);
         broadcast(room, { t: 'ownership', owner: w.owner, access: w.access, isPublic: w.isPublic });
@@ -959,6 +974,7 @@ function handleCommand(ws, line) {
       break;
     }
     case 'pay': {
+      if (needsAccount(ws, 'send gems to other players')) break;
       const target = findByName(parts[1]); const amt = parseInt(parts[2], 10);
       if (!target || !(amt > 0)) { sys('Usage: /pay <name> <amount>'); break; }
       if (target === ws) { sys('You can’t pay yourself.'); break; }
@@ -968,6 +984,7 @@ function handleCommand(ws, line) {
       break;
     }
     case 'admin': {
+      if (needsAccount(ws, 'become an admin')) break;
       if (!adminLimit.take(ws.ip)) { sys('Too many tries. Wait a while.'); break; }
       const given = crypto.createHash('sha256').update(String(parts[1] || '')).digest();
       if (crypto.timingSafeEqual(given, crypto.createHash('sha256').update(ADMIN_CODE).digest())) {
@@ -1060,6 +1077,7 @@ function handleCommand(ws, line) {
     case 'setrole': {
       if (roleRank(p.role) < ROLES.admin) { sys('No permission.'); break; }
       const target = findByName(parts[1]); const role = parts[2];
+      if (target && isGuest(target.profile.name)) { sys(GUEST_NOT_YET(target.profile.name)); break; }
       if (!target || !Object.hasOwn(ROLES, role)) { sys('Usage: /setrole <name> <player|mod|admin>'); break; }
       target.profile.role = role; sendMe(target);
       if (target.player.ghost && roleRank(role) < ROLES.mod) setGhost(target, false); saveProfile(target.profile);
@@ -1071,6 +1089,7 @@ function handleCommand(ws, line) {
       if (roleRank(p.role) < ROLES.admin) { sys('No permission.'); break; }
       const profile = findProfile(parts[1]);
       if (!profile) { sys('Usage: /resetpw <name>'); break; }
+      if (isGuest(profile.name)) { sys(GUEST_NOT_YET(profile.name)); break; }
       if (profile === p) { sys('Use the ⚙ button in the World Menu for your own password.'); break; }
       if (!outranks(profile)) break;
       const temporary = crypto.randomBytes(9).toString('base64url');
@@ -1190,12 +1209,14 @@ async function changePassword(name, password) {
   return profile;
 }
 
-// m: { mode: 'login' | 'register', name, password } or { mode: 'resume', name, token }
+// A guest can't take the last places from people with an account.
+const MAX_WITH_GUESTS = Math.ceil(MAX_PLAYERS * 0.9);
+// m: { mode: 'login' | 'register', name, password }, { mode: 'resume', name, token } or { mode: 'guest' }
 async function handleLogin(ws, m) {
   if (ws.profile || ws.authBusy) return;
   const fail = (error, expired = false) => send(ws, { t: 'auth', ok: false, error, expired });
-  if (typeof m.name !== 'string') { fail('Wrong name or password.'); return; } // turning an object into text can throw
-  const name = safeName(m.name);
+  if (m.mode !== 'guest' && typeof m.name !== 'string') { fail('Wrong name or password.'); return; } // turning an object into text can throw
+  const name = m.mode === 'guest' ? '' : m.mode === 'resume' ? knownName(m.name) : safeName(m.name);
   ws.authBusy = true;
   try {
     if (!online.has(name.toLowerCase()) && online.size >= MAX_PLAYERS) { fail('The server is full right now. Try again in a moment.'); return; }
@@ -1208,6 +1229,17 @@ async function handleLogin(ws, m) {
         fail('Please log in again.', true); return;
       }
       signIn(ws, profile.name, m.token);
+      return;
+    }
+
+    // One limit for both: a guest is a new player, and becoming an account later is free.
+    if (m.mode === 'guest') {
+      if (online.size >= MAX_WITH_GUESTS) { fail('The server is almost full, so there is no room for new guests. Try again in a moment.'); return; }
+      if (newAccountsBlocked(ws.ip)) { fail('New players can’t start from your network right now. Try again later, or log in.'); return; }
+      if (!registerLimit.take(ws.ip)) { fail('Too many new players from your network. Try again later, or log in.'); return; }
+      const profile = newGuest(); save(profile);
+      console.log(`[guest] ${profile.name} (${ws.ip})`);
+      signIn(ws, profile.name);
       return;
     }
 
@@ -1247,11 +1279,38 @@ function signIn(ws, name, token = null) {
   if (previous) disconnect(previous, 4001, 'You signed in somewhere else.');
   ws.profile = profile;
   online.set(profile.name.toLowerCase(), ws);
-  if (!token) { token = createSession(profile); saveProfile(profile); }
+  if (!token) { token = createSession(profile); saveProfile(profile); } else if (isGuest(name)) renewSession(profile, token);
   ws.sessionToken = token;
   ws.shownLook = JSON.stringify(profile.equipped);
   send(ws, { t: 'auth', ok: true, name: profile.name, token, version: VERSION });
   sendMe(ws);
+}
+
+// A guest makes an account and keeps everything. They stay where they are.
+// m: { name, password }
+async function handleClaim(ws, m) {
+  const fail = (error) => send(ws, { t: 'claim', ok: false, error });
+  const profile = ws.profile, guest = profile.name, name = typeof m.name === 'string' ? m.name : '';
+  if (ws.authBusy || !isGuest(guest)) return;
+  ws.authBusy = true;
+  try {
+    const problem = accountProblem(name, m.password); // before it counts as a try
+    if (problem) { fail(problem); return; }
+    if (!accountLimit.take(`${ws.ip}|${guest}`)) { fail('Too many tries. Wait a minute and try again.'); return; }
+    const res = await claim(profile, name, m.password, { firstIsAdmin: !PRODUCTION, present: () => ws.profile === profile && ws.readyState === ws.OPEN });
+    if (res.error) { fail(res.error); return; }
+    online.delete(guest.toLowerCase()); online.set(name.toLowerCase(), ws);
+    const muted = getMute(guest); if (muted) { const left = (muted.until - Date.now()) / 1000; unmute(guest); mute(name, left, muted.by); closeNetwork(ws.ip, name, left); } // so that /unmute with the new name ends all of it
+    ws.sessionToken = createSession(profile); saveProfile(profile);
+    console.log(`[register] ${name}, until now ${guest} (${ws.ip})`);
+    send(ws, { t: 'claim', ok: true, name, token: ws.sessionToken });
+    if (ws.roomRef) broadcast(ws.roomRef, { t: 'appearance', id: ws.player.id, name, role: profile.role }, ws, ws);
+    features.claimedAccount(ws, guest);
+    sendMe(ws);
+  } catch (e) {
+    if (e instanceof BusyError) fail('Lots of people are logging in. Try again in a few seconds.');
+    else { console.error('[claim]', e); fail('Something went wrong. Please try again.'); }
+  } finally { ws.authBusy = false; }
 }
 
 // m: { old, password }
@@ -1336,7 +1395,7 @@ function sendMoves() {
 // --- features (server/features/) -------------------------------------------
 const features = makeFeatures({
   send, broadcast, find: findByName, findProfile, online: () => [...online.values()], rooms, enterWorld, leaveRoom, teleport, travel, knock: (ws) => knock(ws.player.motion, ws.player.pos),
-  near: inReach, barredAt, canBuildAt, lockedText, outranks: (a, b) => roleRank(a.role) > roleRank(b.role), country: (ws) => countryName(ws.ip), bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
+  needsAccount, near: inReach, barredAt, canBuildAt, lockedText, outranks: (a, b) => roleRank(a.role) > roleRank(b.role), country: (ws) => countryName(ws.ip), bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
 });
 
 const OpenRoom = makeOpenRoom({ Room, send, sendRaw, saveProfile: save, snapshot: playerSnapshot, treeView, tilesIn: features.publicTiles, mobsIn: features.mobsIn });
@@ -1348,6 +1407,7 @@ const HANDLERS = {
   exit: (ws) => { leaveRoom(ws); send(ws, { t: 'exited' }); },
   logout: (ws) => { endSession(ws.profile, ws.sessionToken); signOut(ws); },
   password: handlePasswordChange,
+  claim: handleClaim,
   move: handleMove,
   hit: (ws, m) => handleHit(ws, m.x | 0, m.y | 0, m.layer),
   break: (ws, m) => handleBreak(ws, m.x | 0, m.y | 0),
@@ -1477,6 +1537,9 @@ every(15000, 'keepalive', () => {
     ws.isAlive = false; try { ws.ping(); } catch {}
   }
 });
+
+const tidyGuests = () => forgetOldGuests().then((n) => { if (n) console.log(`[guest] forgot ${n} who did not come back`); }).catch((e) => console.error('[guest] tidying up:', e.message));
+every(6 * 3600e3, 'guests', tidyGuests); setTimeout(tidyGuests, 60000).unref();
 
 every(10000, 'autosave', () => {
   for (const room of rooms.values()) if (room.dirty) room.save();

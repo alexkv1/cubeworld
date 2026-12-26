@@ -1,6 +1,6 @@
 // Runs in its own thread and talks to MySQL, see db.js.
 //
-// Every record is one JSON document: players, worlds, wilderness (one row for each strip
+// Every record is one JSON document: players, guests (who have no account yet), worlds, wilderness (one row for each strip
 // of 32 tiles that somebody changed) and server (guilds, bans and the like). The other
 // columns are worked out from it by MySQL, for people who look around in the database.
 import fs from 'node:fs';
@@ -18,13 +18,15 @@ const from = (type, field) => `${type} AS (NULLIF(data->>'$.${field}', 'null')) 
 const changed = 'changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP';
 const TABLES = {
   players: ['name', `name VARCHAR(16) PRIMARY KEY, data JSON NOT NULL, role ${from('VARCHAR(10)', 'role')}, gems ${from('BIGINT', 'gems')}, xp ${from('BIGINT', 'xp')}, ${changed}`],
+  guests: ['name', `name VARCHAR(16) PRIMARY KEY, data JSON NOT NULL, xp ${from('BIGINT', 'xp')}, ${changed}`],
   worlds: ['name', `name VARCHAR(24) PRIMARY KEY, data JSON NOT NULL, owner ${from('VARCHAR(16)', 'owner')}, ${changed}`],
   wilderness: ['part', `part INT PRIMARY KEY, data JSON NOT NULL, ${changed}`],
   server: ['name', `name VARCHAR(40) PRIMARY KEY, data JSON NOT NULL, ${changed}`],
 };
 const DAMAGED = `CREATE TABLE IF NOT EXISTS damaged (id INT AUTO_INCREMENT PRIMARY KEY, kind VARCHAR(20) NOT NULL, name VARCHAR(40) NOT NULL, data JSON NOT NULL, ${changed})`;
 const STEPS = [
-  [...Object.entries(TABLES).map(([name, [, columns]]) => `CREATE TABLE IF NOT EXISTS ${name} (${columns})`), DAMAGED],
+  [...Object.entries(TABLES).filter(([name]) => name !== 'guests').map(([name, [, columns]]) => `CREATE TABLE IF NOT EXISTS ${name} (${columns})`), DAMAGED],
+  [`CREATE TABLE IF NOT EXISTS guests (${TABLES.guests[1]})`],
 ];
 async function updateTables(c) {
   await c.query('CREATE TABLE IF NOT EXISTS steps (step INT PRIMARY KEY, done_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)');
@@ -92,6 +94,7 @@ function savedFiles() {
     for (const f of fs.readdirSync(dir, { withFileTypes: true })) if (f.isFile() && f.name.endsWith('.json') && ok(f.name.slice(0, -5))) list.push([table, f.name.slice(0, -5), path.join(dir, f.name)]);
   };
   add('server', settings.dataDir, (n) => n !== 'package'); add('players', path.join(settings.dataDir, 'players'), (n) => /^\w{1,16}$/.test(n));
+  add('guests', path.join(settings.dataDir, 'guests'), (n) => /^guest-\d{6}$/.test(n));
   add('worlds', settings.worldsDir, (n) => /^[A-Z0-9]{1,24}$/.test(n)); add('wilderness', path.join(settings.worldsDir, 'open'), (n) => /^-?\d+$/.test(n));
   return list;
 }
@@ -141,6 +144,13 @@ const work = {
     await c.query(`DELETE FROM ${table} WHERE ${TABLES[table][0]} = ?`, [key]);
   }),
   write,
+  // all or nothing: a player must never be in both places, or in neither
+  move: ({ from: [table, key], to }) => inOneGo(async (c) => { await store(c, [to]); await c.query(`DELETE FROM ${table} WHERE ${TABLES[table][0]} = ?`, [key]); }),
+  async forgetGuests(days) {
+    const c = await writer();
+    const [done] = await c.query('DELETE FROM guests WHERE changed_at < NOW() - INTERVAL ? DAY OR (COALESCE(xp, 0) = 0 AND changed_at < NOW() - INTERVAL 1 DAY)', [days]);
+    return done.affectedRows;
+  },
 };
 // Writes wait for each other, so an older one can never end up over a newer one.
 let last = Promise.resolve();

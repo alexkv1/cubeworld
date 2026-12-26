@@ -15,6 +15,7 @@ import { drawBackdrop } from '/js/backdrop.js';
 import { Net, savedSession } from '/js/net.js';
 import { HUD } from '/js/ui.js';
 import { Features } from '/js/features.js';
+import { isGuest } from '/shared/guests.js';
 import { hitsToBreak, getItem, isSeedId, FIST, WRENCH } from '/shared/items.js';
 import { getBlockDef, isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
 import { allowedAt, barredFrom, wallsFor, inside, lockArea, lockInWay, nearDoor } from '/shared/access.js';
@@ -42,7 +43,9 @@ class Game {
     this.net = new Net();
     this.hud = new HUD({
       onLogin: (mode, n, p) => this.login(mode, n, p),
-      onLogout: () => this.logout(),
+      onGuest: () => { this.hud.titleTold('', true); this.credentials = { mode: 'guest' }; this.connect(); },
+      onClaim: (name, password) => this.net.send({ t: 'claim', name, password }),
+      onLogout: (after) => this.logout(after),
       onPassword: (old, password) => this.net.send({ t: 'password', old, password }),
       onChat: (t) => this.net.send({ t: 'chat', text: t }),
       onBuy: (id, qty) => this.net.send({ t: 'buy', item: id, qty }),
@@ -133,11 +136,13 @@ class Game {
     const back = this.offline;
     this.setOffline(false);
     if (!m.ok) {
+      const guest = this.credentials ? this.credentials.mode === 'guest' : isGuest(this.session?.name);
       if (m.expired) { this.session = null; savedSession.clear(); }
+      if (guest) { this.signedOut(); this.hud.titleTold(m.expired ? 'This guest is no longer here. Guests are kept for 30 days after their last visit.' : m.error); return; }
       this.signedOut(m.error || 'Login failed.');
       return;
     }
-    const isNew = this.credentials?.mode === 'register';
+    const isNew = ['register', 'guest'].includes(this.credentials?.mode);
     this.authed = true; this.credentials = null; this._idSet = false;
     this.net.settled();
     this.myName = m.name;
@@ -156,7 +161,8 @@ class Game {
     }
     if (this.authed) { this.net.retry(); this.setOffline(true); return; }
     if (this.session && !this.credentials) { this.hud.showWaiting('lost', this.session.name); this.net.retry(); return; }
-    if (this.credentials) this.hud.loginError('Can’t reach the server. Check your connection and try again.');
+    if (this.credentials?.mode === 'guest') this.hud.titleTold('Can’t reach the server. Check your connection and try again.');
+    else if (this.credentials) this.hud.loginError('Can’t reach the server. Check your connection and try again.');
   }
   // The world stays on screen but frozen until the connection is back.
   setOffline(on) {
@@ -177,11 +183,19 @@ class Game {
     this.setOffline(false);
     if (message) { this.hud.showLogin(); this.hud.loginError(message); } else this.hud.showTitle();
   }
-  logout() {
+  // A guest who logs out loses everything, so ask first. after(): once they are out.
+  logout(after, sure = false) {
+    const { name } = this.session || savedSession.get() || {};
+    if (isGuest(name) && !sure) {
+      const stay = () => { if (this.offline) { this.hud.hideConnection(); this.setOffline(true); } else if (!this.authed) this.resume(); };
+      this.hud.askLeave(this.authed && !this.offline, () => this.logout(after, true), stay);
+      return;
+    }
     this.net.send({ t: 'logout' });
     this.net.close();
     savedSession.clear();
     this.signedOut();
+    if (after) after();
   }
 
   // ---------- events ----------
@@ -410,6 +424,15 @@ class Game {
         this.onAuth(m);
         break;
       case 'kicked': this.kicked = m.reason; break;
+      case 'needaccount': this.stopPrimary(); this.keys.clear(); this.hud.openClaim(m.why); break;
+      case 'claim':
+        if (m.ok) {
+          this.hud.renamed(this.myName, m.name);
+          this.myName = m.name; this.session = { name: m.name, token: m.token }; savedSession.set(this.session);
+          this._idSet = false; // the profile that follows has the new name
+        }
+        this.hud.claimResult(m);
+        break;
       case 'password':
         if (m.ok) { this.session.token = m.token; savedSession.set(this.session); }
         this.hud.passwordResult(m);
