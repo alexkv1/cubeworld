@@ -57,7 +57,7 @@ export function makeFeatures(core) {
   g.track = (ws, stat, n = 1) => { g.progress.track(ws, stat, n); g.guilds.track(ws, stat, n); };
 
   g.menu = (ws, what) => {
-    const fn = { friends: g.social.friends, quests: g.progress.openQuests, achievements: g.progress.openAchievements, tokens: g.progress.openTokens, backpack: g.progress.openBackpack, guild: g.guilds.open, event: g.events.open, me: (w) => g.social.card(w, w), world: (w) => w.roomRef && (w.roomRef.world.open ? g.bases.open(w) : g.worlds.worldLock(w)) }[what];
+    const fn = { __proto__: null, friends: g.social.friends, quests: g.progress.openQuests, achievements: g.progress.openAchievements, tokens: g.progress.openTokens, backpack: g.progress.openBackpack, guild: g.guilds.open, event: g.events.open, me: (w) => g.social.card(w, w), world: (w) => w.roomRef && (w.roomRef.world.open ? g.bases.open(w) : g.worlds.worldLock(w)) }[what];
     if (fn) fn(ws);
   };
 

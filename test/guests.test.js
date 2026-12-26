@@ -74,7 +74,7 @@ test('a guest can own nothing and hand over nothing', async () => {
 
 test('names: taken, bad and reserved ones are refused, and one name goes to one player', async () => {
   const [a, b] = [await guest('NAMES'), await guest('NAMES')], taken = await Player.join(server, 'Firstcome');
-  for (const [name, password, why] of [['FIRSTCOME', 'correct horse', /taken/], ['x', 'correct horse', /2–16/], ['Guest-123456', 'correct horse', /2–16/], ['constructor', 'correct horse', /reserved/], ['Fine', 'short', /at least 8/], ['Longenough', 'longenough', /can’t be/], [{}, 'correct horse', /2–16/], ['Fine', { length: 9 }, /at least 8/]]) {
+  for (const [name, password, why] of [['FIRSTCOME', 'correct horse', /taken/], ['x', 'correct horse', /2–16/], ['Guest-123456', 'correct horse', /2–16/], ['constructor', 'correct horse', /reserved/], ['Fine', 'short', /at least 8/], ['Longenough', 'longenough', /can’t be/], [{}, 'correct horse', /2–16/], [{ toString: 1 }, 'correct horse', /2–16/], ['Fine', { length: 9 }, /at least 8/]]) {
     await sleep(1500); const r = await claim(a, name, password); assert.equal(r.ok, false); assert.match(r.error, why);
   }
   await sleep(1500);

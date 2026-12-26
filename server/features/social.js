@@ -134,7 +134,7 @@ export function makeSocial(g) {
 
   function command(ws, cmd, parts, rest) {
     const who = parts[1];
-    if (EMOTES[cmd]) { if (ws.roomRef && !g.tooFast(ws, 'emote', 5, 5000)) g.broadcast(ws.roomRef, { t: 'emote', id: ws.player.id, icon: EMOTES[cmd] }); return true; }
+    if (Object.hasOwn(EMOTES, cmd)) { if (ws.roomRef && !g.tooFast(ws, 'emote', 5, 5000)) g.broadcast(ws.roomRef, { t: 'emote', id: ws.player.id, icon: EMOTES[cmd] }); return true; }
     switch (cmd) {
       case 'emotes': g.say(ws, 'Emotes: ' + Object.keys(EMOTES).map((e) => '/' + e).join(' ')); return true;
       case 'msg': case 'm': case 'w': if (!who || parts.length < 3) g.say(ws, 'Usage: /msg <name> <message>'); else tell(ws, who, parts.slice(2).join(' ')); return true;
