@@ -40,7 +40,7 @@ const KIND = {
   hit: 'hit', place: 'build', plant: 'build', harvest: 'build',
   break: 'use', interact: 'use',
   buy: 'trade', drop: 'trade', convert: 'trade', recycle: 'trade', craft: 'trade', equip: 'trade',
-  dialog: 'trade', use: 'build', wrench: 'use', menu: 'use', worldlist: 'use', worldcheck: 'use', strike: 'use',
+  dialog: 'trade', use: 'build', wrench: 'use', menu: 'use', worldlist: 'use', like: 'use', worldcheck: 'use', strike: 'use',
   chat: 'chat', claim: 'travel', enter: 'travel', respawn: 'travel',
 };
 

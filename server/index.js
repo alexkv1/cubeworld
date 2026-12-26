@@ -578,7 +578,7 @@ function uproot(ws, tree) {
   const key = `${x},${y},fg`, cr = room.cracks.get(key) || { blockId: -tree.id, hits: 0, needed: UPROOT_HITS };
   cr.hits++; cr.last = Date.now(); room.cracks.set(key, cr);
   if (cr.hits < UPROOT_HITS) { broadcast(room, { t: 'crack', x, y, layer: 'fg', hits: cr.hits, needed: cr.needed, by: ws.player.id }); return; }
-  room.cracks.delete(key); w.trees.splice(w.trees.indexOf(tree), 1); room.markDirty();
+  room.cracks.delete(key); w.trees.splice(w.trees.indexOf(tree), 1); features.garden.gone(ws, tree); room.markDirty();
   broadcast(room, { t: 'crack_reset', x, y, layer: 'fg' }); broadcast(room, { t: 'tree_remove', id: tree.id }, null, x);
 }
 
@@ -698,6 +698,7 @@ function handlePlant(ws, x, y, seed) {
       existing.growSeconds = growSecondsFor(newBlock);
       broadcast(room, { t: 'tree_update', ...treeView(existing) });
       broadcast(room, { t: 'system', text: `✦ ${ws.profile.name} spliced ${getItem(existingSeed).name} + ${getItem(seed).name} → ${getItem(result).name}!` }, null, x);
+      features.garden.planted(ws, existing);
       room.markDirty(); sendMe(ws); gainXp(ws, 15); features.track(ws, 'splice');
     } else {
       send(ws, { t: 'system', text: 'Those two seeds don’t mix. You keep your seed.' });
@@ -712,6 +713,7 @@ function handlePlant(ws, x, y, seed) {
   w.trees.push(tree);
   tree._stage = 0;
   broadcast(room, { t: 'tree_spawn', ...treeView(tree) });
+  features.garden.planted(ws, tree);
   room.markDirty(); sendMe(ws); gainXp(ws, 2); features.track(ws, 'plant');
 }
 
@@ -737,6 +739,7 @@ function handleHarvest(ws, entityId) {
   spawnDrop(room, 'item', tree.blockId, blocks, cx, cy);
   spawnDrop(room, 'item', seedIdFor(tree.blockId), seeds, cx + 0.3, cy);
   spawnDrop(room, 'gem', null, gems, cx - 0.2, cy);
+  features.garden.gone(ws, tree);
   room.markDirty(); gainXp(ws, 6); features.track(ws, 'harvest'); features.grew(ws, tree.blockId); sendMe(ws);
 }
 

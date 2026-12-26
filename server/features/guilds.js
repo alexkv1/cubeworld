@@ -2,14 +2,18 @@
 // membership, so nobody's profile has to change while they are offline.
 import path from 'path';
 import { isGuest } from '../../shared/guests.js';
-import { spendGems } from '../profiles.js';
+import { GUILD_PRIZE } from '../../shared/rewards.js';
+import { addGems, spendGems } from '../profiles.js';
 import { readJson, writeFileSoon } from '../storage.js';
 
 const PRICE = 2000, BASE_MEMBERS = 10, RANKS = ['Member', 'Elder', 'Leader'];
+// The goal of the week, a different one each week: [what, words, for each member].
+const WEEK = 7 * 86400000, FEWEST = 2, MOST = 20;
+const GOALS = [['harvest', 'Harvest trees', 60], ['ore', 'Mine ore', 100], ['slay', 'Defeat monsters', 50], ['fish', 'Catch fish', 15], ['splice', 'Splice seeds', 15]];
 const levelOf = (gd) => Math.floor(Math.sqrt(gd.xp / 500)) + 1;
 const room = (gd) => Math.min(50, BASE_MEMBERS + (levelOf(gd) - 1) * 2);
 
-export function makeGuilds(g, dir) {
+export function makeGuilds(g, dir, now = Date.now) {
   const file = path.join(dir, 'guilds.json');
   let guilds = []; const invites = new Map(); let dirty = false;
   guilds = readJson(file, guilds, true); // a broken file must stop the server, not wipe every guild
@@ -18,6 +22,30 @@ export function makeGuilds(g, dir) {
   const of = (name) => guilds.find((x) => Object.hasOwn(x.members, name)) || null;
   const rank = (gd, name) => gd.members[name] ?? -1;
   const tell = (gd, m) => { for (const c of g.online()) if (Object.hasOwn(gd.members, c.profile.name)) g.send(c, m); };
+
+  // Everyone's share counts together. Whoever did a quarter of one member's part gets the prize.
+  function week(gd) {
+    const id = Math.floor(now() / WEEK), goal = GOALS[id % GOALS.length];
+    if (gd.week?.id !== id) { gd.week = { id, need: goal[2] * Math.min(MOST, Math.max(FEWEST, Object.keys(gd.members).length)), have: 0, by: {} }; touch(); }
+    return { ...gd.week, stat: goal[0], text: goal[1], share: Math.ceil(goal[2] / 4) };
+  }
+  function helped(gd, ws, stat, n) {
+    const w = week(gd), name = ws.profile.name; if (stat !== w.stat || w.have >= w.need) return;
+    gd.week.have = Math.min(w.need, w.have + n); gd.week.by[name] = (Object.hasOwn(w.by, name) ? w.by[name] : 0) + n; touch();
+    if (gd.week.have >= w.need) { gd.xp += 200; tell(gd, { t: 'system', text: `🎉 ${gd.name} reached the goal of the week! Open Guild to collect your reward.` }); }
+  }
+  const mayCollect = (gd, p) => { const w = week(gd); return w.have >= w.need && Object.hasOwn(w.by, p.name) && w.by[p.name] >= w.share && p.guildWeek !== w.id; };
+  function collect(ws, gd) {
+    const p = ws.profile; if (!mayCollect(gd, p)) return;
+    p.guildWeek = gd.week.id; addGems(p, GUILD_PRIZE.gems); p.tokens = (p.tokens || 0) + GUILD_PRIZE.tokens; g.refresh(ws); g.say(ws, `🎉 You got ${GUILD_PRIZE.gems} gems and ${GUILD_PRIZE.tokens} tokens!`);
+  }
+  function weekRows(gd, p) {
+    const w = week(gd), mine = Object.hasOwn(w.by, p.name) ? w.by[p.name] : 0, days = Math.ceil(((w.id + 1) * WEEK - now()) / 86400000), done = w.have >= w.need;
+    return [{ t: 'heading', text: 'Goal of the week' }, { t: 'bar', label: w.text, value: w.have, max: w.need },
+      ...(mayCollect(gd, p) ? [{ t: 'buttons', items: [['week', `Collect ${GUILD_PRIZE.gems} gems and ${GUILD_PRIZE.tokens} tokens`, 'go']] }] : [{ t: 'note', text: p.guildWeek === w.id ? '✔ Reward collected' : done ? 'Reached! The reward is for members who did their share.'
+        : `Do at least ${w.share} yourself, together reach ${w.need}, and you get ${GUILD_PRIZE.gems} gems and ${GUILD_PRIZE.tokens} tokens. So far you did ${mine}.` }]),
+      { t: 'note', text: `A new goal starts in ${days} day${days === 1 ? '' : 's'}.` }];
+  }
 
   function canInvite(ws, other) { const gd = of(ws.profile.name); return !!gd && rank(gd, ws.profile.name) >= 1 && !of(other.profile.name) && !isGuest(other.profile.name); }
   function invite(ws, other) {
@@ -51,7 +79,7 @@ export function makeGuilds(g, dir) {
   function open(ws) {
     if (g.needsAccount(ws, 'join or start a guild')) return;
     const me = ws.profile.name, gd = of(me);
-    if (!gd) return g.dialogs.open(ws, { title: 'Start a guild', icon: 'guild', rows: [{ t: 'text', text: `A guild has its own chat, a member list and levels. It costs ${PRICE} gems.` }, { t: 'input', name: 'name', label: 'Guild name (3 to 18 letters, numbers or spaces)', max: 18 }], ok: 'Create guild', cancel: 'Cancel' }, (b, f) => {
+    if (!gd) return g.dialogs.open(ws, { title: 'Start a guild', icon: 'guild', rows: [{ t: 'text', text: `A guild has its own chat, a member list, levels and a goal to reach together every week. It costs ${PRICE} gems.` }, { t: 'input', name: 'name', label: 'Guild name (3 to 18 letters, numbers or spaces)', max: 18 }], ok: 'Create guild', cancel: 'Cancel' }, (b, f) => {
       const name = f.str('name', 18).replace(/[^A-Za-z0-9 ]/g, '').replace(/ +/g, ' ').trim();
       if (name.length < 3) return g.say(ws, 'That name is too short.');
       if (guilds.some((x) => x.name.toLowerCase() === name.toLowerCase())) return g.say(ws, 'That name is taken.');
@@ -62,6 +90,7 @@ export function makeGuilds(g, dir) {
     const mine = rank(gd, me), lv = levelOf(gd), lo = 500 * (lv - 1) ** 2, hi = 500 * lv * lv;
     const rows = [
       { t: 'bar', label: `Guild level ${lv}`, value: gd.xp - lo, max: hi - lo }, { t: 'note', text: 'Members earn guild XP by planting, harvesting, splicing and fishing. Chat with /g <message>.' },
+      ...weekRows(gd, ws.profile),
       ...(mine >= 1 ? [{ t: 'input', name: 'note', label: 'Guild notice', value: gd.note, max: 120 }] : gd.note ? [{ t: 'text', text: gd.note }] : []),
       { t: 'heading', text: `Members (${Object.keys(gd.members).length} of ${room(gd)})` },
       ...Object.entries(gd.members).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([n, r]) => ({ t: 'player', name: n, on: !!g.find(n), sub: `${RANKS[r]} · ${g.find(n) ? 'Online' : 'Offline'}`, btns: n === me ? [] : [...(mine === 2 ? [[r ? `down:${n}` : `up:${n}`, r ? 'Demote' : 'Promote']] : []), ...(mine > r && mine >= 1 ? [[`kick:${n}`, 'Remove', 'red']] : [])] })),
@@ -70,7 +99,8 @@ export function makeGuilds(g, dir) {
     g.dialogs.open(ws, { key: 'guild', title: gd.name, icon: 'guild', rows, ok: mine >= 1 ? 'Save notice' : null, cancel: 'Close' }, (b, f) => {
       if (of(me) !== gd) return;
       const r = rank(gd, me), [cmd, who] = b.split(':'), has = who && Object.hasOwn(gd.members, who) && who !== me;
-      if (cmd === 'ok' && r >= 1) gd.note = g.cleanChat(f.str('note', 120));
+      if (cmd === 'week') collect(ws, gd);
+      else if (cmd === 'ok' && r >= 1) gd.note = g.cleanChat(f.str('note', 120));
       else if (cmd === 'leave') return g.dialogs.open(ws, { title: `Leave ${gd.name}?`, icon: 'guild', rows: [{ t: 'text', text: 'You need a new invite to come back.' }], ok: 'Leave guild', cancel: 'Stay' }, () => leave(ws));
       else if (has && r === 2 && cmd === 'up') gd.members[who] = 1; else if (has && r === 2 && cmd === 'down') gd.members[who] = 0;
       else if (has && cmd === 'kick' && r >= 1 && r > gd.members[who]) { delete gd.members[who]; const o = g.find(who); if (o) g.say(o, `You were removed from ${gd.name}.`); }
@@ -78,7 +108,7 @@ export function makeGuilds(g, dir) {
     });
   }
   const POINTS = { plant: 1, harvest: 3, splice: 5, fish: 5, quest: 20 };
-  function track(ws, stat, n) { const gd = POINTS[stat] && of(ws.profile.name); if (!gd) return; const before = levelOf(gd); gd.xp += POINTS[stat] * n; touch(); if (levelOf(gd) > before) tell(gd, { t: 'system', text: `${gd.name} reached guild level ${levelOf(gd)}!` }); }
+  function track(ws, stat, n) { const gd = (POINTS[stat] || GOALS.some(([k]) => k === stat)) && of(ws.profile.name); if (!gd) return; helped(gd, ws, stat, n); if (!POINTS[stat]) return; const before = levelOf(gd); gd.xp += POINTS[stat] * n; touch(); if (levelOf(gd) > before) tell(gd, { t: 'system', text: `${gd.name} reached guild level ${levelOf(gd)}!` }); }
   function command(ws, cmd, parts, rest) {
     if (cmd === 'g') { chat(ws, rest); return true; }
     if (cmd !== 'guild') return false;

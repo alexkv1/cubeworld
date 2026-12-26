@@ -35,9 +35,9 @@ export function makeServer(env = {}) {
 }
 
 export class Player {
-  static async join(server, name, world) {
+  static async join(server, name, world, address) { // address: for a server with TRUST_PROXY=1
     const p = new Player(); p.server = server; p.log = []; p.simT = 0; p.name = name; p.tiles = {};
-    p.ws = new WebSocket(`ws://127.0.0.1:${server.port}`);
+    p.ws = new WebSocket(`ws://127.0.0.1:${server.port}`, address ? { headers: { 'x-forwarded-for': address } } : {});
     p.ws.on('message', (d) => {
       const m = JSON.parse(d); p.log.push(m);
       if (m.t === 'me') p.me = m.profile;
