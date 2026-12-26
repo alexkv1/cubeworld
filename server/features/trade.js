@@ -2,6 +2,7 @@
 // "accept" marks and replaces both dialogs, so an accept can only ever apply to
 // the offer that was on screen. Everything is checked again before the swap.
 import { getItem, isTradeable } from '../../shared/items.js';
+import { isGuest } from '../../shared/guests.js';
 import { addItem, removeItem, hasItem, canHold } from '../profiles.js';
 
 const MAX_OFFER = 4;
@@ -10,8 +11,9 @@ export function makeTrade(g) {
   const requests = new Map(); // "from>to" (player ids) -> time asked
 
   function request(ws, other) {
-    if (other === ws) return;
+    if (other === ws || g.needsAccount(ws, 'trade with other players')) return;
     if (!other || other.roomRef !== ws.roomRef) return g.say(ws, 'That player is no longer here.');
+    if (isGuest(other.profile.name)) return g.say(ws, `${other.profile.name} is a guest. They can trade once they have an account.`);
     if (ws.trade || other.trade) return g.say(ws, ws.trade ? 'You are already trading.' : `${other.profile.name} is busy trading.`);
     if ((other.profile.blocked || []).includes(ws.profile.name)) return g.say(ws, `${other.profile.name} isn't accepting trades.`);
     const back = `${other.player.id}>${ws.player.id}`, mine = `${ws.player.id}>${other.player.id}`, asked = requests.get(back);

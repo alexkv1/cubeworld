@@ -34,6 +34,7 @@ export class RemotePlayers {
   }
   appearance(id, data) {
     const e = this.players.get(id); if (!e) return;
+    if (data.name) e.name = data.name;
     if (data.role) e.role = data.role;
     if (data.equipped) e.cosmetics = data.equipped;
     if (data.owner !== undefined) e.owner = data.owner;

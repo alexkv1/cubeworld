@@ -41,7 +41,7 @@ const KIND = {
   break: 'use', interact: 'use',
   buy: 'trade', drop: 'trade', convert: 'trade', recycle: 'trade', craft: 'trade', equip: 'trade',
   dialog: 'trade', use: 'build', wrench: 'use', menu: 'use', worldlist: 'use', worldcheck: 'use', strike: 'use',
-  chat: 'chat', enter: 'travel', respawn: 'travel',
+  chat: 'chat', claim: 'travel', enter: 'travel', respawn: 'travel',
 };
 
 export class ConnectionLimits {

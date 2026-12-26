@@ -1,6 +1,7 @@
 // Guilds: a shared name, chat and level. The guild file is the only record of
 // membership, so nobody's profile has to change while they are offline.
 import path from 'path';
+import { isGuest } from '../../shared/guests.js';
 import { spendGems } from '../profiles.js';
 import { readJson, writeFileSoon } from '../storage.js';
 
@@ -18,7 +19,7 @@ export function makeGuilds(g, dir) {
   const rank = (gd, name) => gd.members[name] ?? -1;
   const tell = (gd, m) => { for (const c of g.online()) if (Object.hasOwn(gd.members, c.profile.name)) g.send(c, m); };
 
-  function canInvite(ws, other) { const gd = of(ws.profile.name); return !!gd && rank(gd, ws.profile.name) >= 1 && !of(other.profile.name); }
+  function canInvite(ws, other) { const gd = of(ws.profile.name); return !!gd && rank(gd, ws.profile.name) >= 1 && !of(other.profile.name) && !isGuest(other.profile.name); }
   function invite(ws, other) {
     const gd = of(ws.profile.name); if (!canInvite(ws, other)) return;
     if (Object.keys(gd.members).length >= room(gd)) return g.say(ws, 'Your guild is full. It grows with guild levels.');
@@ -48,6 +49,7 @@ export function makeGuilds(g, dir) {
   }
 
   function open(ws) {
+    if (g.needsAccount(ws, 'join or start a guild')) return;
     const me = ws.profile.name, gd = of(me);
     if (!gd) return g.dialogs.open(ws, { title: 'Start a guild', icon: 'guild', rows: [{ t: 'text', text: `A guild has its own chat, a member list and levels. It costs ${PRICE} gems.` }, { t: 'input', name: 'name', label: 'Guild name (3 to 18 letters, numbers or spaces)', max: 18 }], ok: 'Create guild', cancel: 'Cancel' }, (b, f) => {
       const name = f.str('name', 18).replace(/[^A-Za-z0-9 ]/g, '').replace(/ +/g, ' ').trim();
