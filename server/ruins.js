@@ -19,7 +19,7 @@ const HUT = ['  RRRRRRR  ', ' RRRRRRRRR ', '  #.w.w.#  ', '  .......  ', '  ..x.
 const DUNGEON = ['###############', '#.....l.l.....#', '#.............#', '...............', '...==.....==...', '#.......*.....#', '#.x..^^^#^^^.b#', '###############'];
 const VAULT = ['#################', '#...l.......l...#', '#...............#', '....====.====....', '................#', '#y.....g*g.....y#', '#^^^^^####^^^^^^#', '#################'];
 const SHAFT = ['R    RRRR    RRRR    RRRR    R', '.............................', '..............o..............', '.............................', '..x......b.........xx*.......'];
-const ISLAND = ['    LL        ', '   LLLL    *  ', '    ||   GGGG ', ' GGGGGGGGGGGG ', '  DDDDDDDDD   ', '~~~DSSSDD~~~~ ', '   ~~~~~~     '];
+const ISLAND = ['    LL        ', '   LLLL    *  ', '    TT   GGGG ', ' GGGGGGGGGGGG ', '  DDDDDDDDD   ', '~~~DSSSDD~~~~ ', '   ~~~~~~     '];
 const TEMPLE = ['   ~~#######~~   ', '    ##.....##    ', '    #..l.l..#    ', '    ....*....    ', '   ###########   ', ' ~~~~#######~~~~ ', '   ~~~~~~~~~~    '];
 
 const SHIP = ['       |        ', '       |ww      ', '       |www     ', ' #     |     ## ', ' ##..x....*b### ', '  ############  ', '   ##########   '];
@@ -91,7 +91,7 @@ export function build(x0, x1, seedOf, ground, put) {
     const e = spot(13), high = roll(14);
     if (Math.abs(e) > 200 && high < 0.16 + ground.tierAt(e) * 0.06) {
       const y = 5 + Math.floor(roll(15) * 5); let clear = true; for (let dx = -10; dx <= 10; dx += 5) if (ground.surfaceAt(e + dx) < 36) clear = false;
-      if (clear) draw(high < 0.08 ? TEMPLE : ISLAND, e, y, { G: GRASS, D: DIRT, S: STONE, L: LEAVES, '#': 90, '~': CLOUD }, { wall: 90 });
+      if (clear) draw(high < 0.08 ? TEMPLE : ISLAND, e, y, { G: GRASS, D: DIRT, S: STONE, L: LEAVES, T: LOG, '#': 90, '~': CLOUD }, { wall: 90 });
     }
   }
 }
