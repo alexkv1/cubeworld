@@ -23,7 +23,7 @@ export async function openDatabase(settings) {
       return got.message.value;
     }
   }
-  await ask('open');
+  try { await ask('open'); } catch (e) { await worker.terminate(); port.close(); throw e; }
   worker.unref(); port.unref(); // the game decides when the program ends
   return {
     read: (table, key) => now('read', { table, key }),
