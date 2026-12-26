@@ -92,7 +92,8 @@ export const BLOCKS = [
 // Generated block families (ids auto-assigned from 41+). Each carries a `gen`
 // descriptor so textures.js can draw it from a single source of truth.
 // ---------------------------------------------------------------------------
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const NICE = { lightblue: 'Light Blue', skyblue: 'Sky Blue', marblewhite: 'White Marble', marbleblack: 'Black Marble', marbleblue: 'Blue Marble', smoothstone: 'Smooth Stone' };
+const cap = (s) => NICE[s] || s.charAt(0).toUpperCase() + s.slice(1);
 function add(name, tile, gen, opts = {}) {
   const id = BLOCKS.length;
   BLOCKS.push(B(id, name, { all: tile }, { ...opts, gen }));
@@ -230,7 +231,8 @@ export const STOVE = machine('Stove', 'stove', 'stove', { light: true });
 export const TREASURE = pushB('Treasure Chest', { all: 'treasure' }, { special: 'treasure', solid: false, opaque: false, hardness: 6, growable: false, light: true });
 export const FURNACE = machine('Furnace', 'furnace', 'furnace', { light: true });
 // Growing and lying around in the wilderness (server/openworld.js).
-const wild = (name, tile, color, opts = {}) => pushB(name, { all: tile }, { gen: { type: 'solid', color }, growable: false, ...opts });
+// They have seeds as well, except for the plants that need water around them.
+const wild = (name, tile, color, opts = {}) => pushB(name, { all: tile }, { gen: { type: 'solid', color }, ...opts });
 const leafy = { opaque: false, hardness: 2, plant: true }, flora = { solid: false, opaque: false, hardness: 1, plant: true, clings: 1 };
 export const BIRCH_LOG      = wild('Birch Log', 'log_birch', '#e9e4d6', { hardness: 4, plant: true });
 export const PINE_LEAVES    = wild('Pine Leaves', 'leaves_pine', '#2f8f63', leafy);
@@ -244,12 +246,67 @@ export const BERRY_BUSH = wild('Berry Bush', 'flora_bush', '#3f9a3a', flora);
 export const DEAD_BUSH  = wild('Dead Bush', 'flora_dead', '#a87848', flora);
 export const VINES      = wild('Vines', 'flora_vines', '#4aa83a', { ...flora, clings: -1 });
 export const GLOW_SHROOM = wild('Glowing Mushroom', 'flora_shroom', '#4de0d0', { ...flora, light: true });
-export const LILY_PAD   = wild('Lily Pad', 'flora_lily', '#46ad4e', { ...flora, clings: 0, oneway: true });
-export const KELP       = wild('Kelp', 'flora_kelp', '#3a9a5a', flora);
+export const LILY_PAD   = wild('Lily Pad', 'flora_lily', '#46ad4e', { ...flora, clings: 0, oneway: true, growable: false });
+export const KELP       = wild('Kelp', 'flora_kelp', '#3a9a5a', { ...flora, growable: false });
 export const ICICLE     = wild('Icicle', 'flora_icicle', '#bfeaff', { ...flora, clings: -1 });
 export const FROST_ROCK    = wild('Frost Rock', 'rock_frost', '#8fb4d8', { hardness: 6 });
 export const VIOLET_ROCK   = wild('Violet Rock', 'rock_violet', '#8a6cc0', { hardness: 6 });
 export const SCORCHED_ROCK = wild('Scorched Rock', 'rock_scorched', '#6a3a3a', { hardness: 6 });
+// Grown by splicing (shared/recipes.js), drawn in public/js/art/grown.js. Add new
+// ones at the end only: worlds store the numbers, and 255 is the highest there is.
+const grown = (name, tile, color, opts = {}) => pushB(name, { all: `grown_${tile}` }, { gen: { type: 'solid', color }, hardness: 4, ...opts });
+const lit = { light: true }, stands = { solid: false, opaque: false, hardness: 2 };
+export const ROSE = grown('Rose', 'rose', '#e8305a', flora);
+export const SUNFLOWER = grown('Sunflower', 'sunflower', '#ffc72e', flora);
+export const LAVENDER = grown('Lavender', 'lavender', '#a57bf0', flora);
+export const TULIP = grown('Tulip', 'tulip', '#ff8a3a', flora);
+export const MOONFLOWER = grown('Moonflower', 'moonflower', '#8fd0ff', { ...flora, ...lit });
+export const THORN_BUSH = grown('Thorn Bush', 'thorns', '#4f7a3a', { pain: true, opaque: false, hardness: 3 });
+export const PALM_LOG = grown('Palm Log', 'palmlog', '#c79a5e');
+export const PALM_LEAVES = grown('Palm Leaves', 'palmleaves', '#5fc23a', leafy);
+export const CHERRY_LOG = grown('Cherry Log', 'cherrylog', '#8a4a4e');
+export const CHERRY_PLANKS = grown('Cherry Planks', 'cherryplanks', '#f0a3a8');
+export const MAHOGANY_PLANKS = grown('Mahogany Planks', 'mahogany', '#a8443a');
+export const CANDY_CANE = grown('Candy Cane Block', 'candycane', '#ff5a6e', { hardness: 3 });
+export const CHOCOLATE = grown('Chocolate Block', 'chocolate', '#7a4630', { hardness: 3 });
+export const GINGERBREAD = grown('Gingerbread', 'gingerbread', '#c9823f', { hardness: 3 });
+export const ICING = grown('Strawberry Icing', 'icing', '#ff9ec4', { hardness: 2 });
+export const GUMDROP = grown('Gumdrop Block', 'gumdrop', '#4fd6a0', { opaque: false, hardness: 2 });
+export const RED_ROOF = grown('Red Roof Tiles', 'redroof', '#d8493a');
+export const BLUE_ROOF = grown('Blue Roof Tiles', 'blueroof', '#3f6fd0');
+export const CHECKER = grown('Checkered Tiles', 'checker', '#cfd6e6');
+export const MOSAIC = grown('Mosaic Tiles', 'mosaic', '#3fb8c8');
+export const MARBLE_COLUMN = grown('Marble Column', 'column', '#e6e9f4', { opaque: false, hardness: 6 });
+export const STRIPED_PAPER = grown('Striped Wallpaper', 'stripes', '#8cc4ee', { hardness: 2 });
+export const FLOWER_PAPER = grown('Flower Wallpaper', 'flowers', '#f6d9c8', { hardness: 2 });
+export const PAPER_WALL = grown('Paper Wall', 'paperwall', '#f4ead2', { hardness: 2 });
+export const STRAW_MAT = grown('Straw Mat', 'strawmat', '#c9c46a', { hardness: 2 });
+export const STEEL_PANEL = grown('Steel Panel', 'steel', '#8fa0b8', { hardness: 8 });
+export const STEEL_GRATE = grown('Steel Grate', 'grate', '#7a8aa2', { special: 'platform', solid: false, oneway: true, opaque: false });
+export const HAZARD = grown('Hazard Stripes', 'hazard', '#ffc72e');
+export const GEARS = grown('Gear Block', 'gears', '#c08a4a', { hardness: 6 });
+export const CIRCUIT = grown('Circuit Block', 'circuit', '#1f8a5a', { ...lit, hardness: 6 });
+export const DISCO_FLOOR = grown('Disco Floor', 'disco', '#c86af0', lit);
+export const PAPER_LANTERN = grown('Paper Lantern', 'lantern', '#ff6a4a', { ...stands, ...lit });
+export const CANDLE = grown('Candle', 'candle', '#fff0d0', { ...stands, ...lit, clings: 1 });
+export const FAIRY_LIGHTS = grown('Fairy Lights', 'fairylights', '#ffe28a', { ...stands, ...lit, clings: -1 });
+export const ROSE_WINDOW = grown('Stained Window', 'window', '#6a8cf0', { opaque: false, translucent: true, hardness: 3 });
+export const FLOWER_POT = grown('Flower Pot', 'pot', '#cf7650', { ...stands, clings: 1 });
+export const TABLE = grown('Wooden Table', 'table', '#c98a4a', { special: 'platform', solid: false, oneway: true, opaque: false });
+export const CHAIR = grown('Wooden Chair', 'chair', '#c98a4a', stands);
+export const SOFA = grown('Red Sofa', 'sofa', '#d8404a', stands);
+export const FIREPLACE = grown('Fireplace', 'fireplace', '#b8573f', { ...lit, opaque: false, hardness: 6 });
+export const MAGMA_ROCK = grown('Magma Rock', 'magma', '#ff7a2a', { ...lit, hardness: 8 });
+export const MOONSTONE = grown('Moonstone', 'moonstone', '#a9c8ff', { ...lit, hardness: 10 });
+export const SUNSTONE = grown('Sunstone', 'sunstone', '#ffb02e', { ...lit, hardness: 10 });
+export const DRAGON_SCALE = grown('Dragon Scale', 'dragon', '#2fa36a', { hardness: 12 });
+export const RAINBOW = grown('Rainbow Block', 'rainbow', '#ff7ac0', lit);
+export const STARRY_SKY = grown('Starry Sky', 'starry', '#2c2a6e', { ...lit, hardness: 8 });
+export const AURORA_GLASS = grown('Aurora Glass', 'aurora', '#5ff0c0', { ...lit, opaque: false, translucent: true });
+export const BOUNCY_SHROOM = grown('Bouncy Mushroom', 'bouncy', '#ff5a5a', { special: 'bounce', opaque: false });
+export const PRISM = grown('Prism Block', 'prism', '#d8e8ff', { ...lit, hardness: 12 });
+export const GOLDEN_BRICKS = grown('Golden Bricks', 'goldbrick', '#ffc02e', { hardness: 8 });
+export const COSMIC_CRYSTAL = grown('Cosmic Crystal', 'cosmic', '#8a5cff', { ...lit, hardness: 14 });
 export const SANDSTONE = 21, MOSSY_STONE = 20, MUD = 108;
 export const ORE = { coal: 98, iron: 99, gold: 100, diamond: 101, ruby: 102, emerald: 103, lapis: 104, amethyst: 105 };
 export const isOre = (id) => id >= ORE.coal && id <= ORE.amethyst;

@@ -2,9 +2,9 @@
 // from the player's profile whenever something it shows changes; swap() keeps
 // the scroll position and the focus.
 import { h, svg, art, gem, craftArt, price, chips, stepper, closeButton, rarityTag, rarityColor } from '/js/kit.js';
-import { getItem, itemName, SHOP, PACK_BY_ID, COSMETIC_SLOTS, WORLD_LOCK, DIAMOND_LOCK, rarityInfo, seedGrowSeconds, formatDuration, hitsToBreak } from '/shared/items.js';
+import { getItem, itemName, blockIdOfSeed, SHOP, PACK_BY_ID, COSMETIC_SLOTS, WORLD_LOCK, DIAMOND_LOCK, rarityInfo, seedGrowSeconds, formatDuration, hitsToBreak } from '/shared/items.js';
 import { CRAFTING, SMELTING, SPLICE_LIST } from '/shared/recipes.js';
-import { blockSpecial, DIALOG_SPECIALS, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } from '/shared/blocks.js';
+import { blockSpecial, isPain, DIALOG_SPECIALS, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } from '/shared/blocks.js';
 import { recycleValue } from '/shared/economy.js';
 
 export const WRENCH = 505;
@@ -66,7 +66,7 @@ function describe(id) {
   if (LOCK_SIZE[id]) return `Place it to protect the ${LOCK_SIZE[id]} by ${LOCK_SIZE[id]} blocks around it, also in the wilderness. Set it up with the Wrench.`;
   if (d.kind === 'bait') return 'Your Fishing Rod uses it by itself.';
   if (d.util === 'rod') return 'Click water to cast, and click again when something bites.';
-  if (d.kind === 'seed') return `Plant it on soil. It grows in ${formatDuration(seedGrowSeconds(id))}.`;
+  if (d.kind === 'seed') { const s = SPLICE_LIST.find((r) => r.out === id); return `Plant it on soil. It grows in ${formatDuration(seedGrowSeconds(id))}.${s ? ` Made by splicing ${itemName(s.a)} with ${itemName(s.b)}.` : ''}`; }
   if (id === WRENCH) return 'Sets up locks, doors, signs and machines. Use it on a player to see their card.';
   if (d.kind === 'tool') return `Breaks blocks with ${d.power} times the strength of a fist.`;
   if (d.kind === 'cosmetic') return d.fly ? 'Jump again in mid-air, and hold jump to glide.' : `Worn ${WORN[d.slot]}.`;
@@ -79,6 +79,7 @@ function describe(id) {
   }
   if (id === DIAMOND_LOCK) return 'Worth 100 World Locks.';
   if (SPECIAL[special]) return SPECIAL[special];
+  if (isPain(d.blockId)) return SPECIAL.spike;
   if (DIALOG_SPECIALS.has(special)) return 'Place it, then use the Wrench on it to set it up.';
   const hits = hitsToBreak(id);
   return d.kind === 'block' ? `Place it in a world. Takes ${hits} ${hits === 1 ? 'punch' : 'punches'} to break.` : d.info || '';
@@ -211,13 +212,21 @@ function craft(hud, again) {
   const lacking = (inputs) => inputs.find(([id, n]) => owned(hud, id) < n);
   const part = ([id, n], i) => [i > 0 && svg('plus', 18), h('div.part', null, art(id, 44), h('div', null, h('div.name', null, itemName(id)),
     h('div.count' + (owned(hud, id) >= n ? '.ok' : '.low'), null, `${owned(hud, id).toLocaleString('en')} / ${n}`)))];
-  const row = (inputs, [out, n], end) => h('div.recipe', null, h('div.parts', null, inputs.map(part)), svg('arrow', 24),
-    h('div.part.out', null, art(out, 50), h('div', null, h('div.name', null, itemName(out)), n > 1 && h('div.count', null, `×${n}`))), h('div.end', null, end));
+  const row = (inputs, [out, n], end, shown = out) => h('div.recipe', null, h('div.parts', null, inputs.map(part)), svg('arrow', 24),
+    h('div.part.out', null, art(shown, 50), h('div', null, h('div.name', null, itemName(out)), n > 1 && h('div.count', null, `×${n}`))), h('div.end', null, end));
 
-  let rows, tip = 'Uses items from your inventory.';
+  let rows, head = null, tip = 'Uses items from your inventory.';
   if (hud.craftTab === 'splice') {
     tip = 'Plant one seed, then use the other on the growing tree.';
-    rows = SPLICE_LIST.map((s) => row([[s.a, 1], [s.b, 1]], [s.out, 1], h('div.why', null, svg('clock', 16), `Grows in ${formatDuration(seedGrowSeconds(s.out))}`)));
+    const word = (hud.seedFind || '').trim().toLowerCase(), named = (id) => itemName(id).toLowerCase().replace(/ seed$/, '').includes(word);
+    const find = h('input.cw-input', { type: 'search', value: hud.seedFind || '', placeholder: 'Search seeds', 'aria-label': 'Search seeds', maxlength: '30', 'data-k': 'seed-find' });
+    find.oninput = () => { const at = find.selectionStart, now = () => document.activeElement; hud.seedFind = find.value; again(); if (now()?.dataset.k === 'seed-find') now().setSelectionRange(at, at); };
+    head = h('div.find', null, find, h('button.chip', { 'aria-pressed': String(!!hud.seedMine), 'data-k': 'seed-mine', onclick: () => { hud.seedMine = !hud.seedMine; again(); } }, 'With my seeds'));
+    // first how to get what you search for, then what it is good for; the quickest trees on top
+    const list = SPLICE_LIST.filter((s) => (named(s.out) || named(s.a) || named(s.b)) && !(hud.seedMine && lacking([[s.a, 1], [s.b, 1]])))
+      .sort((p, q) => (word ? named(q.out) - named(p.out) : 0) || seedGrowSeconds(p.out) - seedGrowSeconds(q.out));
+    rows = list.map((s) => row([[s.a, 1], [s.b, 1]], [s.out, 1], h('div.why', null, svg('clock', 16), `Grows in ${formatDuration(seedGrowSeconds(s.out))}`), blockIdOfSeed(s.out)));
+    if (!rows.length) rows = [empty(word ? 'No splice has a seed with that name.' : 'You need two different seeds that go together. Trees and blocks drop them.')];
   } else if (hud.craftTab === 'furnace') {
     tip = 'Place a Furnace and use the Wrench on it.';
     rows = SMELTING.map((r) => { const no = lacking(r.inputs); return row(r.inputs, r.output, h('div.why', null, no ? `Need ${(no[1] - owned(hud, no[0])).toLocaleString('en')} more ${itemName(no[0])}` : 'Ready to make')); });
@@ -233,7 +242,7 @@ function craft(hud, again) {
   return {
     look: 'crafting',
     filter: h('div.filter', null, chips([['craft', 'All recipes'], ['can', 'Can make now'], ['furnace', 'Furnace'], ['splice', 'Splicing']], hud.craftTab, (id) => { hud.craftTab = id; again(); }), h('span.tip', null, tip)),
-    body: (filter) => h('div.main', null, filter, h('div.recipes', { 'data-scroll': 'craft-' + hud.craftTab }, rows)),
+    body: (filter) => h('div.main', null, filter, head, h('div.recipes', { 'data-scroll': 'craft-' + hud.craftTab }, rows)),
   };
 }
 

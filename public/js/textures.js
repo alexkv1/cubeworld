@@ -9,6 +9,7 @@ import { wearableIcon } from '/js/art/wearables.js';
 import '/js/art/extras.js'; // adds machines, hand items and dialog icons
 import '/js/art/pets.js';
 import '/js/art/wild.js'; // adds what the wilderness is made of
+import '/js/art/grown.js'; // and what only splicing gives
 
 export const TILE = 16;
 export { dropFrame };
@@ -22,7 +23,7 @@ const nameOf = (id) => tileForFace(id, 'side') || tileForFace(id, 'all') || 'dir
 export function iconCanvas(name, size = 32, tint = null) {
   const c = make(size), ctx = c.getContext('2d'); ctx.scale(size / U, size / U); ctx.save();
   if (ICONS[name]) { ctx.translate(16, 16); ctx.scale(0.92, 0.92); ctx.translate(-16, -16); ICONS[name](ctx, tint); }
-  else { const all = name === 'leaves' || name === 'cloud' || name === 'ice', k = all ? 0.8 : TALL.has(name) ? 0.8 : 0.92, y = all ? 16 : TALL.has(name) ? 30.6 : 16, y0 = TALL.has(name) && !all ? 32 : 16; ctx.translate(16, y); ctx.scale(k, k); ctx.translate(-16, -y0); LIGHT.k = 0.62; paintBlock(ctx, ART[name] ? name : 'dirt', LONE, rng(hashStr(name) + 3), 0.22); LIGHT.k = 1; }
+  else { const all = name.includes('leaves') || name === 'cloud' || name === 'ice', k = all ? 0.8 : TALL.has(name) ? 0.8 : 0.92, y = all ? 16 : TALL.has(name) ? 30.6 : 16, y0 = TALL.has(name) && !all ? 32 : 16; ctx.translate(16, y); ctx.scale(k, k); ctx.translate(-16, -y0); LIGHT.k = 0.62; paintBlock(ctx, ART[name] ? name : 'dirt', LONE, rng(hashStr(name) + 3), 0.22); LIGHT.k = 1; }
   ctx.restore(); return c;
 }
 export function tileDataURL(name, size = 32, tint = null) { return iconCanvas(name, size, tint).toDataURL(); }
