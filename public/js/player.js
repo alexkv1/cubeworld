@@ -29,7 +29,7 @@ export class LocalPlayer {
     this.vx = 0; this.vy = 0;
     this.acc = 0; this.px = 0; this.py = 0; // unspent time + position one step ago
     this.rx = 0; this.ry = 0;                // position to draw
-    this.facing = 1;
+    this.facing = 1; this.shape = 0; this.shapeV = 0;
     this.onGround = false;
     this.wingPower = 0; this.airJumps = 0;
     this.coyote = 0; this.jumpBuffer = 0; this.jumpCut = false;
@@ -50,7 +50,10 @@ export class LocalPlayer {
     this._portalCd = 0;
   }
 
-  emit(name) { if (this.onEvent) this.onEvent(name); } // jump, flap, bounce, hurt, die
+  emit(name, force) { if (this.onEvent) this.onEvent(name, force); } // jump, land, flap, bounce, hurt, die
+  // Drawn taller (more than 0) or flatter for a moment, then springs back.
+  stretch(by) { this.shape = by; this.shapeV = 0; }
+  spring(dt) { const s = Math.min(dt, 0.03); this.shapeV += (-this.shape * 420 - this.shapeV * 22) * s; this.shape += this.shapeV * s; }
   setGhost(on) { this.ghost = on; this.vx = 0; this.vy = 0; }
 
   setIdentity(name, role, equipped) { this.name = name; this.role = role; this.setCosmetics(equipped); }
@@ -125,11 +128,14 @@ export class LocalPlayer {
     if (this.wingPower > 0 && input.jumpHeld && this.vy > GLIDE) this.vy = GLIDE; // wing glide
     this.vy = Math.min(this.vy, MAX_FALL); // fall cap -> floaty fall
 
+    const stood = this.onGround || this.coyote > 0, falling = this.vy;
     this.onGround = false;
     const prevFeetY = this.y;
     this.moveX(this.vx * dt);
     this.moveY(this.vy * dt);
     this.landPlatform(prevFeetY, input.down);
+
+    if (this.onGround && !stood) this.emit('land', falling);
 
     // coyote time counts down once you leave the ground
     this.coyote = this.onGround ? COYOTE : Math.max(0, this.coyote - dt);
@@ -259,10 +265,12 @@ export class LocalPlayer {
   draw(ctx, cam) {
     const sx = (this.rx - cam.x) * cam.TILE + cam.w / 2;
     const sy = (this.ry - cam.y) * cam.TILE + cam.h / 2;
+    const bent = Math.abs(this.shape) > 0.004; if (bent) { ctx.save(); ctx.translate(sx, sy); ctx.scale(1 - this.shape * 0.7, 1 + this.shape); ctx.translate(-sx, -sy); }
     drawCharacter(ctx, sx, sy, cam.TILE, {
       facing: this.facing, walkPhase: this.walkPhase, moving: this.moving, punchT: this.punchT,
       cosmetics: this.equipped, ghost: this.ghost,
       punchAngle: this.punchAngle, punchDist: this.punchDist, air: !this.onGround,
     });
+    if (bent) ctx.restore();
   }
 }

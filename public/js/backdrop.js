@@ -1,9 +1,11 @@
-// The little world behind the login screen and the World Menu. It is drawn once,
-// then stretched to cover the screen.
+// The little world behind the login screen and the World Menu, stretched to cover
+// the screen. Its blocks are painted a few times a second, for the water and lava;
+// the sky and the people move all the time.
 import { ClientWorld } from '/js/world.js';
 import { drawSky } from '/js/art/sky.js';
-import { drawCharacter } from '/js/avatar.js';
+import { drawCharacterCached } from '/js/avatar.js';
 import { drawTree } from '/js/textures.js';
+import { Ambience } from '/js/ambience.js';
 import { BLOCKS } from '/shared/blocks.js';
 
 const MAP = [
@@ -50,21 +52,24 @@ function paint() {
     else if (y >= 11 && y < 16) world.set(x, y, id('Stone'), 'bg');
   }));
   const canvas = document.createElement('canvas'); canvas.width = W * T; canvas.height = H * T;
-  const ctx = canvas.getContext('2d');
-  const cam = { x: W / 2, y: H / 2, w: W * T, h: H * T, TILE: T };
-  drawSky(ctx, cam.w, cam.h, 3, 9 * T, T, 0);
-  world.prepare(cam, 1); world.draw(ctx, cam, 1, 0);
-  drawTree(ctx, 7.5 * T, 9 * T, T, 27, 3, 1, 0);
-  for (const p of PEOPLE) drawCharacter(ctx, p.x * T, p.y * T, T, { ...p, role: 'player', time: 1 });
-  return canvas;
+  return { world, canvas, step: -1, air: new Ambience(), cam: { x: W / 2, y: H / 2, w: W * T, h: H * T, TILE: T } };
+}
+function paintBlocks(s, time) {
+  const step = Math.floor(time * 5); if (step === s.step) return; s.step = step;
+  const ctx = s.canvas.getContext('2d'); ctx.clearRect(0, 0, s.cam.w, s.cam.h);
+  s.world.prepare(s.cam, 1); s.world.draw(ctx, s.cam, 1, time); drawTree(ctx, 7.5 * T, 9 * T, T, 27, 3, time, 0);
 }
 
 let scene = null;
-// Covers a w × h area, keeping the ground line in view.
-export function drawBackdrop(ctx, w, h) {
-  scene ||= paint();
-  const k = Math.max(w / scene.width, h / scene.height), sw = w / k, sh = h / k;
+// Covers a w × h area, keeping the ground line in view. time: in seconds, 0 to stand still
+export function drawBackdrop(ctx, w, h, time = 0) {
+  scene ||= paint(); paintBlocks(scene, time);
+  const { cam, canvas } = scene, k = Math.max(w / cam.w, h / cam.h), sw = w / k, sh = h / k;
   ctx.save(); ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(scene, (scene.width - sw) / 2, Math.min(scene.height - sh, Math.max(0, 9 * T - sh * 0.62)), sw, sh, 0, 0, w, h);
+  ctx.scale(k, k); ctx.translate(-(cam.w - sw) / 2, -Math.min(cam.h - sh, Math.max(0, 9 * T - sh * 0.62)));
+  drawSky(ctx, cam.w, cam.h, 3 + time * 0.12, 9 * T, T, time);
+  ctx.drawImage(canvas, 0, 0);
+  for (const p of PEOPLE) drawCharacterCached(ctx, p.x * T, p.y * T, T, { ...p, role: 'player', walkPhase: 0, punchT: 0, time: time || 1 }, p.look ||= {});
+  scene.air.draw(ctx, cam, scene.world, time, 0, 0);
   ctx.restore();
 }
