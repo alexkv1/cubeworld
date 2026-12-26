@@ -66,7 +66,7 @@ app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss:; form-action 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
   next();
 });
 const VERSION = process.env.VERSION || 'dev';
@@ -158,8 +158,16 @@ function clientIp(req) {
   if (ip.startsWith('::ffff:')) return ip.slice(7);
   return net.isIPv6(ip) && ip !== '::1' ? ip.split(':').slice(0, 4).join(':') : ip; // one IPv6 home = one /64
 }
+// Browsers say which site a connection comes from. Other sites may not use our visitors to
+// connect to the game. Programs without an Origin are not browsers and are let in.
+function sameSite(req) {
+  const { origin, host } = req.headers;
+  if (origin === undefined) return true;
+  try { return new URL(origin).host === new URL(`http://${host}`).host || new URL(origin).host === host; } catch { return false; }
+}
 function handleUpgrade(req, socket, head) {
   socket.on('error', () => {});
+  if (!sameSite(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
   if ((connectionsByIp.get(clientIp(req)) || 0) >= MAX_CONN_PER_IP || !connectLimit.take(clientIp(req))) { socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n'); return; }
   wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 }
@@ -1185,6 +1193,7 @@ async function changePassword(name, password) {
 async function handleLogin(ws, m) {
   if (ws.profile || ws.authBusy) return;
   const fail = (error, expired = false) => send(ws, { t: 'auth', ok: false, error, expired });
+  if (typeof m.name !== 'string') { fail('Wrong name or password.'); return; } // turning an object into text can throw
   const name = safeName(m.name);
   ws.authBusy = true;
   try {
@@ -1385,13 +1394,19 @@ wss.on('connection', (ws, req) => {
     }
     try { HANDLERS[m.t](ws, m); }
     catch (err) {
-      console.error(`[error] while handling "${m.t}" from ${ws.profile && ws.profile.name}:`, err);
+      ws.errors = (ws.errors || 0) + 1; // someone who tries to cause them may not fill the log
+      if (ws.errors <= 20) console.error(`[error] while handling "${m.t}" from ${ws.profile && ws.profile.name}:`, err);
       sys(ws, 'Something went wrong with that. Please try again.');
     }
   });
 
   ws.on('close', () => {
-    signOut(ws);
+    try { signOut(ws); }
+    catch (e) { // a bug here must not end the game for everyone, or keep this player out
+      console.error('[error] while signing out:', e);
+      for (const [low, c] of online) if (c === ws) online.delete(low);
+      for (const room of rooms.values()) room.members.delete(ws);
+    }
     const left = connectionsByIp.get(ws.ip) - 1;
     if (left > 0) connectionsByIp.set(ws.ip, left); else connectionsByIp.delete(ws.ip);
   });
@@ -1485,6 +1500,7 @@ function shutdown() {
 process.on('SIGUSR2', () => { for (const ws of online.values()) sys(ws, '🔧 The game gets an update in 30 seconds. Everything is saved, and you’ll be back in a moment.'); });
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+process.on('unhandledRejection', (e) => console.error('[error] in the background:', e)); // one player's request, not the state of the game
 process.on('uncaughtException', (e) => { console.error('[fatal]', e); try { saveAll(); } finally { process.exit(1); } });
 
 function makeServer() {
