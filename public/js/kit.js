@@ -45,6 +45,9 @@ const PATHS = {
   sound: '<path d="M4 9.5v5h3.5L12 18.500V5.500L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>',
   mute: '<path d="M4 9.500v5h3.500L12 18.500V5.500L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>',
   help: '<circle cx="12" cy="12" r="8.500"/><path d="M9.500 9.700a2.500 2.500 0 1 1 3.600 2.200c-.8.400-1.100.900-1.100 1.700M12 16.600v.1"/>',
+  full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  share: '<path d="M12 15V3.5M8 7l4-4 4 4M8 10.5H5.5V21h13V10.5H16"/>',
+  flag: '<path d="M6 21V4M6 5h12l-3 4 3 4H6"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16 7l3 3"/>',
 };
 export function svg(name, size = 22, { stroke = 'currentColor', width = 2.4 } = {}) {

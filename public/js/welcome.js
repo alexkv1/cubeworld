@@ -111,19 +111,22 @@ export function showWay(next) {
   way = next; for (const e of document.querySelectorAll('.way')) e.textContent = wayText();
   $('goal').classList.toggle('in-lobby', way.left > 0);
 }
-let shownGoal = '', shownAt = -1, folded = false;
-export function showGoal(goal, onOpen, guest) {
+let shownGoal = '', shownAt = -1, folded = false, goalNews;
+export function showGoal(goal, onOpen, onClose, guest) {
   const box = $('goal'), key = JSON.stringify([goal, guest]); box.classList.toggle('hidden', !goal);
   if (!goal || key === shownGoal) return;
   const small = matchMedia('(max-width: 700px), (max-height: 480px)').matches;
-  if (small && goal.at !== shownAt) folded = true;
+  if (small && goal.at !== shownAt) { folded = true; box.classList.add('news'); clearTimeout(goalNews); goalNews = setTimeout(() => box.classList.remove('news'), 5000); } // its name shows for a moment
   shownGoal = key; shownAt = goal.at;
   const { icon, title, text, open, outside } = guest && GOALS[goal.at].owns ? { ...GOALS[goal.at], text: 'Make a free account first, so that the lock and all you have stay yours.', open: 'account', outside: false } : GOALS[goal.at], [n, of] = goal.have || [];
-  const top = h('button.top', { 'aria-expanded': String(!folded), onclick: () => { folded = !folded; box.classList.toggle('folded', folded); top.setAttribute('aria-expanded', String(!folded)); } },
+  const top = h('button.top', { 'aria-expanded': String(!folded), 'aria-label': `What to do next: ${title}`, onclick: () => { folded = !folded; box.classList.toggle('folded', folded); top.setAttribute('aria-expanded', String(!folded)); } },
     art(icon, 30), h('span.what', null, title), h('span.at' + (goal.at ? '' : '.way'), null, !goal.at ? wayText() : goal.have ? `${n} / ${of}` : `${goal.at + 1} of ${GOALS.length}`), svg('down', 16));
   box.classList.toggle('folded', folded);
-  box.replaceChildren(top, h('div.more', null, outside && goal.at > 0 && h('p.first', null, 'First leave the lobby: ', h('b.way', null, wayText()), '.'), h('p', null, text), open && h('button.cw-btn.go', { onclick: () => onOpen(open) }, { shop: 'Open the Store', craft: 'Open Craft', account: 'Save my progress' }[open])));
+  box.replaceChildren(h('div.head', null, top, h('button.shut', { 'aria-label': 'Close the goals', title: 'Close the goals', onclick: onClose }, svg('close', 16))),
+    h('div.more', null, outside && goal.at > 0 && h('p.first', null, 'First leave the lobby: ', h('b.way', null, wayText()), '.'), h('p', null, text), open && h('button.cw-btn.go', { onclick: () => onOpen(open) }, { shop: 'Open the Store', craft: 'Open Craft', account: 'Save my progress' }[open])));
 }
+// From the menu: show all of it.
+export function unfoldGoal({ at }) { folded = false; shownGoal = null; shownAt = at; }
 
 // ---------- a world nobody has used before ----------
 export function showFresh(world, hasLock, onLock) {

@@ -16,7 +16,7 @@ export function makeEvents(g, now = Date.now) {
   function entered(ws) {
     const e = current(); if (!e) return;
     g.memo(ws).giftAt ||= now() + 45000; // the first gift comes soon after signing in, but not after every time
-    if (ws.eventSeen !== e.key) { ws.eventSeen = e.key; g.say(ws, `${e.icon} ${e.name} is on! Keep playing and gifts will land near you. Type /event for the rewards.`); }
+    if (ws.eventSeen !== e.key) { ws.eventSeen = e.key; g.say(ws, `${e.icon} ${e.name} is on! Gifts will land near you. The rewards are in the menu.`); }
   }
   // One gift per active player every few minutes; standing still earns nothing.
   function tick(t) {

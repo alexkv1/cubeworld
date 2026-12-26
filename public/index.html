@@ -16,6 +16,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="apple-mobile-web-app-title" content="CubicWorld" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="preload" href="/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/css/dialog.css" />
   <link rel="stylesheet" href="/css/style.css" />
@@ -101,13 +102,17 @@
 
   <!-- In the world -->
   <div id="hud" class="hidden">
+    <div id="hud-left">
     <div id="hud-player" class="plate">
       <canvas id="portrait" class="portrait" width="52" height="64" role="img" aria-label="Your character"></canvas>
       <div>
         <div id="hp-name" class="name"></div>
         <div id="hp-xp" class="cw-bar" role="img"><i id="hp-xpfill"></i><span id="hp-level">Lv 1</span></div>
       </div>
-      <button id="btn-save" class="cw-btn go hidden" title="Make a free account to keep your progress">Save</button>
+    </div>
+    <button id="btn-save" class="cw-btn go hidden" title="Make a free account to keep your progress">Save</button>
+    <!-- filled by welcome.js -->
+    <section id="goal" class="hidden" aria-label="What to do next"></section>
     </div>
 
     <div id="hud-world" class="plate">
@@ -118,6 +123,7 @@
 
     <div id="hud-right">
       <button id="btn-store" class="plate" title="Store (P)"><span id="stat-gems"></span></button>
+      <button id="btn-chat" class="plate square" aria-label="Chat" title="Chat"></button>
       <button id="btn-menu" class="plate square" aria-label="Menu" title="Menu"></button>
     </div>
 
@@ -133,14 +139,13 @@
       <div class="right">
         <div class="extra">
           <button id="btn-wall" class="small" aria-pressed="false" aria-label="Use the background wall">Wall</button>
-          <button data-key="KeyS" data-icon="down" class="small" aria-label="Drop down"></button>
+          <button data-key="KeyS" data-icon="down" class="small hidden" aria-label="Drop down"></button>
         </div>
         <button data-key="KeyW" data-icon="up" aria-label="Jump, or enter a door"></button>
       </div>
     </div>
 
     <!-- filled by welcome.js -->
-    <section id="goal" class="hidden" aria-label="What to do next"></section>
     <section id="tips" class="hidden" aria-label="How to play"></section>
     <section id="fresh" class="hidden" aria-label="A new world"></section>
 
@@ -148,7 +153,6 @@
       <div id="held-name" class="pill"></div>
       <div id="bottombar">
         <button id="btn-exit" class="plate square" aria-label="Leave world" title="Leave world"></button>
-        <button id="btn-chat" class="plate square" aria-label="Chat" title="Chat"></button>
         <div id="invbar" class="plate"></div>
         <button id="btn-inv" class="plate square" aria-label="Inventory" title="Inventory (B)"></button>
         <button data-panel="craft" class="plate square" aria-label="Craft" title="Craft (C)"></button>

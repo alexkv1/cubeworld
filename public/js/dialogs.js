@@ -126,6 +126,8 @@ export function menuDialog(actions, extra) {
   const icon = (i) => (typeof i === 'number' ? art(i, 24) : i ? h('img', { src: i, alt: '', width: 24, height: 24 }) : null);
   const top = [
     actions.save && button('go', [art(WORLD_LOCK, 24), 'Save my progress'], go(actions.save)),
+    actions.screen && button('', [svg('full', 20), actions.screen.label], go(actions.screen.onClick)),
+    actions.goals && button('', [svg('flag', 20), 'Goals'], go(actions.goals)),
     actions.spawn && button('', [svg('home', 20), 'Respawn'], go(actions.spawn)),
     ...extra.map((b) => button('', [icon(b.icon), b.label], go(b.onClick))),
     button('', [svg('help', 20), 'How to play'], go(actions.controls)),
@@ -143,6 +145,7 @@ export function menuDialog(actions, extra) {
   const d = dialog({
     title: 'Menu', icon: svg('menu', 26),
     body: [
+      actions.place && h('p.cw-text.place-now', null, actions.place),
       h('div.halves', null, top),
       h('h2.cw-heading', null, 'Sound'), slider('Music', 'music'), slider('Effects', 'sfx', () => play('item')), mute,
       h('h2.cw-heading', null, 'Screen'),

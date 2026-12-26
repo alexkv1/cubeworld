@@ -5,7 +5,8 @@ import { h, svg, art, craftArt, gem, note, dialogOpen, dismissDialog, closeDialo
 import { drawPortrait } from '/js/portrait.js';
 import { calm, settings, changeSettings } from '/js/settings.js';
 import { play } from '/js/sound.js';
-import { Tips, showGoal, showWaiting, hideWaiting, showGoing, hideGoing, showFresh, showSave, hideFresh, showWay } from '/js/welcome.js';
+import { screenChoice } from '/js/fullscreen.js';
+import { Tips, showGoal, unfoldGoal, showWaiting, hideWaiting, showGoing, hideGoing, showFresh, showSave, hideFresh, showWay } from '/js/welcome.js';
 import { isGuest } from '/shared/guests.js';
 import { wayOut } from '/shared/goals.js';
 import { renderInventory, renderPanel, WRENCH } from '/js/panels.js';
@@ -266,7 +267,10 @@ export class HUD {
     if (was && was.at < 3 && goal && goal.at >= 3 && this.tips.on) this.tips.stop(); // who has made a pickaxe knows the basics: the goals take over
     else this.showGoal();
   }
-  showGoal() { showGoal(this.goal && !this.tips.on && this.world.open ? this.goal : null, (panel) => { if (panel === 'account') { this.openClaim('lock a place of your own'); return; } if (panel === 'shop') this.shopCat = 'world'; this.openPanel(panel); }, this.guest); }
+  showGoal() { showGoal(settings.goals && this.goal && !this.tips.on && this.world.open ? this.goal : null, (panel) => { if (panel === 'account') { this.openClaim('lock a place of your own'); return; } if (panel === 'shop') this.shopCat = 'world'; this.openPanel(panel); }, () => this.closeGoals(), this.guest); }
+  // Closed for good, on this device. The menu opens them again.
+  closeGoals() { changeSettings({ goals: false }); this.showGoal(); this.toast('Goals closed. Find them again in the menu.'); }
+  openGoals() { changeSettings({ goals: true }); unfoldGoal(this.goal); this.showGoal(); }
   // Every frame: is the player out of the area nobody can change?
   walked(x, y, safe) { const way = wayOut(safe, x, y); showWay({ ...way, wild: !!safe }); this.tips.walked(x, way.left); }
   // While hurt, the level bar in the player card shows health instead.
@@ -326,7 +330,8 @@ export class HUD {
     this.pushLine(h('div.line', null, h('b', { style: { color: owner ? '#7cfc6b' : ROLE_COLOR[role] || ROLE_COLOR.player } }, name + ': '), ...parseColors(text).map(([color, part]) => h('span', color ? { style: { color } } : null, part))));
   }
   addSystem(text) { this.pushLine(h('div.line.sys', null, text)); this.toast(text); }
-  pushLine(line) { const log = $('chatlog'); log.append(line); while (log.children.length > 60) log.firstChild.remove(); log.classList.toggle('more', log.scrollHeight > log.clientHeight); log.scrollTop = log.scrollHeight; }
+  // On a phone a line goes after a while, unless the chat is open; the button marks what you missed.
+  pushLine(line) { const log = $('chatlog'); setTimeout(() => line.classList.add('old'), 9000); if (!this.chatOpen && !line.classList.contains('sys')) $('btn-chat').classList.add('unread'); log.append(line); while (log.children.length > 60) log.firstChild.remove(); log.classList.toggle('more', log.scrollHeight > log.clientHeight); log.scrollTop = log.scrollHeight; }
   // Messages wait their turn, so they never pile up over the player.
   // now: this one can't wait, so it takes the place of an older one.
   toast(text, icon, now = false) {
@@ -345,7 +350,7 @@ export class HUD {
   levelUp(level) {
     const banner = h('div.level-up', { role: 'status' }, h('span', null, 'Level up!'), h('b', null, String(level))); $('hud').querySelector('.level-up')?.remove(); $('hud').append(banner); setTimeout(() => banner.remove(), 2600);
   }
-  openChat() { if (document.body.classList.contains('touch')) $('chatinput').placeholder = 'Say something'; $('chat').classList.add('open'); $('chatinput').focus(); }
+  openChat() { $('btn-chat').classList.remove('unread'); if (document.body.classList.contains('touch')) $('chatinput').placeholder = 'Say something'; $('chat').classList.add('open'); $('chatinput').focus(); }
   closeChat() { $('chat').classList.remove('open'); $('chatinput').blur(); }
   get chatOpen() { return $('chat').classList.contains('open'); }
 
@@ -412,7 +417,7 @@ export class HUD {
     const lock = id === WORLD_LOCK || id === DIAMOND_LOCK;
     return h('button.slot', { title: itemName(id === FIST ? this.tool : id), 'aria-label': itemName(id === FIST ? this.tool : id), onclick: () => this.selectItem(id), ondblclick: lock ? () => this.cb.onConvert(id) : null }, art(id === FIST ? this.tool : id, 40), key, i >= FIXED && h('span.n'));
   }
-  selectItem(id) { this.selectedId = id; this.renderBar(); }
+  selectItem(id) { this.selectedId = id; this.renderBar(); this.peekHeld(); }
   selectSlot(i) { if (this.bar[i]) this.selectItem(this.bar[i]); }
   cycleSlot(dir) { const full = this.bar.filter(Boolean), n = full.length; this.selectItem(full[(full.indexOf(this.selectedId) + dir + n) % n]); }
   getHeld() { return this.selectedId === WRENCH || this.profile.inventory[this.selectedId] > 0 ? this.selectedId : FIST; }
@@ -422,8 +427,14 @@ export class HUD {
   showHeld() {
     const id = this.getHeld(), n = this.profile.inventory[id], what = id === FIST ? (this._aimed ? `${itemName(this._aimed)} · use the Wrench to open it` : `${itemName(this.tool)} · hold to break`) : id === WRENCH ? this._aimed ? `Wrench · click to open the ${itemName(this._aimed)}` : 'Wrench · sets up what you click' : `${itemName(id)} ×${n.toLocaleString('en')}`;
     if (what === this._held) return;
+    const which = `${id}/${this._aimed}`; if (which !== this._which) { this._which = which; this.peekHeld(); } // not for each block you place
     this._held = what; $('held-name').replaceChildren(what, ...(isSeedId(id) ? [' · ', svg('clock', 16), ` grows in ${formatDuration(seedGrowSeconds(id))}`] : []));
   }
+
+  // The Down button is only there when there is a platform to drop through.
+  showDrop(on) { if (on !== this._drop) { this._drop = on; document.querySelector('#touch [data-key="KeyS"]').classList.toggle('hidden', !on); } }
+  // It names it for a moment, and then leaves the view free.
+  peekHeld() { const el = $('held-name'); el.classList.remove('quiet'); clearTimeout(this._quiet); this._quiet = setTimeout(() => el.classList.add('quiet'), 2800); }
 
   // ---------- inventory drawer ----------
   get drawerIsOpen() { return this.drawerOpen; }
@@ -499,7 +510,8 @@ export class HUD {
   addMenuButton(b) { this.menuButtons = [...this.menuButtons.filter((x) => x.id !== b.id), b]; }
   openMenu() { this.clearToasts();
     const inWorld = visible('hud');
-    menuDialog({ save: this.guest && (() => this.openClaim()), spawn: inWorld && this.cb.onSpawn, controls: () => controlsDialog(inWorld && (() => { hideFresh(); this.tips.start(); })), password: !this.guest && (() => this.openPasswordChange()), logout: () => this.cb.onLogout(), leave: inWorld && this.cb.onExit },
+    const goals = inWorld && this.world.open && this.goal && !this.tips.on, place = inWorld && [$('world-name').textContent, $('world-owner').textContent, `${$('pop').textContent} here`].join(' · ');
+    menuDialog({ place, goals: goals && (() => this.openGoals()), screen: screenChoice(this.guest && { onSave: () => this.openClaim() }), save: this.guest && (() => this.openClaim()), spawn: inWorld && this.cb.onSpawn, controls: () => controlsDialog(inWorld && (() => { hideFresh(); this.tips.start(); })), password: !this.guest && (() => this.openPasswordChange()), logout: () => this.cb.onLogout(), leave: inWorld && this.cb.onExit },
       this.menuButtons.map((b) => (b.id === 'f-world' && inWorld && this.world.open ? { ...b, label: 'My bases' } : b)));
   }
 

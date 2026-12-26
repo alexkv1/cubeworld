@@ -165,6 +165,12 @@ export class LocalPlayer {
   respawn() { this.x = this.spawnX; this.y = this.spawnY; this.vx = this.vy = 0; this.airJumps = this.wingPower; this.hp = 100; this.painCharge = 0; this.invuln = 1.2; this.deathFade = 1; }
   groundSlippery() { const d = getBlockDef(this.world.get(Math.floor(this.x), Math.floor(this.y + 0.1))); return !!(d && d.slippery); }
 
+  // Is there anything to do with Down here?
+  canDrop() {
+    if (this.ghost) return true; if (!this.onGround) return false;
+    const R = Math.floor(this.y + 0.05); for (let x = Math.floor(this.x - HW + EPS); x <= Math.floor(this.x + HW - EPS); x++) if (blockSpecial(this.world.get(x, R)) === 'platform') return true;
+    return false;
+  }
   // One-way platforms: solid only from above. Land on top when falling onto one
   // (unless you hold Down to drop through). Rising passes straight through.
   landPlatform(prevFeetY, down) {

@@ -2,7 +2,7 @@
 import { setVolumes } from '/js/sound.js';
 
 const KEY = 'cw_settings';
-export const settings = { sfx: 70, music: 40, muted: false, lessMotion: false, names: true, ways: true };
+export const settings = { sfx: 70, music: 40, muted: false, lessMotion: false, names: true, ways: true, goals: true };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY)) || {};
   if (saved.sfx === 0 && saved.music === undefined) Object.assign(saved, { sfx: 70, muted: true }); // turned off before there was music
