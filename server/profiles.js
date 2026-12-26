@@ -54,9 +54,12 @@ export async function passwordMatches(profile, password) {
   return known.length === attempt.length && crypto.timingSafeEqual(known, attempt);
 }
 
+// The first ones anybody tries.
+const COMMON = new Set(['password', 'password1', 'password12', 'password123', 'passw0rd', '12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', 'qwertyui', 'qwertyuiop', 'qwerty123', 'qwerty12', 'asdfghjk', 'asdfasdf', '1q2w3e4r', '1qaz2wsx', 'iloveyou', 'sunshine', 'princess', 'football', 'baseball', 'superman', 'trustno1', 'minecraft', 'abcdefgh', 'abcd1234', 'abc12345', 'letmein1', 'welcome1', 'cubicworld', 'growtopia', 'terraria']);
 export function passwordProblem(name, password) {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD) return `Choose a password of at least ${MIN_PASSWORD} characters.`;
   if (password.length > MAX_PASSWORD) return `Passwords can be at most ${MAX_PASSWORD} characters.`;
+  if (COMMON.has(password.toLowerCase())) return 'Too many people use that password. Choose another one.';
   if (password.toLowerCase() === safeName(name).toLowerCase()) return 'Your password can’t be your player name.';
   return null;
 }
