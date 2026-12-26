@@ -1,15 +1,14 @@
 #!/bin/sh
-# Saves all accounts and worlds to backups/, keeping the newest 14.
+# Saves the whole database to backups/, keeping the newest 30. The game keeps running.
 # setup.sh has cron run this every night.
 set -eu
 cd "$(dirname "$0")/.."
 umask 077
 mkdir -p backups
-file="backups/cubicworld-$(date +%Y-%m-%d-%H%M%S).tar.gz"
-docker compose exec -T game node server/snapshot.js
-docker compose exec -T game tar czf - -C /data/.snapshot . > "$file.part"
-docker compose exec -T game node server/snapshot.js --done
-gzip -t "$file.part"
+file="backups/cubicworld-$(date +%Y-%m-%d-%H%M%S).sql.gz"
+# One transaction: everything as it was at a single moment.
+docker compose exec -T db sh -c 'MYSQL_PWD=$(cat /secrets/root) mysqldump -uroot --single-transaction --quick --no-tablespaces cubicworld | gzip' > "$file.part"
+gzip -dc "$file.part" | tail -n 1 | grep -q '^-- Dump completed' || { echo "The backup failed. Is the game running? See: docker compose ps" >&2; exit 1; }
 mv "$file.part" "$file"
-ls -1t backups/cubicworld-*.tar.gz | tail -n +$((${KEEP:-14} + 1)) | while read -r old; do rm -- "$old"; done
+ls -1t backups/cubicworld-*.gz | tail -n +$((${KEEP:-30} + 1)) | while read -r old; do rm -- "$old"; done
 echo "Saved $file"

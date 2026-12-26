@@ -135,7 +135,7 @@ server/        Node game server (authoritative)
   movement.js    anti-cheat: is this move physically possible?
   limits.js      rate limits
   moderation.js  bans + mutes
-  storage.js     data folders, crash-safe JSON files
+  storage.js     saving: MySQL on a server (db.js), JSON files otherwise
   features/      trading, machines, world locks, social, quests, guilds, fishing; every
                  dialog is described here and only drawn by the browser
 shared/          code shared by server + browser (served at /shared)

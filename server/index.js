@@ -10,7 +10,6 @@ import { WebSocketServer } from 'ws';
 import crypto from 'crypto';
 import http from 'http';
 import net from 'net';
-import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -26,7 +25,7 @@ import { wearNew,
 import { countryName } from './geo/country.js';
 import { lockAt, allowedAt, barredFrom, wallsFor, lockArea, lockInWay, LOCK_GAP } from '../shared/access.js';
 import { START, safeArea, isSafe, tooCloseForLocks, NO_LOCKS } from './start.js';
-import { WORLDS_DIR, DATA_DIR, readJson, writeFileSoon, writeAllNow } from './storage.js';
+import { WORLDS_DIR, DATA_DIR, readJson, isSaved, setAside, writeFileSoon, writeAllNow } from './storage.js';
 import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
@@ -70,7 +69,8 @@ app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
   next();
 });
-app.get('/healthz', (req, res) => res.json({ ok: true, players: online.size, worlds: rooms.size }));
+const VERSION = process.env.VERSION || 'dev';
+app.get('/healthz', (req, res) => res.json({ ok: true, version: VERSION, players: online.size, worlds: rooms.size }));
 app.use(express.static(path.join(ROOT, 'public')));
 app.use('/shared', express.static(path.join(ROOT, 'shared')));
 
@@ -84,10 +84,10 @@ const online = new Map();
 const NICKNAMES = new Set(['WILDERNESS', 'THEWILDERNESS']); // of the Open World, as players call it
 function sanitizeWorldName(raw) {
   const n = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
-  return !n || (NICKNAMES.has(n) && !fs.existsSync(worldFile(n))) ? OPEN : n;
+  return !n || (NICKNAMES.has(n) && !isSaved(worldFile(n))) ? OPEN : n;
 }
 // Nobody has ever changed anything in this world, and nobody is in it.
-const isUnused = (name) => name !== START && name !== OPEN && !rooms.has(name) && !fs.existsSync(worldFile(name));
+const isUnused = (name) => name !== START && name !== OPEN && !rooms.has(name) && !isSaved(worldFile(name));
 function worldFile(name) { return path.join(WORLDS_DIR, name + '.json'); }
 
 function loadOrCreateWorld(name) {
@@ -96,9 +96,7 @@ function loadOrCreateWorld(name) {
   if (!saved) return { world: new World(name), drops: [] };
   try { return { world: World.deserialize(saved), drops: Array.isArray(saved.drops) ? oldSeedsOnGround(saved.drops) : [] }; }
   catch (e) {
-    const aside = `${file}.damaged-${Date.now()}`;
-    fs.renameSync(file, aside);
-    console.error(`[world] ${name} could not be read (${e.message}); moved to ${aside}`);
+    setAside(file, e.message);
     return { world: new World(name), drops: [] };
   }
 }
@@ -1229,7 +1227,7 @@ function signIn(ws, name, token = null) {
   if (!token) { token = createSession(profile); saveProfile(profile); }
   ws.sessionToken = token;
   ws.shownLook = JSON.stringify(profile.equipped);
-  send(ws, { t: 'auth', ok: true, name: profile.name, token });
+  send(ws, { t: 'auth', ok: true, name: profile.name, token, version: VERSION });
   sendMe(ws);
 }
 
@@ -1471,6 +1469,8 @@ function shutdown() {
   for (const ws of wss.clients) ws.close(1012); // "service restart": clients reconnect by themselves
   setTimeout(() => { writeAllNow(); process.exit(0); }, 300);
 }
+// deploy/update.sh sends this half a minute before it puts a new version in place
+process.on('SIGUSR2', () => { for (const ws of online.values()) sys(ws, '🔧 The game gets an update in 30 seconds. Everything is saved, and you’ll be back in a moment.'); });
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('uncaughtException', (e) => { console.error('[fatal]', e); try { saveAll(); } finally { process.exit(1); } });

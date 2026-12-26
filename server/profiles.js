@@ -1,12 +1,11 @@
 // Player accounts: persisted identity, inventory, gems, role and equipped
-// cosmetics/tools. Stored one JSON file per player under data/players/.
+// cosmetics/tools. Stored as one record per player, see storage.js.
 import { oldSeedsInBag } from './oldseeds.js';
-import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { promisify } from 'util';
 import { getItem, STARTER_INVENTORY, STARTER_GEMS, BASE_SLOTS, SLOT_STEP } from '../shared/items.js';
-import { DATA_DIR, PLAYERS_DIR, readJson, writeFileSafe, writeFileSoon } from './storage.js';
+import { DATA_DIR, PLAYERS_DIR, readJson, isSaved, writeFileSafe, writeFileSoon } from './storage.js';
 
 const scrypt = promisify(crypto.scrypt);
 const META_FILE = path.join(DATA_DIR, 'meta.json');
@@ -21,7 +20,7 @@ export function safeName(name) {
   return String(name || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16);
 }
 function fileFor(name) { return path.join(PLAYERS_DIR, safeName(name).toLowerCase() + '.json'); }
-export function profileExists(name) { return safeName(name) !== '' && fs.existsSync(fileFor(name)); }
+export function profileExists(name) { return safeName(name) !== '' && isSaved(fileFor(name)); }
 
 // Load a profile from disk, or null. Callers must use the live object instead
 // when the player is online, or the two copies will overwrite each other.

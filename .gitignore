@@ -5,3 +5,7 @@ data/
 .DS_Store
 .env
 backups/
+.env.new
+.deploying
+.failed
+.deployed

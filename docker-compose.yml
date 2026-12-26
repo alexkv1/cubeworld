@@ -1,17 +1,62 @@
-# The game plus Caddy, which gets and renews the HTTPS certificate by itself.
-# See DEPLOY.md.
+# The game, its MySQL database, and Caddy, which gets and renews the HTTPS certificate
+# by itself. See DEPLOY.md.
 services:
   game:
     build: .
+    image: cubicworld-game
     restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
     environment:
       ADMIN_CODE: ${ADMIN_CODE:?set ADMIN_CODE in .env (12 or more characters)}
       TRUST_PROXY: "1"
+      VERSION: ${VERSION:-} # filled in by deploy/update.sh
       MAX_PLAYERS: ${MAX_PLAYERS:-300}
+      DB_HOST: db
+      DB_PASSWORD_FILE: /secrets/game
     volumes:
-      - game-data:/data
+      - game-data:/data # what was saved in files, before there was a database
+      - db-secrets:/secrets:ro
     logging: &logs
       options: { max-size: 10m, max-file: "5" }
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    # The passwords are made on the first start and stay on this machine.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        for who in root game; do
+          [ -s /secrets/$$who ] || { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/$$who.new && mv /secrets/$$who.new /secrets/$$who; }
+        done
+        exec docker-entrypoint.sh "$$@"
+      - db
+    command:
+      - mysqld
+      # sized for a small machine that also runs the game
+      - --innodb-buffer-pool-size=96M
+      - --innodb-log-buffer-size=8M
+      - --performance-schema=OFF
+      - --max-connections=30
+      - --table-open-cache=200
+      - --mysqlx=OFF
+      - --skip-log-bin
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /secrets/root
+      MYSQL_DATABASE: cubicworld
+      MYSQL_USER: game
+      MYSQL_PASSWORD_FILE: /secrets/game
+    ports: ["127.0.0.1:${DB_PORT:-3307}:3306"] # only from this machine itself
+    volumes:
+      - db-data:/var/lib/mysql
+      - db-secrets:/secrets
+    healthcheck: # over the network, which is off while MySQL sets itself up
+      test: mysqladmin ping -h 127.0.0.1 --silent
+      start_period: 180s
+      start_interval: 2s
+      interval: 30s
+    logging: *logs
   web:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -25,4 +70,6 @@ services:
     logging: *logs
 volumes:
   game-data:
+  db-data:
+  db-secrets:
   caddy-data:

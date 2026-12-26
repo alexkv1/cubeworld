@@ -1,0 +1,41 @@
+# Tests every change. The game server follows the branch "production", and only this moves
+# it: every change on main goes live by itself once all tests have passed. To hold back
+# releases, set the repository variable AUTO_DEPLOY to "false"; "Run workflow" (Actions >
+# Test and release) then puts main live by hand.
+name: Test and release
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_ROOT_PASSWORD: only-for-tests }
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 --silent" --health-interval 3s --health-retries 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }
+      - run: npm test
+        env: { TEST_DB_HOST: 127.0.0.1, TEST_DB_PASSWORD: only-for-tests }
+      - run: docker build -q .
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.AUTO_DEPLOY != 'false'))
+    runs-on: ubuntu-latest
+    concurrency: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: git push origin HEAD:refs/heads/production
