@@ -1,6 +1,7 @@
 // Daily bonus, daily quests, achievements and the token store. Everything is
 // counted on the server from things that really happened (g.track).
 import { getItem, ROD, TOKEN_SHOP, slotUpgradePrice, SLOT_STEP, MAX_SLOTS } from '../../shared/items.js';
+import { firstHarvest } from '../../shared/rewards.js';
 import { addItem, addGems, spendGems, canHold, slotsOf } from '../profiles.js';
 
 const DAY = 86400000;
@@ -16,6 +17,7 @@ const ACHIEVEMENTS = [
   ['break', 100, 'Digger', 50, 0], ['break', 2500, 'Miner', 400, 1], ['break', 25000, 'Mountain Mover', 3000, 5],
   ['place', 100, 'Builder', 50, 0], ['place', 2500, 'Architect', 400, 1], ['place', 25000, 'World Shaper', 3000, 5],
   ['harvest', 25, 'Gardener', 80, 0], ['harvest', 500, 'Farmer', 600, 2], ['harvest', 5000, 'Harvest Legend', 3000, 5],
+  ['kinds', 10, 'Seed Collector', 100, 0], ['kinds', 50, 'Botanist', 800, 2], ['kinds', 120, 'Keeper of Seeds', 3000, 5],
   ['splice', 1, 'Mad Scientist', 40, 0], ['splice', 50, 'Geneticist', 500, 2], ['splice', 500, 'Seed Sage', 2500, 5],
   ['fish', 1, 'First Catch', 30, 0], ['fish', 100, 'Angler', 600, 2], ['trade', 1, 'Trader', 50, 0], ['trade', 50, 'Merchant', 600, 2],
   ['race', 1, 'Runner', 50, 0], ['race', 100, 'Speedster', 500, 2], ['battle', 1, 'Fighter', 50, 0], ['battle', 25, 'Champion', 500, 2], ['gift', 25, 'Gift Hunter', 200, 1],
@@ -26,7 +28,7 @@ const ACHIEVEMENTS = [
   ['vend', 10, 'Shopper', 100, 0], ['friend', 1, 'Friendly', 50, 0], ['friend', 20, 'Popular', 500, 2], ['craft', 50, 'Crafter', 200, 1],
   ['quest', 10, 'Reliable', 300, 2], ['quest', 100, 'Devoted', 2500, 10], ['days', 7, 'Regular', 300, 2], ['days', 30, 'Veteran', 1500, 8],
 ];
-const VERB = { break: 'Break %n blocks', place: 'Place %n blocks', harvest: 'Harvest %n trees', splice: 'Splice %n times', fish: 'Catch %n fish', trade: 'Finish %n trades', slay: 'Defeat %n monsters', boss: 'Defeat the Slime King', ore: 'Mine %n ores', smelt: 'Use a Furnace %n times', deep: 'Go %n blocks deep in the wilderness', far: 'Walk %n blocks from the Main Door in the wilderness', star: 'Help break %n fallen stars', chest: 'Open %n treasure chests', doctor: 'Treat %n patients', cook: 'Cook %n orders', race: 'Finish %n races', battle: 'Win %n battles', gift: 'Open %n gifts', vend: 'Buy from vending machines %n times', friend: 'Make %n friends', craft: 'Craft %n times', quest: 'Finish %n daily quests', days: 'Play on %n days' };
+const VERB = { break: 'Break %n blocks', place: 'Place %n blocks', harvest: 'Harvest %n trees', kinds: 'Grow %n different blocks', splice: 'Splice %n times', fish: 'Catch %n fish', trade: 'Finish %n trades', slay: 'Defeat %n monsters', boss: 'Defeat the Slime King', ore: 'Mine %n ores', smelt: 'Use a Furnace %n times', deep: 'Go %n blocks deep in the wilderness', far: 'Walk %n blocks from the Main Door in the wilderness', star: 'Help break %n fallen stars', chest: 'Open %n treasure chests', doctor: 'Treat %n patients', cook: 'Cook %n orders', race: 'Finish %n races', battle: 'Win %n battles', gift: 'Open %n gifts', vend: 'Buy from vending machines %n times', friend: 'Make %n friends', craft: 'Craft %n times', quest: 'Finish %n daily quests', days: 'Play on %n days' };
 const describe = (k, n) => VERB[k].replace('%n', n === 1 ? '1' : n.toLocaleString('en-US')).replace(/1 (blocks|trees|times|trades|friends|days|races|battles|gifts|patients|orders|ores|fallen stars|treasure chests)/, (_, w) => '1 ' + w.slice(0, -1));
 
 const GOALS = {}, NAMES = {}; for (const [k, n, name] of ACHIEVEMENTS) { (GOALS[k] ||= []).push(n); NAMES[k + n] = name; }
@@ -65,6 +67,13 @@ export function makeProgress(g) {
       if (ws.roomRef) g.broadcast(ws.roomRef, { t: 'emote', id: ws.player.id, icon: '🏆' });
     }
     if (changed) g.refresh(ws);
+  }
+
+  // The seed book: every kind of tree pays extra the first time a player harvests it.
+  function grew(ws, blockId) {
+    const p = ws.profile, book = (p.grown ||= []); if (book.includes(blockId)) return;
+    const gems = firstHarvest(blockId); book.push(blockId); addGems(p, gems); (p.stats ||= {}).kinds = book.length;
+    g.send(ws, { t: 'grown', ids: [blockId] }); g.say(ws, `🌱 New in your seed book: ${getItem(blockId).name}! +${gems} gems`); check(ws, 'kinds');
   }
 
   // How deep and how far a player has been in the wilderness. Called for every move.
@@ -126,5 +135,5 @@ export function makeProgress(g) {
       p.slots = n + SLOT_STEP; g.refresh(ws); g.say(ws, `Your backpack now has ${p.slots} slots.`);
     });
   }
-  return { track, explored, daily, openQuests, openAchievements, openTokens, openBackpack, done: (p) => (p.badges || []).length };
+  return { track, grew, explored, daily, openQuests, openAchievements, openTokens, openBackpack, done: (p) => (p.badges || []).length };
 }

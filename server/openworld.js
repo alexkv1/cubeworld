@@ -200,6 +200,7 @@ export function unpack(text) {
   if (at !== AREA) throw new Error('wrong size');
   return a;
 }
+const TRUNKS = new Set([LOG, BIRCH_LOG]), TOPS = new Set([LEAVES, PINE_LEAVES, GOLDEN_LEAVES, BLOSSOM_LEAVES]);
 const without = ({ id, _stage, ...rest }) => rest; // numbers and such that only mean something while loaded
 const EMPTY = '', OLD_EARTH = new Set([0, DIRT, STONE]);
 
@@ -220,6 +221,38 @@ export class OpenWorld {
   isBuilt(x, y, layer) {
     const cx = columnOf(x); if (this.untouched?.cx !== cx) this.untouched = { cx, ...generate(cx) };
     const id = this.get(x, y, layer); return id !== AIR && id !== this.untouched[layer][x - cx * COL + y * COL];
+  }
+  // The tree that grew at x by itself, as the land was made: [x, y, block] from
+  // the bottom of the trunk up, then the treetop. Empty when there never was one.
+  // lands: columns as they were made, kept between calls.
+  wildTree(x, lands = new Map()) {
+    const was = (tx, ty, layer = 'bg') => { const cx = columnOf(tx); if (!lands.has(cx)) lands.set(cx, generate(cx)); return lands.get(cx)[layer][tx - cx * COL + ty * COL]; };
+    let y = surfaceAt(x) - 1; if (!TRUNKS.has(was(x, y))) return { tiles: [], was };
+    const tiles = [], seen = new Set(); for (; TRUNKS.has(was(x, y)); y--) tiles.push([x, y, was(x, y)]);
+    for (const next = [[x, y], [x - 1, y + 1], [x + 1, y + 1]]; next.length;) {
+      const [tx, ty] = next.pop(), key = `${tx},${ty}`;
+      if (seen.has(key) || Math.abs(tx - x) > 4) continue; seen.add(key);
+      if (!TOPS.has(was(tx, ty))) continue;
+      tiles.push([tx, ty, was(tx, ty)]); next.push([tx + 1, ty], [tx - 1, ty], [tx, ty + 1], [tx, ty - 1]);
+    }
+    return { tiles, was };
+  }
+  // What comes down when its trunk is cut at x, y. Built walls stay. Null if it isn't a trunk.
+  treeAbove(x, y) {
+    const { tiles } = this.wildTree(x); if (!tiles.some(([tx, ty, id]) => tx === x && ty === y && TRUNKS.has(id))) return null;
+    return tiles.filter(([tx, ty, id]) => ty < y && this.get(tx, ty, 'bg') === id || (TOPS.has(id) && this.get(tx, ty, 'bg') === id));
+  }
+  // One cut tree of a column grows back, if nobody has used its place. Returns the new tiles.
+  regrow(cx) {
+    const from = Math.floor(Math.random() * COL), lands = new Map();
+    for (let i = 0; i < COL; i++) {
+      const x = cx * COL + (from + i) % COL, { tiles, was } = this.wildTree(x, lands);
+      const gone = tiles.filter(([tx, ty, id]) => this.get(tx, ty, 'bg') !== id); if (!gone.length) continue;
+      const base = tiles[0][1] + 1, free = ([tx, ty]) => this.get(tx, ty) === was(tx, ty, 'fg') && !lockAt(this.locks, tx, ty) && !this.trees.some((t) => t.x === tx && t.y === ty);
+      if (this.get(x, base) !== was(x, base, 'fg') || !tiles.every(free) || gone.some(([tx, ty]) => this.get(tx, ty, 'bg') !== AIR)) continue;
+      for (const [tx, ty, id] of gone) this.set(tx, ty, id, 'bg'); return gone;
+    }
+    return [];
   }
   inBounds(x, y) { return x >= this.minX && x < this.maxX && y >= 0 && y < H; }
   get(x, y, layer = 'fg') {

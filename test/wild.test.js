@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
 import { getBlockDef, SMALL_LOCK, FURNACE, ORE } from '../shared/blocks.js';
-import { getItem, IRON_BAR, IRON_SWORD, STAR_SHARD, STAR_SWORD, DIAMOND_SWORD } from '../shared/items.js';
+import { getItem, IRON_BAR, IRON_SWORD, STAR_SHARD, STAR_SWORD, DIAMOND_SWORD, SUPER_SPRAY } from '../shared/items.js';
 import { MOBS, attackPower } from '../shared/mobs.js';
 import { DAY_MS } from '../shared/wild.js';
 import { makeMobs } from '../server/features/mobs.js';
@@ -140,7 +140,7 @@ test('in the wilderness, drops fall to the ground, and again when it is dug away
 
 test('a new player is led from the first log to a locked base, and gear goes on by itself', async () => {
   const x = flatNear(260), y = surfaceAt(x) - 1;
-  const p = await settler('Goals', x, { 5: 2, 3: 23, [ORE.coal]: 30, [ORE.iron]: 40, [SMALL_LOCK]: 1 });
+  const p = await settler('Goals', x, { 5: 2, 3: 23, [ORE.coal]: 30, [ORE.iron]: 40, [SMALL_LOCK]: 1, 1027: 2, 1031: 1, [SUPER_SPRAY]: 1 });
   const me = () => p.log.filter((m) => m.t === 'me').at(-1), craft = (id) => CRAFTING.findIndex((r) => r.output[0] === id);
   const make = async (id) => { p.send({ t: 'craft', index: craft(id) }); await p.quiet(120); };
   await make(501); assert.equal(me().goal.at, 4, 'out of the lobby, wood, a pickaxe, stone and coal are done'); assert.equal(me().profile.equipped.tool, 501);
@@ -153,8 +153,25 @@ test('a new player is led from the first log to a locked base, and gear goes on 
   d = await press(p, d, 'tab:gear'); d = await press(p, d, `make:${i(IRON_SWORD)}`);
   assert.equal(me().goal.at, 6); assert.equal(me().profile.equipped.hand, IRON_SWORD);
   p.send({ t: 'dialog', id: d.id, button: '', fields: {} }); await p.quiet(60);
-  await put(p, x - 2, y, SMALL_LOCK); assert.equal(me().goal, null, 'all done'); await p.close(); await sleep(300);
-  assert.equal(JSON.parse(fs.readFileSync(file('Goals'))).step, undefined);
+  const tree = (t) => p.log.filter((m) => m.t === t).at(-1), at = { x: x - 1, y };
+  p.send({ t: 'plant', ...at, seed: 1027 }); await p.quiet(); p.send({ t: 'plant', ...at, seed: 1031 }); await p.quiet(); assert.equal(me().goal.at, 7, 'mixed two seeds');
+  assert.equal(tree('tree_update').blockId, 32); assert.ok(tree('tree_update').left > 170 && tree('tree_update').left < 190, 'says how long it takes');
+  p.send({ t: 'use', item: SUPER_SPRAY, ...at }); await p.quiet(); p.send({ t: 'harvest', id: tree('tree_spawn').id }); await p.quiet(); assert.equal(me().goal.at, 8);
+  assert.deepEqual(p.log.filter((m) => m.t === 'grown').map((m) => m.ids), [[], [32]]); assert.ok(p.log.some((m) => m.t === 'system' && /seed book: Purple Wool! \+20 gems/.test(m.text)));
+  await put(p, x - 2, y, SMALL_LOCK); assert.equal(me().goal.at, 9); assert.deepEqual(me().goal.have, [Math.min(2000, me().profile.gems), 2000]);
+  await p.close(); await sleep(300); let saved = JSON.parse(fs.readFileSync(file('Goals'))); assert.equal(saved.step, 9); assert.deepEqual(saved.grown, [32]);
+  fs.writeFileSync(file('Goals'), JSON.stringify({ ...saved, worlds: ['HOME1'] })); const q = await Player.join(server, 'Goals', 'OPENWORLD');
+  assert.equal(q.log.filter((m) => m.t === 'me').at(-1).goal, null, 'all done'); await q.close();
+});
+
+test('a growing tree can be taken out by who planted it, and gives nothing', async () => {
+  const x = flatNear(420), y = surfaceAt(x) - 1, a = await settler('Planter', x, { 1027: 2 }), b = await settler('Passer', x);
+  a.send({ t: 'plant', x: x + 2, y, seed: 1027 }); const { id } = await a.wait('tree_spawn'); await b.quiet();
+  const hit = async (p, n) => { for (let i = 0; i < n; i++) { p.send({ t: 'hit', x: x + 2, y, layer: 'fg' }); await sleep(190); } await p.quiet(); };
+  const gone = () => a.log.some((m) => m.t === 'tree_remove' && m.id === id);
+  await hit(b, 13); assert.ok(!gone(), 'not by a passer-by'); assert.ok(b.log.some((m) => m.t === 'system' && /Planter planted this tree/.test(m.text)));
+  await hit(a, 10); assert.ok(!gone(), 'not by accident'); await hit(a, 3); assert.ok(gone());
+  assert.ok(!a.log.some((m) => m.t === 'drop_spawn' && m.e.item === 1027)); await a.close(); await b.close();
 });
 
 test('the first goal is to leave the lobby, and only walking out of it counts', async () => {

@@ -29,7 +29,7 @@ import { WORLDS_DIR, DATA_DIR, readJson, isSaved, setAside, writeFileSoon, write
 import { getBan, getMute, ban, unban, mute, unmute, closeNetwork, newAccountsBlocked } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
-import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre } from '../shared/blocks.js';
+import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre, BIRCH_LOG } from '../shared/blocks.js';
 import { recycleValue } from '../shared/economy.js';
 import { makeFeatures } from './features/index.js';
 import { THINGS } from './features/bases.js';
@@ -229,7 +229,7 @@ function treeView(t) {
   const now = Date.now();
   const progress = Math.max(0, Math.min(1, (now - t.planted) / (t.growSeconds * 1000)));
   const stage = progress >= 1 ? 3 : progress > 0.66 ? 2 : progress > 0.33 ? 1 : 0;
-  return { id: t.id, blockId: t.blockId, x: t.x, y: t.y, stage, progress };
+  return { id: t.id, blockId: t.blockId, x: t.x, y: t.y, stage, progress, left: Math.max(0, Math.ceil(t.growSeconds - (now - t.planted) / 1000)) };
 }
 function playerSnapshot(ws) {
   const p = ws.player;
@@ -238,6 +238,7 @@ function playerSnapshot(ws) {
 function sendMe(ws) {
   const p = ws.profile, goal = features.goal(ws); // first: a finished goal pays gems
   send(ws, { t: 'me', goal, profile: { name: p.name, role: p.role, gems: p.gems, xp: p.xp || 0, level: levelFor(p.xp || 0), inventory: p.inventory, equipped: p.equipped, slots: slotsOf(p), tokens: p.tokens || 0 } });
+  if (!ws.sentBook) { ws.sentBook = true; send(ws, { t: 'grown', ids: p.grown || [] }); }
   // anything taken off or lost shows on everyone else's screen too
   const look = JSON.stringify(p.equipped);
   if (look !== ws.shownLook) {
@@ -506,6 +507,7 @@ function applyBreak(ws, x, y, layer) {
   if (w.doors && w.doors[mk]) delete w.doors[mk];
   if (w.signs && w.signs[mk]) delete w.signs[mk];
 
+  const tree = layer === 'bg' && w.open && !ghost ? w.treeAbove(x, y) : null;
   w.set(x, y, 0, layer, ghost);
   room.cracks.delete(`${x},${y},${layer}`);
   broadcast(room, { t: 'block', x, y, type: 0, layer, by: ws.player.id });
@@ -513,6 +515,17 @@ function applyBreak(ws, x, y, layer) {
   dropClinging(room, x, y);
   room.markDirty();
   gainXp(ws, 1); features.track(ws, 'break'); if (isOre(cur)) features.track(ws, 'ore');
+
+  if (tree) { // a trunk is cut: the rest of the tree comes down with it
+    const got = {};
+    for (const [tx, ty, id] of tree) {
+      if (!canBuildAt(ws, tx, ty)) continue; // it reaches over somebody's base
+      w.set(tx, ty, 0, 'bg'); broadcast(room, { t: 'block', x: tx, y: ty, type: 0, layer: 'bg', by: ws.player.id, quiet: true }); dropClinging(room, tx, ty);
+      const item = Math.random() < (id === cur ? dropChance(id) : 0.04) ? id : id !== cur && Math.random() < 0.03 ? seedIdFor(id) : 0;
+      if (item) got[item] = (got[item] || 0) + 1;
+    }
+    for (const id in got) spawnDrop(room, 'item', Number(id), got[id], x + 0.2 + Math.random() * 0.6, y + 0.45);
+  }
 
   // Drops (Growtopia-style): independent rolls, so a break may yield the block,
   // a seed, gems, nothing, or any combination.
@@ -542,12 +555,28 @@ function handleBreak(ws, x, y) {
 
 // A held punch: shared, server-authoritative crack. Everyone's hits add up and
 // the crack decays after CRACK_TTL of no hits (co-op mining, Growtopia-style).
+// Hitting a tree that still grows takes it out in the end, for a spot that is
+// taken by the wrong one. It gives nothing: a seed back would make waiting pointless.
+const UPROOT_HITS = 12;
+function uproot(ws, tree) {
+  const room = ws.roomRef, w = room.world, { x, y } = tree;
+  if (Date.now() - tree.planted >= tree.growSeconds * 1000) return; // ripe: that takes a click
+  if (!canBuildAt(ws, x, y) && !ownInLobby(ws, x, y)) { notice(ws, lockedText(ws, x, y)); return; }
+  if (tree.by && tree.by !== ws.profile.name && !isStaff(ws.profile) && !lockAt(w.locks, x, y) && w.owner !== ws.profile.name) { notice(ws, `${tree.by} planted this tree. Leave it to grow.`); return; }
+  const key = `${x},${y},fg`, cr = room.cracks.get(key) || { blockId: -tree.id, hits: 0, needed: UPROOT_HITS };
+  cr.hits++; cr.last = Date.now(); room.cracks.set(key, cr);
+  if (cr.hits < UPROOT_HITS) { broadcast(room, { t: 'crack', x, y, layer: 'fg', hits: cr.hits, needed: cr.needed, by: ws.player.id }); return; }
+  room.cracks.delete(key); w.trees.splice(w.trees.indexOf(tree), 1); room.markDirty();
+  broadcast(room, { t: 'crack_reset', x, y, layer: 'fg' }); broadcast(room, { t: 'tree_remove', id: tree.id }, null, x);
+}
+
 function handleHit(ws, x, y, layer) {
   const room = ws.roomRef; if (!room) return;
   layer = layer === 'bg' ? 'bg' : 'fg';
   const w = room.world;
   if (!inReach(ws, x, y)) return;
-  const cur = w.get(x, y, layer);
+  const cur = w.get(x, y, layer), tree = layer === 'fg' && w.trees.find((t) => t.x === x && t.y === y);
+  if (tree) return uproot(ws, tree);
   if (cur === 0 || (layer === 'bg' && w.open && w.isEarth(x, y))) return;
   if (layer === 'fg' && blockSpecial(cur) === 'maindoor') return; // exit is a click, not a punch
   // dice, weather machines and the like react once per punch, not to a held button
@@ -559,7 +588,8 @@ function handleHit(ws, x, y, layer) {
   const ghost = !!ws.player.ghost;
   const power = playerPower(ws);
   const hp = Math.max(1, getBlockDef(cur).hardness);
-  const needed = layer === 'bg' ? Math.max(1, Math.ceil(hp * 0.5)) : hp;
+  const trunk = layer === 'bg' && w.open && (cur === 5 || cur === BIRCH_LOG) && !w.isBuilt(x, y, 'bg');
+  const needed = trunk ? hp * 2 : layer === 'bg' ? Math.max(1, Math.ceil(hp * 0.5)) : hp;
   const dmg = ghost ? needed : (layer === 'bg' ? power * 2 : power);
   const key = `${x},${y},${layer}`; const now = Date.now();
   let cr = room.cracks.get(key);
@@ -656,7 +686,7 @@ function handlePlant(ws, x, y, seed) {
       broadcast(room, { t: 'system', text: `✦ ${ws.profile.name} spliced ${getItem(existingSeed).name} + ${getItem(seed).name} → ${getItem(result).name}!` }, null, x);
       room.markDirty(); sendMe(ws); gainXp(ws, 15); features.track(ws, 'splice');
     } else {
-      send(ws, { t: 'system', text: "Those seeds can't be spliced. (seed returned)" });
+      send(ws, { t: 'system', text: 'Those two seeds don’t mix. You keep your seed.' });
     }
     return;
   }
@@ -664,7 +694,7 @@ function handlePlant(ws, x, y, seed) {
   const full = w.open && features.bases.crowded(w, x, null);
   if (full) { notice(ws, full); return; }
   removeItem(ws.profile, seed, 1);
-  const tree = { id: w.nextEntityId++, blockId, x, y, planted: Date.now(), growSeconds: growSecondsFor(blockId) };
+  const tree = { id: w.nextEntityId++, blockId, x, y, by: ws.profile.name, planted: Date.now(), growSeconds: growSecondsFor(blockId) };
   w.trees.push(tree);
   tree._stage = 0;
   broadcast(room, { t: 'tree_spawn', ...treeView(tree) });
@@ -693,7 +723,7 @@ function handleHarvest(ws, entityId) {
   spawnDrop(room, 'item', tree.blockId, blocks, cx, cy);
   spawnDrop(room, 'item', seedIdFor(tree.blockId), seeds, cx + 0.3, cy);
   spawnDrop(room, 'gem', null, gems, cx - 0.2, cy);
-  room.markDirty(); gainXp(ws, 6); features.track(ws, 'harvest');
+  room.markDirty(); gainXp(ws, 6); features.track(ws, 'harvest'); features.grew(ws, tree.blockId); sendMe(ws);
 }
 
 // --- doors / portals / signs (interactive, access-gated) -----------------
@@ -1468,6 +1498,13 @@ every(300, 'world', () => {
       }
     }
   }
+});
+
+// Cut trees of the wilderness grow back, so that there is wood near the door for everyone.
+// Each column has its turn about every five minutes, one at a time.
+every(1000, 'regrow', () => {
+  const room = rooms.get(OPEN), all = room ? [...room.world.columns.keys()] : []; if (Math.random() > all.length / 300) return;
+  for (const [x, y, type] of room.world.regrow(all[Math.floor(Math.random() * all.length)])) broadcast(room, { t: 'block', x, y, type, layer: 'bg', by: 0, quiet: true });
 });
 
 every(15000, 'keepalive', () => {

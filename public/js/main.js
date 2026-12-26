@@ -378,7 +378,8 @@ class Game {
     if (!this.leftDown || !this.aim || !this.aim.inReach) { this.breakKey = null; return; }
     const { tx, ty } = this.aim;
     const layer = this.layerMod();
-    let blockId = this.world.get(tx, ty, layer);
+    const tree = layer === 'fg' && this.aim.tree && !this.entities.treeReady(this.aim.tree) ? this.entities.trees.get(this.aim.tree) : null; // hold on a young tree to take it out
+    let blockId = tree ? tree.blockId : this.world.get(tx, ty, layer);
     let useLayer = layer;
     if (blockId === 0 && layer === 'fg') { blockId = this.world.get(tx, ty, 'bg'); useLayer = 'bg'; } // dig background if fg empty
     if (useLayer === 'bg' && this.world.isEarth(tx, ty)) blockId = 0; // the earth itself stays
@@ -421,6 +422,7 @@ class Game {
         if (m.kicked) this.hud.showConnection('kicked', { text: [m.by ? `${m.by} removed you from ${m.world}.` : '', m.by && /^You were kicked/.test(m.reason || '') ? '' : m.reason].filter(Boolean).join(' ') || `You were removed from ${m.world}.` });
         break;
       case 'pack': this.hud.showPack(m); break;
+      case 'grown': for (const id of m.ids) this.hud.grown.add(id); break;
       case 'me': {
         if (this._level && m.profile.level > this._level) play('level');
         this._level = m.profile.level;
@@ -482,7 +484,7 @@ class Game {
         if (this.sent === `${m.x},${m.y}`) this.hud.tips.did(m.type ? 'build' : 'break');
         if (m.type === 0) { this.world.clearCrack(m.x, m.y, 'fg'); this.world.clearCrack(m.x, m.y, 'bg'); }
         if (m.type === 0 && prev) this.particles.burst(m.x + 0.5, m.y + 0.5, BLOCK_COLOR[prev] || '#999', 10);
-        if (this.nearView(m.x, m.y)) play(m.type ? 'place' : 'break');
+        if (!m.quiet && this.nearView(m.x, m.y)) play(m.type ? 'place' : 'break');
         break;
       }
       case 'crack': {
@@ -642,6 +644,7 @@ class Game {
     this.particles.draw(ctx, cam);
     this.features.drawFront(ctx, cam, time, depth, this.dpr);
     this.drawAim(ctx, cam);
+    this.drawTreeNote(ctx, cam);
     this.drawVitals(ctx);
   }
 
@@ -732,6 +735,12 @@ class Game {
     return true;
   }
 
+  // What grows here, for how long yet, and what the seed in your hand would make of it.
+  drawTreeNote(ctx, cam) {
+    const { x, y } = this.player, touch = document.body.classList.contains('touch');
+    const id = (!touch || this.pointer !== undefined) && this.mouse.x >= 0 && this.aim && this.aim.tree ? this.aim.tree : this.entities.getTreeAt(Math.floor(x), Math.floor(y - 0.1));
+    if (id) this.entities.drawNote(ctx, cam, id, getItem(this.hud.getHeld()), touch);
+  }
   drawAim(ctx, cam) {
     if (!this.aim || this.mouse.x < 0 || (document.body.classList.contains('touch') && this.pointer === undefined)) return; // a lifted finger aims at nothing
     const sx = (this.aim.tx - cam.x) * TILE + cam.w / 2;
