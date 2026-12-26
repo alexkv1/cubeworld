@@ -184,7 +184,7 @@ function store(hud, again) {
   if (hud.shopSel !== cur.id) { hud.shopSel = cur.id; hud.shopQty = 1; }
   const pick = (id) => { hud.shopSel = id; hud.shopQty = 1; again(); };
   const card = (s) => h('button.card', { 'aria-pressed': String(s === cur), 'data-k': 'item-' + s.id, onclick: () => pick(s.id), title: itemName(s.id) },
-    art(s.id, 62), h('span.name', null, itemName(s.id)), h('span.cost', null, s.price.toLocaleString('en')));
+    art(s.id, 62), h('span.name', null, itemName(s.id)), h('span.cost', null, gem(16), s.price.toLocaleString('en')));
 
   const total = h('div.total', null), action = h('div.buy', null);
   const count = (n) => {

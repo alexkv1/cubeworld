@@ -19,10 +19,13 @@ const { surfaceAt, OpenWorld } = await import('../server/openworld.js');
 const profileFile = (name) => path.join(server.dir, 'players', name.toLowerCase() + '.json');
 const profile = (name) => JSON.parse(fs.readFileSync(profileFile(name)));
 // joins with these items, in the wilderness at x if it is given
-async function rich(name, world, items = {}, x) {
+// A slow machine may still be saving the player who just left, over what is written here: then once more.
+async function rich(name, world, items = {}, x, tries = 5) {
   await (await Player.join(server, name)).close(); await sleep(60);
   const p = profile(name); Object.assign(p.inventory, items); if (x !== undefined) p.openAt = [x + 0.5, surfaceAt(x) - 0.001];
-  fs.writeFileSync(profileFile(name), JSON.stringify(p)); return Player.join(server, name, world);
+  fs.writeFileSync(profileFile(name), JSON.stringify(p)); const joined = await Player.join(server, name, world);
+  if (tries && Object.keys(items).some((id) => joined.has(id) < items[id])) { await joined.close(); return rich(name, world, items, x, tries - 1); }
+  return joined;
 }
 const land = new OpenWorld();
 function flatNear(from) {
