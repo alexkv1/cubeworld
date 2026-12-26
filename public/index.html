@@ -166,25 +166,7 @@
   <div id="sign-pop" class="hidden" role="status"><span id="sign-text"></span><button id="sign-close" aria-label="Close" title="Close"></button></div>
   <div id="toasts" role="status"></div>
 
-  <script>
-    // Runs before the game loads, so it only uses what every browser has.
-    (function () {
-      var signedIn = null; try { signedIn = localStorage.getItem('cw_session'); } catch (e) { /* private mode */ }
-      if (!signedIn) document.getElementById('title').classList.remove('hidden');
-      window.cannotStart = function (title, text) {
-        if (window.game && window.game.net) return; // the game runs (until then, `game` is the canvas)
-        ['title', 'login-overlay'].forEach(function (id) { document.getElementById(id).classList.add('hidden'); });
-        var box = document.getElementById('waiting');
-        box.innerHTML = '<div class="card wait status" role="alert"><h1></h1><p class="cw-text"></p><button class="cw-btn main" onclick="location.reload()">Try again</button></div>';
-        box.querySelector('h1').textContent = title; box.querySelector('p').textContent = text;
-        box.classList.remove('hidden');
-      };
-      window.tooOld = function () { cannotStart('Your browser is too old', 'Update it, or open CubicWorld in another browser.'); };
-      if (location.protocol === 'file:') cannotStart('Open the game through its server', 'Start the server, then visit http://localhost:3000.');
-      addEventListener('error', function (e) { if (e.error instanceof SyntaxError) tooOld(); });
-    })();
-  </script>
-  <script nomodule>tooOld();</script>
-  <script type="module" src="/js/main.js" onerror="cannotStart('Can’t reach the game', 'Check your connection, then try again.')"></script>
+  <script src="/js/start.js"></script>
+  <script type="module" src="/js/main.js" id="main-script"></script>
 </body>
 </html>

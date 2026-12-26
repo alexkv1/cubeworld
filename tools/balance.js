@@ -4,7 +4,7 @@
 // estimated in PACE. Run it after changing prices, rewards or drop chances.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 process.env.WORLDS_DIR ||= process.env.DATA_DIR ||= fs.mkdtempSync(path.join(os.tmpdir(), 'cw-balance-'));
-process.env.WORLD_SECRET ||= 'none'; // the same ore every time, so that two runs can be compared
+process.env.WORLD_SECRET ||= 'none'; // the same ore every time, or one tunnel says something else on every run
 const { ITEMS, SHOP, PACKS, FISH, TOKEN_SHOP, STARTER_INVENTORY, seedIdFor, seedGrowSeconds, EGG, MILK, OMELETTE, CAKE, POTION, MEDKIT, WORLD_LOCK, WORM, FIST, WRENCH } = await import('../shared/items.js');
 const { getBlockDef, isOre, ORE, blockSpecial, isUnbreakable, CHICKEN, VENDING, WEATHER_NIGHT, COLLECTOR, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } = await import('../shared/blocks.js');
 const { CRAFTING, SMELTING, SPLICE_LIST } = await import('../shared/recipes.js');
