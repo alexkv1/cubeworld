@@ -321,7 +321,7 @@ body:has(#panel:not(.hidden), .cw-scrim) #toasts { top: auto; bottom: 10px; } bo
   /* the hotbar gets a row of its own above the walk and jump buttons */
   .touch #touch { left: 10px; right: 10px; bottom: 14px; } #touch > div { gap: 10px; } #touch .right { flex-direction: row; gap: 8px; } .extra { gap: 8px; } #touch button.small { width: 54px; height: 54px; }
   .touch #bottom { bottom: 92px; gap: 14px; } #bottombar { width: 100%; } #invbar { padding: 4px; gap: 3px; flex-basis: 367px; } .touch #btn-inv { position: fixed; bottom: calc(150px + var(--b)); right: 10px; width: 48px; height: 48px; } #held-name { max-width: calc(100% - 116px); padding: 5px 12px; font-size: 13px; } .touch .slot { max-width: 42px; }
-  #goal:not(.folded) { width: calc(100vw - 20px); } body:not(:has(#panel:not(.hidden), .cw-scrim, #inv-drawer.open)):has(#hud:not(.hidden) #goal:not(.hidden, .folded)) #toasts { top: 262px; }
+  #goal:not(.folded) { width: calc(100vw - 20px); } body:not(:has(#panel:not(.hidden), .cw-scrim, #inv-drawer.open)):has(#hud:not(.hidden) #goal:not(.hidden, .folded)) #toasts { top: 206px; }
   #tips, #fresh { top: 60px; } #fresh { flex-wrap: wrap; } #fresh > div { flex: 1 0 60%; } #fresh .go { flex: 1; } body:has(#tips:not(.hidden), #fresh:not(.hidden)):has(#hud:not(.hidden)) #toasts { top: 240px; } .touch #chat.open { top: 60px; }
   #title { padding: 78px 20px 14px; } .title-top p { font-size: 17px; } .title-go { width: min(330px, 100%); }
   #wm-wild { min-height: 250px; } #wm-wild .under { flex-wrap: wrap; } #wm-wild .under > div { flex: 1 0 100%; } #wm-wild .under .cw-btn { flex: 1; min-width: 0; padding: 0 10px; }
