@@ -35,7 +35,7 @@ export function makeServer(env = {}) {
 
 export class Player {
   static async join(server, name, world) {
-    const p = new Player(); p.log = []; p.simT = 0; p.name = name; p.tiles = {};
+    const p = new Player(); p.server = server; p.log = []; p.simT = 0; p.name = name; p.tiles = {};
     p.ws = new WebSocket(`ws://127.0.0.1:${server.port}`);
     p.ws.on('message', (d) => {
       const m = JSON.parse(d); p.log.push(m);
@@ -92,5 +92,12 @@ export class Player {
   async pressed(button, fields) { this.press(button, fields); return this.quiet(80); }
   async opens(m) { const d = await this.ask(m, 'dialog'); return d; }
   labels() { return JSON.stringify(this.dialog); }
-  close() { const gone = new Promise((r) => this.ws.on('close', r)); this.ws.close(); return gone; }
+  // Leaves, and waits until the server has written the player down. It does that in the
+  // background, so on a slow machine it could undo what a test writes in the file next.
+  async close() {
+    const gone = new Promise((r) => this.ws.on('close', r)); this.ws.close(); await gone; if (!this.server) return;
+    const file = path.join(this.server.dir, 'players', this.name.toLowerCase() + '.json');
+    const state = () => (fs.existsSync(file + '.new') ? NaN : fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs);
+    for (let i = 0, was = NaN, now; i < 100; i++, was = now) { await sleep(30); now = state(); if (now === was) return; } // NaN: still writing
+  }
 }
