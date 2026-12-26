@@ -13,7 +13,7 @@ import { CRAFTING, SMELTING } from '../shared/recipes.js';
 import { wayOut } from '../shared/goals.js';
 
 const ADMIN = 'wilderness-admin';
-const server = makeServer(31000 + (process.pid % 9000), { ADMIN_CODE: ADMIN });
+const server = makeServer({ ADMIN_CODE: ADMIN });
 before(() => server.start());
 after(() => server.end());
 process.env.WORLDS_DIR = process.env.DATA_DIR = fs.mkdtempSync('/tmp/cw-wild-');

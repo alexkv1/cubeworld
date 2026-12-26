@@ -17,8 +17,8 @@ if [ "$(awk '/^MemTotal/{print $2}' /proc/meminfo)" -lt 2500000 ] && [ "$(wc -l 
 fi
 
 echo "Installing Docker..."
-export DEBIAN_FRONTEND=noninteractive
-need="curl cron openssl"
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+need="curl cron openssl git util-linux"
 command -v docker >/dev/null || need="$need docker.io"
 docker compose version >/dev/null 2>&1 || need="$need docker-compose-v2"
 docker buildx version >/dev/null 2>&1 || need="$need docker-buildx"
@@ -28,6 +28,11 @@ until apt-get update -qq; do tries=$((tries + 1)); [ "$tries" -lt 20 ] || exit 1
 # shellcheck disable=SC2086
 apt-get -o DPkg::Lock::Timeout=600 install -y -qq $need >/dev/null
 systemctl enable --now --quiet docker cron
+
+# Start with what is live, which is not always the newest on main. See update.sh.
+if git fetch -q origin "+refs/heads/production:refs/remotes/origin/production" 2>/dev/null && [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/production)" ]; then
+  git checkout -q --detach origin/production; exec deploy/setup.sh "$@"
+fi
 
 touch .env; chmod 600 .env
 setting() { sed -n "s/^$1=//p" .env | tail -n 1; }
@@ -44,10 +49,13 @@ set_to DOMAIN "$domain"
 code=$(setting ADMIN_CODE)
 [ "${#code}" -ge 12 ] || { code=$(openssl rand -hex 12); set_to ADMIN_CODE "$code"; }
 
-echo "Building and starting the game (a few minutes the first time)..."
-docker compose up -d --build --quiet-pull
+set_to VERSION "$(git rev-parse --short HEAD)"
+echo "Building and starting the game and its database (a few minutes the first time)..."
+docker compose up -d --build --quiet-pull --wait || { docker compose logs --tail 20 game db; stop "The game did not start. The lines above say why."; }
 
-echo "0 4 * * * root '$PWD/deploy/backup.sh' >/dev/null" > /etc/cron.d/cubicworld # every night at 4
+# every night at 4 a backup, and every minute a look whether there is a new version to put live
+{ echo "0 4 * * * root '$PWD/deploy/backup.sh' 2>&1 | logger -t cubicworld"
+  echo "* * * * * root '$PWD/deploy/update.sh' --auto 2>&1 | logger -t cubicworld"; } > /etc/cron.d/cubicworld
 chmod 644 /etc/cron.d/cubicworld
 
 echo "Waiting for https://$domain ..."

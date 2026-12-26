@@ -7,7 +7,6 @@
 // places. A tile of a column that isn't loaded reads as bedrock, and only
 // `load` loads one, so no message can make the server read far-away places.
 import { withoutOreTrees, oldSeedsInTiles, oldSeedsOnGround } from './oldseeds.js';
-import fs from 'fs';
 import path from 'path';
 import { getBlockDef, isSolid, isUnbreakable, MAIN_DOOR, BIRCH_LOG, PINE_LEAVES, GOLDEN_LEAVES, BLOSSOM_LEAVES, POPPY, BLUEBELL, DAISY, TALL_GRASS, BERRY_BUSH, DEAD_BUSH,
   VINES, GLOW_SHROOM, LILY_PAD, KELP, ICICLE, FROST_ROCK, VIOLET_ROCK, SCORCHED_ROCK } from '../shared/blocks.js';
@@ -15,7 +14,7 @@ import { SEED, SEA, PLAIN, hash2, noise1D, noise2D, surfaceAt, biomeAt, regionAt
 import { tierAt } from '../shared/wild.js';
 import { lockAt } from '../shared/access.js';
 import { build } from './ruins.js';
-import { WORLDS_DIR, readJson, writeFileSoon } from './storage.js';
+import { OPEN_DIR, readJson, setAside, writeFileSoon } from './storage.js';
 
 export { surfaceAt, biomeAt };
 export const OPEN = 'OPENWORLD';
@@ -24,11 +23,9 @@ const H = 160;                         // height
 const LIMIT = COL * 31250;             // a million tiles each way: 36 hours of running
 const AREA = COL * H;
 const LOBBY = 60;                      // blocks around the Main Door, in every direction
-const DIR = path.join(WORLDS_DIR, 'open');
-fs.mkdirSync(DIR, { recursive: true });
 
 export const columnOf = (x) => Math.floor(x / COL);
-const fileOf = (cx) => path.join(DIR, `${cx}.json`);
+const fileOf = (cx) => path.join(OPEN_DIR, `${cx}.json`);
 
 // --- terrain -------------------------------------------------------------------
 const MOSSY = 20, OBSIDIAN = 19, AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COBBLE = 4, LOG = 5, LEAVES = 7, SAND = 8, SNOW = 12, WATER = 15, BEDROCK = 16, LAVA = 17, ICE = 18;
@@ -248,7 +245,7 @@ export class OpenWorld {
     const saved = readJson(fileOf(cx)); // a damaged file is set aside, not overwritten
     if (saved) {
       try { c.fg = unpack(saved.fg); c.bg = unpack(saved.bg); }
-      catch (e) { console.error(`[open world] column ${cx} is unreadable (${e.message}); kept as ${cx}.json.damaged`); fs.renameSync(fileOf(cx), `${fileOf(cx)}.damaged`); saved.extras = {}; }
+      catch (e) { setAside(fileOf(cx), e.message); saved.extras = {}; }
       // Stored before the earth had regions, when it could be dug away too.
       if (!saved.v) for (let col = 0; col < COL; col++) { const x = cx * COL + col; for (let y = surfaceAt(x) + 1; y < H; y++) { const i = col + y * COL; if (OLD_EARTH.has(c.bg[i])) c.bg[i] = earthAt(x, y); } }
       const { trees = [], locks = [], signs = {}, doors = {}, tiles = {}, drops = [] } = saved.extras || {};

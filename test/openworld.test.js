@@ -8,7 +8,7 @@ import { isSolid, getBlockDef, TREASURE, SMALL_LOCK, HUGE_LOCK, STORAGE, MAIN_DO
 import { WORLD_LOCK } from '../shared/items.js';
 
 const ADMIN = 'open-world-admin';
-const server = makeServer(41000 + (process.pid % 10000), { ADMIN_CODE: ADMIN });
+const server = makeServer({ ADMIN_CODE: ADMIN });
 before(() => server.start());
 after(() => server.end());
 

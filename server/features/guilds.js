@@ -1,9 +1,8 @@
 // Guilds: a shared name, chat and level. The guild file is the only record of
 // membership, so nobody's profile has to change while they are offline.
-import fs from 'fs';
 import path from 'path';
 import { spendGems } from '../profiles.js';
-import { writeFileSafe } from '../storage.js';
+import { readJson, writeFileSoon } from '../storage.js';
 
 const PRICE = 2000, BASE_MEMBERS = 10, RANKS = ['Member', 'Elder', 'Leader'];
 const levelOf = (gd) => Math.floor(Math.sqrt(gd.xp / 500)) + 1;
@@ -12,8 +11,8 @@ const room = (gd) => Math.min(50, BASE_MEMBERS + (levelOf(gd) - 1) * 2);
 export function makeGuilds(g, dir) {
   const file = path.join(dir, 'guilds.json');
   let guilds = []; const invites = new Map(); let dirty = false;
-  if (fs.existsSync(file)) guilds = JSON.parse(fs.readFileSync(file, 'utf8')); // a broken file must stop the server, not wipe every guild
-  function save() { if (!dirty) return; dirty = false; writeFileSafe(file, JSON.stringify(guilds)); }
+  guilds = readJson(file, guilds, true); // a broken file must stop the server, not wipe every guild
+  function save() { if (!dirty) return; dirty = false; writeFileSoon(file, JSON.stringify(guilds)); }
   const touch = () => { dirty = true; };
   const of = (name) => guilds.find((x) => Object.hasOwn(x.members, name)) || null;
   const rank = (gd, name) => gd.members[name] ?? -1;

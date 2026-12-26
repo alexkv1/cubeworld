@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { register } from 'node:module';
@@ -14,14 +15,16 @@ const PASSWORD = 'correct horse';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const unpack = (text) => { const b = Buffer.from(text, 'base64'), a = []; for (let i = 0; i < b.length; i += 2) for (let n = b[i]; n--;) a.push(b[i + 1]); return a; };
-export function makeServer(port, env = {}) {
+const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+export function makeServer(env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cubicworld-test-')); let server;
   return {
-    port, dir,
+    port: 0, dir,
     async start() {
+      this.port ||= await freePort();
       server = spawn(process.execPath, ['server/index.js'], {
         cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'],
-        env: { ...process.env, PORT: port, DATA_DIR: dir, WORLDS_DIR: path.join(dir, 'worlds'), NODE_ENV: 'production', REGISTER_PER_HOUR: 100, NEW_WORLDS_PER_HOUR: 1000, MAX_CONN_PER_IP: 60, ...env },
+        env: { ...process.env, PORT: this.port, DATA_DIR: dir, WORLDS_DIR: path.join(dir, 'worlds'), NODE_ENV: 'production', REGISTER_PER_HOUR: 100, NEW_WORLDS_PER_HOUR: 1000, MAX_CONN_PER_IP: 60, ...env },
       });
       await new Promise((resolve, reject) => { server.stdout.on('data', (d) => { if (String(d).includes('CubicWorld →')) resolve(); }); server.on('exit', () => reject(new Error('server exited'))); });
     },

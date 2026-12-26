@@ -7,7 +7,7 @@ import { makeServer, Player, sleep } from './harness.js';
 import { STORAGE, HUGE_LOCK } from '../shared/blocks.js';
 import { WORLD_LOCK } from '../shared/items.js';
 
-const server = makeServer(50001 + (process.pid % 10000)), DIRT = 2;
+const server = makeServer(), DIRT = 2;
 before(() => server.start());
 after(() => server.end());
 

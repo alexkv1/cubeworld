@@ -1,14 +1,13 @@
 // Bans and mutes, kept across restarts. name (lower case) -> { until, reason, by }
 import path from 'path';
-import { DATA_DIR, readJson, writeFileSafe } from './storage.js';
+import { DATA_DIR, readJson, writeFileSoon } from './storage.js';
 
 const FILE = path.join(DATA_DIR, 'moderation.json');
 const saved = readJson(FILE, {});
 const lists = { bans: new Map(Object.entries(saved.bans || {})), mutes: new Map(Object.entries(saved.mutes || {})) };
 
 function persist() {
-  try { writeFileSafe(FILE, JSON.stringify({ bans: Object.fromEntries(lists.bans), mutes: Object.fromEntries(lists.mutes) })); }
-  catch (e) { console.error('[moderation] save failed', e.message); }
+  writeFileSoon(FILE, JSON.stringify({ bans: Object.fromEntries(lists.bans), mutes: Object.fromEntries(lists.mutes) }));
 }
 function active(list, name) {
   const key = String(name).toLowerCase();

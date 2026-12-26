@@ -9,7 +9,7 @@ import { VENDING, STORAGE, DISPLAY, PASSDOOR, MAILBOX, DICE, DONATION, RACE_STAR
 import { WORLD_LOCK, DIAMOND_LOCK, FIREWORK, ROD, WORM, BASE_SLOTS, ITEMS } from '../shared/items.js';
 import { SPLICES } from '../shared/recipes.js';
 
-const server = makeServer(40001 + (process.pid % 10000)), DIRT = 2, PLANKS = 6;
+const server = makeServer(), DIRT = 2, PLANKS = 6;
 before(() => server.start());
 after(() => server.end());
 

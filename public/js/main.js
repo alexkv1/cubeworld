@@ -405,6 +405,8 @@ class Game {
     switch (m.t) {
       case 'welcome': this.myId = m.id; break;
       case 'auth':
+        if (m.ok && this.version && this.version !== m.version) { location.reload(); break; } // the server came back with a new version of the game
+        if (m.ok) this.version = m.version;
         this.onAuth(m);
         break;
       case 'kicked': this.kicked = m.reason; break;
