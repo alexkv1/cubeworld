@@ -107,7 +107,7 @@ export async function register(name, password, { firstIsAdmin = false } = {}) {
     gems: STARTER_GEMS,
     inventory: { ...STARTER_INVENTORY },
     equipped: { tool: null, hat: null, face: null, back: null, hand: null, feet: null, body: null },
-    created: Date.now(), goal: 0,
+    created: Date.now(), step: 0,
   };
   await setPassword(profile, password);
   // someone else may have taken the name while we were hashing

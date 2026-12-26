@@ -9,7 +9,7 @@ import { makeServer, Player, sleep } from './harness.js';
 import { SMALL_LOCK, DOOR, SPIKES, DEATH_SPIKES, isSolid } from '../shared/blocks.js';
 
 const ADMIN = 'no-cheating-here', LAVA = 17, PLANKS = 6, DIRT = 2;
-const server = makeServer(30001 + (process.pid % 9000), { ADMIN_CODE: ADMIN });
+const server = makeServer({ ADMIN_CODE: ADMIN });
 before(() => server.start());
 after(() => server.end());
 const files = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-cheats-')); process.env.WORLDS_DIR = process.env.DATA_DIR = files;
@@ -109,7 +109,7 @@ test('when too much lies around, locks and machines are the last to go', async (
 });
 
 test('one address can only start so many new worlds, and only connect so often', async () => {
-  const strict = makeServer(server.port + 9000, { NEW_WORLDS_PER_HOUR: 1, MAX_CONN_PER_IP: 5 }); await strict.start();
+  const strict = makeServer({ NEW_WORLDS_PER_HOUR: 1, MAX_CONN_PER_IP: 5 }); await strict.start();
   const p = await Player.join(strict, 'Founder');
   for (let i = 0; i < 3; i++) { await p.ask({ t: 'enter', world: `LAND${i}` }, 'init'); const [px, py] = p.pos.map(Math.floor), at = [2, -2, 3, -3, 4, -4].map((d) => [px + d, py - 1]).find(([x, y]) => !p.fg[x + y * 100]); await put(p, ...at, DIRT); p.send({ t: 'exit' }); await p.quiet(80); }
   const from = p.log.length; p.send({ t: 'enter', world: 'LAND9' }); assert.match((await p.wait((m) => m.t === 'exited' && m.reason, from)).reason, /new worlds/);

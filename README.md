@@ -53,14 +53,16 @@ world name.
   sunken ships and islands in the sky hide treasure chests. Signs at the edge of the screen
   lead to your base and your friends. Day and night take 20 minutes, the same for everyone. The earth stays behind
   whatever you dig; walls can be built over it. The further from the Main Door, the richer the ores and chests (`shared/wild.js`).
-  Anyone can build and break there. World Locks don't work in it; up to five Small, Big or
+  The 60 blocks around the Main Door, in every direction, are the lobby: only mods and admins
+  can change anything in it, and no lock may reach closer than 10 blocks to its edge.
+  Anyone can build and break in the rest. World Locks don't work in it; up to five Small, Big or
   Huge Locks per player protect a base (`/base` takes you to the last one). You come back to
   where you left, until you use `/respawn` or die, which takes you to the Main Door.
 - **Browsers** — played in Chromium, Firefox and WebKitGTK (the engine family behind Safari), at computer and
   phone sizes. Every menu works with the keyboard alone; digging and building need a mouse or a finger.
 - **Music** — quiet original tunes for day, night and underground, made in code. Music and effects
   have their own sliders in the menu, and **M** turns all sound off or on.
-- **First goals** — after the tips, a new player is led from the first log to a pickaxe, a
+- **First goals** — after the tips, a new player is led out of the lobby, then from the first log to a pickaxe, a
   Furnace, iron gear and a locked base, with gems for each step (`shared/goals.js`).
 - **Worlds of your own** — 100×52 side-view worlds you enter **by name**, with separate
   **foreground** (solid) and **background** (walk-through wallpaper) layers. Terrain is
@@ -158,7 +160,7 @@ public/          browser client (Canvas 2D)
   js/panels.js     Backpack, Store, Craft & Splice, Wardrobe
   js/dialogs.js    the game's own dialogs: drop, recycle, sign, door, menu, connection
   js/kit.js        the shared pieces every menu is built from
-  js/welcome.js    first-visit pieces: signing in, going into a world, the six tips
+  js/welcome.js    first-visit pieces: signing in, going into a world, the first tips
   js/settings.js   music and effects volume, mute, less motion, player names (kept in the browser)
   js/portrait.js   small pictures of the player for the menus
   js/backdrop.js   the scene behind the login page and world menu

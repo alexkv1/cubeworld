@@ -51,7 +51,7 @@ export function makeFeatures(core) {
   g.dialogs = makeDialogs(core.send, g.memo);
   g.trade = makeTrade(g); g.social = makeSocial(g); g.worlds = makeWorlds(g); g.blocks = makeBlocks(g);
   g.items = makeItems(g); g.progress = makeProgress(g); g.guilds = makeGuilds(g, core.dataDir);
-  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.furnace = makeFurnace(g); g.goal = makeGoals(g); g.stars = makeStars(g); g.setup = makeSetup(g); g.bases = makeBases(g); g.ways = makeWays(g); g.treasure = makeTreasure(g); g.hazards = makeHazards(g);
+  g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.furnace = makeFurnace(g); g.goals = makeGoals(g); g.stars = makeStars(g); g.setup = makeSetup(g); g.bases = makeBases(g); g.ways = makeWays(g); g.treasure = makeTreasure(g); g.hazards = makeHazards(g);
   g.track = (ws, stat, n = 1) => { g.progress.track(ws, stat, n); g.guilds.track(ws, stat, n); };
 
   g.menu = (ws, what) => {
@@ -91,11 +91,11 @@ export function makeFeatures(core) {
     punched: g.blocks.punched,
     interact: g.blocks.open,
     claimed: g.worlds.claimed, released: g.worlds.released,
-    track: g.track, goal: g.goal,
+    track: g.track, goal: g.goals.goal,
     hears: g.social.hears,
     cleanChat: g.cleanChat,
     busy: (ws) => !!ws.trade,
-    moved: (ws) => { g.games.moved(ws); g.progress.explored(ws); }, stopRace: g.games.stopRace,
+    moved: (ws) => { g.games.moved(ws); g.progress.explored(ws); g.goals.moved(ws); }, stopRace: g.games.stopRace,
     tick: (now) => { forget(now); g.items.tick(now); g.games.tick(now); g.events.tick(now); g.blocks.tick(now); },
     fastTick: (now) => { g.mobs.tick(now); g.hazards.tick(now); g.stars.tick(now); g.ways.tick(now); },
     save: g.guilds.save,

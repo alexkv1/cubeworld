@@ -18,9 +18,9 @@ after(async () => { if (c) { await c.query(`DROP DATABASE IF EXISTS ${name}`); a
 
 test('what was saved in files moves into the database, and the game goes on from there', { skip }, async () => {
   await empty();
-  const old = makeServer(45000 + (process.pid % 10000)); await old.start();
+  const old = makeServer(); await old.start();
   const p = await Player.join(old, 'Mover', 'MOVING'); p.send({ t: 'drop', item: 2, count: 7 }); await p.wait('drop_spawn'); await p.close(); await sleep(200); await old.stop();
-  const now = makeServer(old.port, { ...env, DATA_DIR: old.dir, WORLDS_DIR: path.join(old.dir, 'worlds') }); await now.start();
+  const now = makeServer({ ...env, DATA_DIR: old.dir, WORLDS_DIR: path.join(old.dir, 'worlds') }); await now.start();
   assert.deepEqual((await ask('SELECT name, role, gems > 0 AS rich FROM players')), [{ name: 'mover', role: 'player', rich: 1 }]);
   const q = await Player.join({ port: now.port, dir: old.dir }, 'Mover', 'MOVING');
   assert.equal(q.me.inventory[2], p.me.inventory[2]); assert.equal(q.log.find((m) => m.t === 'init').drops.find((d) => d.item === 2).count, 7);

@@ -23,8 +23,8 @@ import { wearNew,
   addGems, spendGems, roleRank, ROLES, canHold, slotsOf,
 } from './profiles.js';
 import { countryName } from './geo/country.js';
-import { lockAt, allowedAt, barredFrom, wallsFor, lockArea, lockInWay, LOCK_GAP } from '../shared/access.js';
-import { START, safeArea, isSafe, tooCloseForLocks, NO_LOCKS } from './start.js';
+import { lockAt, allowedAt, barredFrom, wallsFor, lockArea, lockInWay, nearDoor, LOCK_GAP } from '../shared/access.js';
+import { START, safeArea, isSafe, inLobby, NO_LOCKS } from './start.js';
 import { WORLDS_DIR, DATA_DIR, readJson, isSaved, setAside, writeFileSoon, writeAllNow } from './storage.js';
 import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
@@ -265,7 +265,17 @@ function canBuildAt(ws, x, y) {
   return w.isPublic;
 }
 
-const lockedText = (ws, x, y) => (isSafe(ws.roomRef.world, x, y) ? 'The area around the door stays as it is. Walk a little further to build.' : 'This area is locked.');
+function lockedText(ws, x, y) {
+  const w = ws.roomRef.world, [px, py] = ws.player.pos;
+  if (!inLobby(w, x, y)) return isSafe(w, x, y) ? 'The area around the door stays as it is. Walk a little further to build.' : 'This area is locked.';
+  if (!inLobby(w, Math.floor(px), Math.floor(py - 0.5))) return 'The lobby can’t be changed. Dig and build on this side of its edge.';
+  if (py > w.surfaceAt(Math.floor(px)) + 2) return 'The lobby can’t be changed. If you can’t get out, choose Respawn in the menu.';
+  const right = px >= w.spawn.x, far = Math.ceil(right ? w.lobby.x1 + 1 - px : px - w.lobby.x0);
+  return `The lobby can’t be changed. Walk ${far} block${far === 1 ? '' : 's'} ${right ? 'right' : 'left'} to dig and build.`;
+}
+// A base from before there was a lobby may reach into it. Its owner can still
+// take back what was built there, but not dig up the land.
+const ownInLobby = (ws, x, y) => inLobby(ws.roomRef.world, x, y) && lockAt(ws.roomRef.world.locks, x, y)?.owner === ws.profile.name;
 
 // --- position + reach ----------------------------------------------------
 const inReach = (ws, x, y) => canReach(ws.player, x, y) && !barredAt(ws, x, y);
@@ -361,7 +371,7 @@ function enterOpenWorld(ws, room) {
   room.members.add(ws);
   send(ws, {
     t: 'init', fresh: false, id: pl.id, n: pl.motion.n,
-    world: { name: w.name, open: true, now: Date.now(), noLocks: isStaff(ws.profile) ? 0 : NO_LOCKS, minX: w.minX, maxX: w.maxX, h: w.h, owner: null, access: [], isPublic: true, signs: {}, doors: {}, ...features.initFields(room), tiles: {} },
+    world: { name: w.name, open: true, lobby: w.lobby, now: Date.now(), noLocks: isStaff(ws.profile) ? 0 : NO_LOCKS, minX: w.minX, maxX: w.maxX, h: w.h, owner: null, access: [], isPublic: true, signs: {}, doors: {}, ...features.initFields(room), tiles: {} },
     spawn, at: pl.pos, resumed, safe: isStaff(ws.profile) ? null : safeArea(w),
     players: [], drops: [], trees: [], locks: [], population: room.members.size,
   });
@@ -454,7 +464,7 @@ function canBreakAt(ws, x, y, layer, cur) {
     if (full) return { ok: false, msg: full };
     return { ok: true };
   }
-  if (!canBuildAt(ws, x, y)) return { ok: false, msg: lockedText(ws, x, y) };
+  if (!canBuildAt(ws, x, y) && !(ownInLobby(ws, x, y) && w.isBuilt(x, y, layer))) return { ok: false, msg: lockedText(ws, x, y) };
   const full = layer === 'fg' && features.holds(w, x, y);
   if (full) return { ok: false, msg: full };
   return { ok: true };
@@ -464,7 +474,7 @@ function canBreakAt(ws, x, y, layer, cur) {
 function dropClinging(room, x, y) {
   const w = room.world;
   if (w.get(x, y, 'fg') && w.get(x, y, 'bg')) return;
-  for (const way of [1, -1]) for (const layer of ['fg', 'bg']) for (let ty = y - way; w.inBounds(x, ty) && (getBlockDef(w.get(x, ty, layer)) || {}).clings === way; ty -= way) {
+  for (const way of [1, -1]) for (const layer of ['fg', 'bg']) for (let ty = y - way; w.inBounds(x, ty) && isSafe(w, x, ty) === isSafe(w, x, y) && (getBlockDef(w.get(x, ty, layer)) || {}).clings === way; ty -= way) {
     w.set(x, ty, 0, layer); room.cracks.delete(`${x},${ty},${layer}`); broadcast(room, { t: 'block', x, y: ty, type: 0, layer, by: 0 });
   }
 }
@@ -574,7 +584,7 @@ function handlePlace(ws, x, y, item, layer) {
   if ((special === 'worldlock' || special === 'lock') && w.name === START && !isStaff(ws.profile)) { notice(ws, 'START belongs to everyone, so locks don’t work here.'); return; }
   if (w.open && layer === 'fg') {
     const no = special === 'worldlock' ? 'The wilderness belongs to everyone. Use a Small, Big or Huge Lock here, or make a world of your own.'
-      : features.bases.refuse(ws, x, y, special, isStaff(ws.profile) ? false : tooCloseForLocks(w, x));
+      : features.bases.refuse(ws, x, y, special, isStaff(ws.profile) ? { lobby: inLobby(w, x, y) } : { keepOff: special === 'lock' && nearDoor(lockArea(x, y, getBlockDef(item).lockR || 2), NO_LOCKS) && NO_LOCKS + (getBlockDef(item).lockR || 2) + 1 });
     if (no) { notice(ws, no); return; }
     const full = THINGS.has(special) && features.bases.crowded(w, x, special);
     if (full) { notice(ws, full); return; }
@@ -662,7 +672,7 @@ function handleHarvest(ws, entityId) {
   if (i < 0) return;
   const tree = w.trees[i];
   if (!inReach(ws, tree.x, tree.y)) { notice(ws, 'Move closer to harvest that tree.'); return; }
-  if (!canBuildAt(ws, tree.x, tree.y)) { notice(ws, 'This area is locked.'); return; }
+  if (!canBuildAt(ws, tree.x, tree.y) && !ownInLobby(ws, tree.x, tree.y)) { notice(ws, lockedText(ws, tree.x, tree.y)); return; }
   const progress = (Date.now() - tree.planted) / (tree.growSeconds * 1000);
   if (progress < 1) { send(ws, { t: 'system', text: 'That tree is still growing.' }); return; }
 
@@ -727,7 +737,8 @@ function travel(ws, x, y, to) {
 // closed base and walk in.
 function leadsTo(ws, x, y, k, d) {
   const { locks } = ws.roomRef.world, [dx, dy] = k.split(',').map(Number), L = lockAt(locks, dx, dy);
-  return !L || L.isPublic || hasAccess(ws, dx, dy) || lockAt(locks, x, y)?.owner === L.owner || !!(d.outside && !d.locked);
+  if (!L) return !(d.locked && inLobby(ws.roomRef.world, dx, dy)) || hasAccess(ws, dx, dy);
+  return L.isPublic || hasAccess(ws, dx, dy) || lockAt(locks, x, y)?.owner === L.owner || !!(d.outside && !d.locked);
 }
 // Puts a player in the first door with this label that `ok` accepts.
 function arriveAt(ws, label, ok) {
@@ -1313,7 +1324,7 @@ function sendMoves() {
 // --- features (server/features/) -------------------------------------------
 const features = makeFeatures({
   send, broadcast, find: findByName, findProfile, online: () => [...online.values()], rooms, enterWorld, leaveRoom, teleport, travel, knock: (ws) => knock(ws.player.motion, ws.player.pos),
-  near: inReach, barredAt, canBuildAt, outranks: (a, b) => roleRank(a.role) > roleRank(b.role), country: (ws) => countryName(ws.ip), bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
+  near: inReach, barredAt, canBuildAt, lockedText, outranks: (a, b) => roleRank(a.role) > roleRank(b.role), country: (ws) => countryName(ws.ip), bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
 });
 
 const OpenRoom = makeOpenRoom({ Room, send, sendRaw, saveProfile: save, snapshot: playerSnapshot, treeView, tilesIn: features.publicTiles, mobsIn: features.mobsIn });

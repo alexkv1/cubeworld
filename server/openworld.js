@@ -12,6 +12,7 @@ import { getBlockDef, isSolid, isUnbreakable, MAIN_DOOR, BIRCH_LOG, PINE_LEAVES,
   VINES, GLOW_SHROOM, LILY_PAD, KELP, ICICLE, FROST_ROCK, VIOLET_ROCK, SCORCHED_ROCK } from '../shared/blocks.js';
 import { SEED, SEA, PLAIN, hash2, noise1D, noise2D, surfaceAt, biomeAt, regionAt, earthAt, wallOf, hasRegion } from '../shared/terrain.js';
 import { tierAt } from '../shared/wild.js';
+import { lockAt } from '../shared/access.js';
 import { build } from './ruins.js';
 import { OPEN_DIR, readJson, setAside, writeFileSoon } from './storage.js';
 
@@ -21,6 +22,7 @@ export const COL = 32;                 // tiles per column; the browser relies o
 const H = 160;                         // height
 const LIMIT = COL * 31250;             // a million tiles each way: 36 hours of running
 const AREA = COL * H;
+const LOBBY = 60;                      // blocks around the Main Door, in every direction
 
 export const columnOf = (x) => Math.floor(x / COL);
 const fileOf = (cx) => path.join(OPEN_DIR, `${cx}.json`);
@@ -209,9 +211,16 @@ export class OpenWorld {
     this.trees = []; this.locks = []; this.signs = {}; this.doors = {}; this.tiles = {}; this.meta = {};
     this.nextEntityId = 1;
     this.columns = new Map(); // column number -> { cx, fg, bg, changed, extras, packed, viewers, idle }
-    this.spawn = { x: 0.5, y: surfaceAt(0) };
+    const y = surfaceAt(0); this.spawn = { x: 0.5, y };
+    // Kept free for the lobby: only staff can change anything here.
+    this.lobby = { x0: -LOBBY, y0: Math.max(0, y - LOBBY), x1: LOBBY, y1: y + LOBBY };
   }
   surfaceAt(x) { return surfaceAt(x); }
+  // Did somebody put this block here, or was it always there?
+  isBuilt(x, y, layer) {
+    const cx = columnOf(x); if (this.untouched?.cx !== cx) this.untouched = { cx, ...generate(cx) };
+    const id = this.get(x, y, layer); return id !== AIR && id !== this.untouched[layer][x - cx * COL + y * COL];
+  }
   inBounds(x, y) { return x >= this.minX && x < this.maxX && y >= 0 && y < H; }
   get(x, y, layer = 'fg') {
     if (!this.inBounds(x, y)) return AIR;
@@ -243,10 +252,23 @@ export class OpenWorld {
       for (const t of withoutOreTrees(trees)) this.trees.push({ id: this.nextEntityId++, ...t });
       for (const l of locks) this.locks.push({ id: this.nextEntityId++, ...l });
       Object.assign(this.signs, signs); Object.assign(this.doors, doors); Object.assign(this.tiles, oldSeedsInTiles(tiles));
+      if (!(saved.v >= 3)) this.fillPits(c, trees);
       c.extras = saved.extras ? JSON.stringify(saved.extras) : EMPTY;
       this.columns.set(cx, c); onDrops(oldSeedsOnGround(drops)); return c;
     }
     this.columns.set(cx, c); return c;
+  }
+  // From before the lobby was protected: put back what was dug out of its land,
+  // or people would fall in and could not dig their way out. Rooms with a built
+  // wall, land inside a lock and planted trees stay as they are.
+  fillPits(c, trees) {
+    const { x0, x1, y1 } = this.lobby; if (c.cx * COL > x1 || c.cx * COL + COL <= x0) return;
+    const land = generate(c.cx), beside = [c.cx - 1, c.cx + 1].flatMap((cx) => (readJson(fileOf(cx))?.extras || {}).locks || []), locks = [...this.locks, ...beside];
+    for (let x = Math.max(x0, c.cx * COL); x <= Math.min(x1, c.cx * COL + COL - 1); x++) for (let y = surfaceAt(x); y <= y1; y++) {
+      const i = (x & 31) + y * COL;
+      if (c.fg[i] || !land.fg[i] || c.bg[i] !== land.bg[i] || lockAt(locks, x, y) || trees.some((t) => t.x === x && t.y === y)) continue;
+      c.fg[i] = land.fg[i]; c.changed = true;
+    }
   }
   loadAround(x, r, onDrops) { for (let cx = columnOf(x) - r; cx <= columnOf(x) + r; cx++) this.load(cx, onDrops); }
 
@@ -272,7 +294,7 @@ export class OpenWorld {
   }
   store(c, extras) {
     const [fg, bg] = this.packed(c);
-    writeFileSoon(fileOf(c.cx), `{"v":2,"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
+    writeFileSoon(fileOf(c.cx), `{"v":3,"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
     c.changed = false; c.extras = extras;
   }
   packed(c) { return (c.packed ||= [pack(c.fg), pack(c.bg)]); }
