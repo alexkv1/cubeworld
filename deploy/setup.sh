@@ -53,10 +53,7 @@ set_to VERSION "$(git rev-parse --short HEAD)"
 echo "Building and starting the game and its database (a few minutes the first time)..."
 docker compose up -d --build --quiet-pull --wait || { docker compose logs --tail 20 game db; stop "The game did not start. The lines above say why."; }
 
-# every night at 4 a backup, and every minute a look whether there is a new version to put live
-{ echo "0 4 * * * root '$PWD/deploy/backup.sh' 2>&1 | logger -t cubicworld"
-  echo "* * * * * root '$PWD/deploy/update.sh' --auto 2>&1 | logger -t cubicworld"; } > /etc/cron.d/cubicworld
-chmod 644 /etc/cron.d/cubicworld
+deploy/schedule.sh # backups, updates and checks
 
 echo "Waiting for https://$domain ..."
 tries=0

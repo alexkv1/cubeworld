@@ -1,0 +1,21 @@
+# Looks every 10 minutes whether the game is up and its backups are made. See deploy/watch.sh.
+# Needs the repository secret SITE_URL, for example https://play.example.com
+name: Watch the server
+on:
+  schedule: [{ cron: "3/10 * * * *" }]
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: watch
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE: ${{ secrets.SITE_URL }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: env.SITE != ''
+        run: deploy/watch.sh
