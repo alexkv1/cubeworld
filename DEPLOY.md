@@ -105,7 +105,7 @@ sudo /opt/cubeworld/deploy/mysql.sh
 | `players` | one row for each account, with `role`, `gems`, `xp` |
 | `worlds` | one row for each private world, with its `owner` |
 | `wilderness` | one row for each strip of 32 tiles that somebody changed |
-| `server` | guilds, bans and mutes |
+| `server` | guilds, bans and mutes, and the secret that decides where ore and treasure lie. Don't show that one to anybody |
 | `damaged` | what the game could not read, kept to look at; normally empty |
 | `steps` | which changes to the tables are done |
 
