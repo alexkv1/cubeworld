@@ -51,11 +51,13 @@ export function itemIconURL(id, size = 40) { const k = id + '@' + size; let u = 
 // Sprites share sheets: with a canvas each there were thousands, and the game
 // stopped for 40 ms every few seconds while the browser cleaned them up.
 const _sprites = new Map(), SPRITE_BYTES = 96e6; // the oldest sheet goes when the limit is reached
-const SHEET = 8;    // sprites per side
-const _sheets = []; // { canvas, ctx, T, keys }, oldest first
-function sheetFor(T) {
-  let s = _sheets.findLast((o) => o.T === T); if (s && s.keys.length < SHEET * SHEET) return s;
-  const canvas = make(T * 2 * SHEET); s = { canvas, ctx: canvas.getContext('2d'), T, keys: [] }; _sheets.push(s);
+const SHEET = 4;    // sprites per side; a small sheet is quick to duplicate, see paintTiles() in world.js
+const _sheets = []; // { canvas, ctx, T, moving, keys }, oldest first
+// Animated tiles are copied every frame, so they have sheets of their own that
+// digging, with its new sprites of still tiles, leaves alone.
+function sheetFor(T, moving) {
+  let s = _sheets.findLast((o) => o.T === T && o.moving === moving); if (s && s.keys.length < SHEET * SHEET) return s;
+  const canvas = make(T * 2 * SHEET); s = { canvas, ctx: canvas.getContext('2d'), T, moving, keys: [] }; _sheets.push(s);
   let bytes = 0; for (const o of _sheets) bytes += o.canvas.width ** 2 * 4;
   while (bytes > SPRITE_BYTES && _sheets.length > 1) { const old = _sheets.shift(); bytes -= old.canvas.width ** 2 * 4; for (const k of old.keys) _sprites.delete(k); }
   return s;
@@ -63,7 +65,7 @@ function sheetFor(T) {
 function code(e) { return e.n * 27 + e.e * 9 + e.s * 3 + e.w + e.nw * 81 + e.ne * 243 + e.se * 729 + e.sw * 2187; }
 export function tileSprite(name, T, e, variant, frame, back) {
   const k = `${name}|${T}|${code(e)}|${variant}|${frame}|${back || 0}`; let c = _sprites.get(k); if (c) return c;
-  const sheet = sheetFor(T), ctx = sheet.ctx, n = sheet.keys.push(k) - 1, size = T * 2;
+  const sheet = sheetFor(T, ANIM.has(name)), ctx = sheet.ctx, n = sheet.keys.push(k) - 1, size = T * 2;
   c = { canvas: sheet.canvas, x: n % SHEET * size, y: Math.floor(n / SHEET) * size, size };
   ctx.save(); ctx.beginPath(); ctx.rect(c.x, c.y, size, size); ctx.clip();
   ctx.translate(c.x + T / 2, c.y + T / 2); ctx.scale(T / U, T / U);
@@ -77,9 +79,12 @@ export function drawSprite(ctx, s, x, y, size = s.size) { ctx.drawImage(s.canvas
 // What does a block see on one side? 0 air, 1 another block, 2 its own kind.
 function side(key, id) { if (!id) return 0; const n = nameOf(id), b = getBlockDef(id); if (key && joinKey(n) === key) return 2; return b.opaque && b.solid ? 1 : 0; }
 export function edgesAt(get, x, y, id) {
-  const key = joinKey(nameOf(id)), s = (dx, dy) => side(key, get(x + dx, y + dy)), d = s;
+  const key = joinKey(nameOf(id)), s = (dx, dy) => side(key, get(x + dx, y + dy));
   const log = nameOf(id).startsWith('log') && nameOf(get(x, y - 1)).startsWith('leaves'); // no cut end under a treetop
-  return { n: log ? 1 : s(0, -1), e: s(1, 0), s: s(0, 1), w: s(-1, 0), nw: d(-1, -1), ne: d(1, -1), se: d(1, 1), sw: d(-1, 1) };
+  const up = log ? 1 : s(0, -1), right = s(1, 0), down = s(0, 1), left = s(-1, 0);
+  // a corner only shows between two sides that join, see body() in art/core.js; leaving it out elsewhere saves drawing the same sprite twice
+  const d = (a, b, dx, dy) => (a === 2 && b === 2 ? s(dx, dy) : 0);
+  return { n: up, e: right, s: down, w: left, nw: d(up, left, -1, -1), ne: d(up, right, 1, -1), se: d(down, right, 1, 1), sw: d(down, left, -1, 1) };
 }
 function cellHash(x, y) { let h = Math.imul(x + 374761, 668265263) ^ Math.imul(y + 1274126, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; }
 // Screen pixels per canvas unit. Set it to the canvas scale to keep sprites sharp.

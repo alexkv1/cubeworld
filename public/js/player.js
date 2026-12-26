@@ -3,7 +3,7 @@
 import { inside } from '/shared/access.js';
 import { isSolid, blockSpecial, getBlockDef, isPain, isDeadly } from '/shared/blocks.js';
 import { getItem } from '/shared/items.js';
-import { drawCharacter } from '/js/avatar.js';
+import { drawCharacterCached } from '/js/avatar.js';
 
 // Growtopia's reverse-engineered physics (from the app, via Ghidra), converted
 // from px to tiles at 32 px/tile. Hitbox 20×30 px -> 0.625 × 0.94 tiles.
@@ -271,12 +271,13 @@ export class LocalPlayer {
   draw(ctx, cam) {
     const sx = (this.rx - cam.x) * cam.TILE + cam.w / 2;
     const sy = (this.ry - cam.y) * cam.TILE + cam.h / 2;
-    const bent = Math.abs(this.shape) > 0.004; if (bent) { ctx.save(); ctx.translate(sx, sy); ctx.scale(1 - this.shape * 0.7, 1 + this.shape); ctx.translate(-sx, -sy); }
-    drawCharacter(ctx, sx, sy, cam.TILE, {
+    const res = Math.max(1, ctx.getTransform().a), bent = Math.abs(this.shape) > 0.004; if (bent) { ctx.save(); ctx.translate(sx, sy); ctx.scale(1 - this.shape * 0.7, 1 + this.shape); ctx.translate(-sx, -sy); }
+    drawCharacterCached(ctx, sx, sy, cam.TILE, {
       facing: this.facing, walkPhase: this.walkPhase, moving: this.moving, punchT: this.punchT,
       cosmetics: this.equipped, ghost: this.ghost,
       punchAngle: this.punchAngle, punchDist: this.punchDist, air: !this.onGround,
-    });
+      res, fps: 30,
+    }, this.look ||= { phase: 0 });
     if (bent) ctx.restore();
   }
 }

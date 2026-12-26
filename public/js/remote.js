@@ -6,6 +6,7 @@ import { drawCharacterCached } from '/js/avatar.js';
 const DELAY = 0.12;     // seconds behind the newest position; covers uneven arrival
 const GAP = 0.2;        // a longer silence means the player stood still
 const SEND = 1 / 15;    // how often a moving player reports
+const REPAINTS = 180;   // players repainted in a second, shared by all in view
 const JUMP = 5;         // tiles in one step: a teleport, so don't glide
 
 export class RemotePlayers {
@@ -63,14 +64,16 @@ export class RemotePlayers {
 
   draw(ctx, cam) {
     const hw = cam.w / 2 / cam.TILE + 2, hh = cam.h / 2 / cam.TILE + 2;
-    for (const e of this.players.values()) {
-      if (e.punchT <= 0 && (Math.abs(e.x - cam.x) > hw || Math.abs(e.y - cam.y) > hh)) continue; // off screen
+    const seen = [...this.players.values()].filter((e) => Math.abs(e.x - cam.x) <= hw + (e.punchT > 0 ? 6 : 0) && Math.abs(e.y - cam.y) <= hh + (e.punchT > 0 ? 6 : 0)); // a punch reaches 6 tiles
+    const pace = Math.max(4, REPAINTS / seen.length);
+    for (const e of seen) {
       const sx = (e.x - cam.x) * cam.TILE + cam.w / 2;
       const sy = (e.y - cam.y) * cam.TILE + cam.h / 2;
       drawCharacterCached(ctx, sx, sy, cam.TILE, {
         facing: e.facing, walkPhase: e.walkPhase, moving: e.moving, punchT: e.punchT,
         cosmetics: e.cosmetics, ghost: e.ghost,
         punchAngle: e.punchAngle, punchDist: e.punchDist, air: e.airborne,
+        fps: Math.min(pace, e.moving || e.airborne || e.punchT > 0 ? 15 : 8),
       }, e);
     }
   }
