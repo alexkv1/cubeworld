@@ -60,17 +60,20 @@ export class Player {
   }
   send(m) { this.ws.send(JSON.stringify(m)); }
   at(x, y) { return this.cols.get(x >> 5)?.[(x & 31) + y * 32]; } // in the Open World
-  // Walk to x with the browser's own physics, jumping over what is in the way.
+  // Walk to x with the browser's own physics: jump over what is in the way, or cut
+  // through it, such as the trunk of a tree.
   async walk(to) {
     const { LocalPlayer } = await import('../public/js/player.js');
     const has = (x) => this.cols.has(x >> 5), body = new LocalPlayer({ w: 1e6, minX: -1e6, maxX: 1e6, h: 160, has, get: (x, y) => (y < 0 ? 0 : this.at(x, y) ?? 16), doorAt: () => null });
     body.canPass = this.canPass || (() => false); body.teleport(this.pos); body.simT = this.simT;
-    const dir = Math.sign(to - this.pos[0]), started = this.n; let last = performance.now(), stuck = 0;
+    const dir = Math.sign(to - this.pos[0]), started = this.n; let last = performance.now(), stuck = 0, hit = 0;
     for (let i = 0; (to - body.x) * dir > 0.1; i++) {
       await sleep(16); const now = performance.now(), before = body.x;
       if (stuck > 2) body.onJump();
       body.advance((now - last) / 1000, { left: dir < 0, right: dir > 0, jumpHeld: true }); last = now;
-      stuck = Math.abs(body.x - before) < 0.01 ? stuck + 1 : 0; assert.ok(stuck < 200, `stuck at ${body.x}, ${body.y}`);
+      stuck = Math.abs(body.x - before) < 0.01 ? stuck + 1 : 0;
+      if (stuck > 60 && now - hit > 190) { hit = now; this.send({ t: 'hit', x: Math.floor(body.x + dir * 0.8), y: Math.floor(body.y - 0.5), layer: 'fg' }); }
+      assert.ok(stuck < 400, `stuck at ${body.x}, ${body.y}`);
       this.pos = [body.x, body.y]; this.simT = body.simT;
       if (i % 4 === 3) this.send({ t: 'move', pos: this.pos, facing: dir, ts: this.simT, n: this.n, held: 0, anim: {} });
       assert.equal(this.n, started, 'an honest walk was corrected');

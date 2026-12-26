@@ -69,7 +69,7 @@ function isCave(x, y, depth) {
 // --- plants ----------------------------------------------------------------------
 // How far the leaves reach to either side, from the top row down. The trunk
 // ends in the last row.
-const CROWNS = { small: [1, 1, 1], round: [1, 2, 2, 1], tall: [0, 1, 1, 1, 1], pine: [0, 1, 1, 2, 1, 2], willow: [1, 2, 2] };
+const CROWNS = { bush: [0, 1, 1], small: [1, 1, 1], round: [1, 2, 2, 1], tall: [0, 1, 1, 1, 1], pine: [0, 1, 1, 2, 1, 2], willow: [1, 2, 2] };
 function treeAt(x, biome) { // [trunk, leaves, crown, rows of bare trunk]
   const r = hash2(x, 5, SEED ^ 503), tall = Math.floor(hash2(x, 2, SEED ^ 502) * 3);
   if (biome === 'snow') return [LOG, PINE_LEAVES, CROWNS.pine, 1 + (tall >> 1)];
@@ -110,8 +110,12 @@ const FLOOR = { moss: [TALL_GRASS, 0.3], fungus: [GLOW_SHROOM, 0.26], crystal: [
 const CEILING = { moss: [VINES, 0.34, 5], ice: [ICICLE, 0.36, 1], fungus: [VINES, 0.1, 3] };
 const POOL = { moss: WATER, stone: WATER, ice: ICE, ember: LAVA };
 
-function generate(cx) {
-  const fg = new Uint8Array(AREA), bg = new Uint8Array(AREA), x0 = cx * COL;
+// Returns the two layers, and `grown`: the tiles of fg that belong to a tree, cactus
+// or giant mushroom. old: as it was when all of those stood in the background and
+// the lobby had tall trees; `grown` then says what stood in bg.
+function generate(cx, old = false) {
+  const fg = new Uint8Array(AREA), bg = new Uint8Array(AREA), grown = new Uint8Array(AREA), x0 = cx * COL;
+  const grow = (x, y, id) => { if (x >= x0 && x < x0 + COL && y >= 0) { const i = x - x0 + y * COL; if (!bg[i] && !fg[i]) fg[i] = grown[i] = id; } };
   const put = (x, y, id, layer = fg) => { if (x >= x0 && x < x0 + COL && y >= 0) { const i = x - x0 + y * COL; if (!layer[i] && !fg[i]) layer[i] = id; } };
   const tier = tierAt(x0 + COL / 2), caves = [], rocks = hiddenSeed('rock', cx) ^ 401; // gems are among them
   for (let x = x0; x < x0 + COL; x++) {
@@ -137,26 +141,29 @@ function generate(cx) {
     }
   }
   furnish(fg, x0, caves);
-  // Trees and flowers stand in the background: nobody has to cut a way through a forest.
+  // Trees are solid, as in every other world: one cut at the trunk brings a whole one
+  // down (treeAbove). Nobody can cut in the lobby, so those are low enough to jump over.
   const trees = [];
   for (let x = x0 - 2; x < x0 + COL + 2; x++) { // treetops reach over from the columns beside this one
     const tall = plantAt(x); if (!tall) continue;
     const y = surfaceAt(x) - 1, biome = biomeAt(x);
     if (isCave(x, y + 1, 0)) continue;
+    const low = !old && Math.abs(x) <= LOBBY + 2;
+    if (low && [-2, -1, 1, 2].some((d) => surfaceAt(x + d) !== y + 1)) continue; // on a slope it would be too high from below
     if (biome === 'mushroom' && hash2(x, 4, SEED) < 0.7) { // giant ones
-      for (let i = 0; i < tall; i++) put(x, y - i, BONE, bg);
-      for (let dx = -2; dx <= 2; dx++) put(x + dx, y - tall, MUSHROOM, bg);
-      for (let dx = -1; dx <= 1; dx++) put(x + dx, y - tall - 1, MUSHROOM, bg);
+      for (let i = 0; i < tall; i++) grow(x, y - i, BONE);
+      for (let dx = -2; dx <= 2; dx++) grow(x + dx, y - tall, MUSHROOM);
+      for (let dx = -1; dx <= 1; dx++) grow(x + dx, y - tall - 1, MUSHROOM);
       continue;
     }
-    if (biome === 'desert' || biome === 'badlands') { for (let i = 0; i < 1 + (tall >> 1); i++) put(x, y - i, CACTUS, bg); continue; }
-    const [trunk, leaves, crown, bare] = treeAt(x, biome);
-    for (let i = 0; i < bare + (crown === CROWNS.pine ? 0 : crown.length >> 1); i++) put(x, y - i, trunk, bg);
+    if (biome === 'desert' || biome === 'badlands') { for (let i = 0; i < 1 + (tall >> 1); i++) grow(x, y - i, CACTUS); continue; }
+    const [trunk, leaves, crown, bare] = low ? [LOG, LEAVES, CROWNS.bush, 0] : treeAt(x, biome);
+    for (let i = 0; i < bare + (crown === CROWNS.pine ? 0 : crown.length >> 1); i++) grow(x, y - i, trunk);
     trees.push([x, y - bare, leaves, crown]);
     if (tall === 5 && surfaceAt(x + 2) <= SEA && (biome === 'plains' || biome === 'swamp')) put(x + 2, surfaceAt(x + 2) - 1, biome === 'plains' ? PUMPKIN : MELON);
   }
   // the leaves come after all trunks, and each vine after all leaves
-  for (const [x, y, leaves, crown] of trees) crown.forEach((reach, i) => { for (let dx = -reach; dx <= reach; dx++) put(x + dx, y - crown.length + 1 + i, leaves, bg); });
+  for (const [x, y, leaves, crown] of trees) crown.forEach((reach, i) => { for (let dx = -reach; dx <= reach; dx++) grow(x + dx, y - crown.length + 1 + i, leaves); });
   for (const [x, y, , crown] of trees) if (crown === CROWNS.willow) for (const dx of [-2, -1, 1, 2]) for (let i = 1; i <= Math.floor(hash2(x + dx, 8, SEED ^ 514) * 4); i++) if (y + i < surfaceAt(x + dx)) put(x + dx, y + i, VINES, bg);
   for (let x = x0; x < x0 + COL; x++) {
     const surf = surfaceAt(x), biome = biomeAt(x), r = hash2(x, 9, SEED ^ 515);
@@ -166,10 +173,10 @@ function generate(cx) {
     if (biome === 'swamp' && r > 0.72) fg[x - x0 + SEA * COL] = LILY_PAD;
   }
   build(x0, x0 + COL, (k) => hiddenSeed('ruins', k) ^ 801, { surfaceAt, biomeAt, regionAt, tierAt, sea: SEA }, (x, y, f, b) => {
-    if (y < 0 || y >= H - 2) return; const i = x - x0 + y * COL; fg[i] = f; if (b !== undefined) bg[i] = b;
+    if (y < 0 || y >= H - 2) return; const i = x - x0 + y * COL; fg[i] = f; grown[i] = 0; if (b !== undefined) bg[i] = b;
   });
   if (cx === 0) { const s = surfaceAt(0); fg[s * COL] = MAIN_DOOR; }
-  return { fg, bg };
+  return { fg, bg, grown };
 }
 // Pools, plants, icicles and crystals in the caves of a column.
 function furnish(fg, x0, caves) {
@@ -227,7 +234,7 @@ export class OpenWorld {
   // the bottom of the trunk up, then the treetop. Empty when there never was one.
   // lands: columns as they were made, kept between calls.
   wildTree(x, lands = new Map()) {
-    const was = (tx, ty, layer = 'bg') => { const cx = columnOf(tx); if (!lands.has(cx)) lands.set(cx, generate(cx)); return lands.get(cx)[layer][tx - cx * COL + ty * COL]; };
+    const was = (tx, ty, layer = 'grown') => { const cx = columnOf(tx); if (!lands.has(cx)) lands.set(cx, generate(cx)); return lands.get(cx)[layer][tx - cx * COL + ty * COL]; };
     let y = surfaceAt(x) - 1; if (!TRUNKS.has(was(x, y))) return { tiles: [], was };
     const tiles = [], seen = new Set(); for (; TRUNKS.has(was(x, y)); y--) tiles.push([x, y, was(x, y)]);
     for (const next = [[x, y], [x - 1, y + 1], [x + 1, y + 1]]; next.length;) {
@@ -238,20 +245,25 @@ export class OpenWorld {
     }
     return { tiles, was };
   }
-  // What comes down when its trunk is cut at x, y. Built walls stay. Null if it isn't a trunk.
+  // The layer in which this tile of a wild tree still stands, or null. Those that were
+  // inside a lock when trees became solid are in the background, as their owners knew them.
+  standsIn([x, y, id]) { return ['fg', 'bg'].find((layer) => this.get(x, y, layer) === id) || null; }
+  // What comes down when its trunk is cut at x, y: [x, y, block, layer]. Built walls stay. Null if it isn't a trunk.
   treeAbove(x, y) {
     const { tiles } = this.wildTree(x); if (!tiles.some(([tx, ty, id]) => tx === x && ty === y && TRUNKS.has(id))) return null;
-    return tiles.filter(([tx, ty, id]) => ty < y && this.get(tx, ty, 'bg') === id || (TOPS.has(id) && this.get(tx, ty, 'bg') === id));
+    return tiles.filter(([, ty, id]) => ty < y || TOPS.has(id)).map((t) => [...t, this.standsIn(t)]).filter(([, , , layer]) => layer);
   }
-  // One cut tree of a column grows back, if nobody has used its place. Returns the new tiles.
-  regrow(cx) {
+  // One cut tree of a column grows back, if nobody has used its place. Returns the new
+  // tiles as [x, y, block, layer]. taken(x, y): is somebody or something there right now?
+  regrow(cx, taken = () => false) {
     const from = Math.floor(Math.random() * COL), lands = new Map();
     for (let i = 0; i < COL; i++) {
       const x = cx * COL + (from + i) % COL, { tiles, was } = this.wildTree(x, lands);
-      const gone = tiles.filter(([tx, ty, id]) => this.get(tx, ty, 'bg') !== id); if (!gone.length) continue;
-      const base = tiles[0][1] + 1, free = ([tx, ty]) => this.get(tx, ty) === was(tx, ty, 'fg') && !lockAt(this.locks, tx, ty) && !this.trees.some((t) => t.x === tx && t.y === ty);
-      if (this.get(x, base) !== was(x, base, 'fg') || !tiles.every(free) || gone.some(([tx, ty]) => this.get(tx, ty, 'bg') !== AIR)) continue;
-      for (const [tx, ty, id] of gone) this.set(tx, ty, id, 'bg'); return gone;
+      const gone = tiles.filter(([tx, ty, id]) => this.get(tx, ty) !== id); if (!gone.length) continue;
+      const base = tiles[0][1] + 1, free = ([tx, ty, id]) => [AIR, id].includes(this.get(tx, ty)) && !lockAt(this.locks, tx, ty) && !this.trees.some((t) => t.x === tx && t.y === ty);
+      if (this.get(x, base) !== was(x, base, 'fg') || !tiles.every(free) || gone.some(([tx, ty, id]) => ![AIR, id].includes(this.get(tx, ty, 'bg')) || taken(tx, ty))) continue;
+      const now = []; for (const [tx, ty, id] of gone) { if (this.get(tx, ty, 'bg')) { this.set(tx, ty, AIR, 'bg'); now.push([tx, ty, AIR, 'bg']); } this.set(tx, ty, id); now.push([tx, ty, id, 'fg']); }
+      return now;
     }
     return [];
   }
@@ -275,7 +287,8 @@ export class OpenWorld {
   load(cx, onDrops = () => {}) {
     let c = this.columns.get(cx); if (c) return c;
     if (cx * COL < this.minX || cx * COL >= this.maxX) return null;
-    c = { cx, ...generate(cx), changed: false, extras: EMPTY, packed: null, viewers: new Set(), idle: 0 };
+    const { fg, bg } = generate(cx);
+    c = { cx, fg, bg, changed: false, extras: EMPTY, packed: null, viewers: new Set(), idle: 0 };
     const saved = readJson(fileOf(cx)); // a damaged file is set aside, not overwritten
     if (saved) {
       try { c.fg = unpack(saved.fg); c.bg = unpack(saved.bg); }
@@ -287,17 +300,34 @@ export class OpenWorld {
       for (const l of locks) this.locks.push({ id: this.nextEntityId++, ...l });
       Object.assign(this.signs, signs); Object.assign(this.doors, doors); Object.assign(this.tiles, oldSeedsInTiles(tiles));
       if (!(saved.v >= 3)) this.fillPits(c, trees);
+      if (!(saved.v >= 4)) this.raiseTrees(c, trees);
       c.extras = saved.extras ? JSON.stringify(saved.extras) : EMPTY;
       this.columns.set(cx, c); onDrops(oldSeedsOnGround(drops)); return c;
     }
     this.columns.set(cx, c); return c;
+  }
+  // Also those that reach in from the columns beside this one, loaded or not.
+  locksAround(c) { return [...this.locks, ...[c.cx - 1, c.cx + 1].flatMap((cx) => (readJson(fileOf(cx))?.extras || {}).locks || [])]; }
+  // From before trees were solid: bring what still stands forward from the background.
+  // Land inside a lock stays as its owner knows it, and so do planted trees and all that
+  // was built. In the lobby, low trees take the place of the tall ones.
+  raiseTrees(c, trees) {
+    const was = generate(c.cx, true).grown, now = generate(c.cx).grown, locks = this.locksAround(c);
+    for (let i = 0; i < AREA; i++) {
+      if (!was[i] && !now[i]) continue;
+      const x = c.cx * COL + i % COL, y = Math.floor(i / COL), stood = was[i] && c.bg[i] === was[i];
+      if (lockAt(locks, x, y) || trees.some((t) => t.x === x && t.y === y)) continue;
+      if (stood && now[i] !== was[i]) { c.bg[i] = earthAt(x, y); c.changed = true; }
+      if (!now[i] || c.fg[i]) continue;
+      if (stood ? true : !was[i] && (!c.bg[i] || getBlockDef(c.bg[i]).clings)) { c.fg[i] = now[i]; c.bg[i] = earthAt(x, y); c.changed = true; }
+    }
   }
   // From before the lobby was protected: put back what was dug out of its land,
   // or people would fall in and could not dig their way out. Rooms with a built
   // wall, land inside a lock and planted trees stay as they are.
   fillPits(c, trees) {
     const { x0, x1, y1 } = this.lobby; if (c.cx * COL > x1 || c.cx * COL + COL <= x0) return;
-    const land = generate(c.cx), beside = [c.cx - 1, c.cx + 1].flatMap((cx) => (readJson(fileOf(cx))?.extras || {}).locks || []), locks = [...this.locks, ...beside];
+    const land = generate(c.cx), locks = this.locksAround(c);
     for (let x = Math.max(x0, c.cx * COL); x <= Math.min(x1, c.cx * COL + COL - 1); x++) for (let y = surfaceAt(x); y <= y1; y++) {
       const i = (x & 31) + y * COL;
       if (c.fg[i] || !land.fg[i] || c.bg[i] !== land.bg[i] || lockAt(locks, x, y) || trees.some((t) => t.x === x && t.y === y)) continue;
@@ -328,7 +358,7 @@ export class OpenWorld {
   }
   store(c, extras) {
     const [fg, bg] = this.packed(c);
-    writeFileSoon(fileOf(c.cx), `{"v":3,"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
+    writeFileSoon(fileOf(c.cx), `{"v":4,"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
     c.changed = false; c.extras = extras;
   }
   packed(c) { return (c.packed ||= [pack(c.fg), pack(c.bg)]); }

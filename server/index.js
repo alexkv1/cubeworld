@@ -31,7 +31,7 @@ import { isGuest } from '../shared/guests.js';
 import { getBan, getMute, ban, unban, mute, unmute, closeNetwork, newAccountsBlocked } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
-import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre, BIRCH_LOG } from '../shared/blocks.js';
+import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre } from '../shared/blocks.js';
 import { recycleValue } from '../shared/economy.js';
 import { makeFeatures } from './features/index.js';
 import { THINGS } from './features/bases.js';
@@ -401,7 +401,6 @@ function enterOpenWorld(ws, room) {
 }
 
 // --- block actions (2D: x, y + fg/bg layer) ------------------------------
-const WATER = 15;
 const MAX_STACK = 200; // Growtopia: a dropped stack holds up to 200
 const MAX_DROPS = 2000; // per world; the oldest make way
 function removeDrop(room, id) { const d = room.drops.get(id); if (d && room.drops.delete(id)) broadcast(room, { t: 'drop_despawn', id }, null, d.x); }
@@ -418,23 +417,10 @@ function dropStackAt(room, item, tx, ty) {
   for (const d of room.drops.on(tx, ty)) if (d.kind === 'item' && d.item === item && d.count < MAX_STACK) return d;
   return null;
 }
-// In the wilderness, what drops falls until something holds it. Elsewhere it stays
-// where it is put, because players decorate their worlds with it.
-function landing(w, tx, ty) {
-  if (!w.open || isSolid(w.get(tx, ty, 'fg'))) return ty;
-  const holds = (id) => isSolid(id) || (id && (getBlockDef(id).oneway || id === WATER));
-  while (ty + 1 < w.h && !holds(w.get(tx, ty + 1, 'fg'))) ty++;
-  return ty;
-}
-// The block at x, y is gone: let go of what lay on it.
-function dropsFall(room, x, y) {
-  if (!room.world.open) return;
-  for (const row of [y, y - 1]) if (landing(room.world, x, row) > row) for (const d of [...room.drops.on(x, row)]) { removeDrop(room, d.id); spawnDrop(room, d.kind, d.item, d.count, d.x, d.y, d.born); }
-}
+// What drops stays where it is, in the air too, in every world alike.
 function spawnDrop(room, kind, item, count, x, y, born) {
-  const tx = Math.floor(x), from = Math.floor(y), ty = landing(room.world, tx, from);
-  if (ty !== from) y += ty - from;
-  const show = (d) => broadcast(room, { t: 'drop_spawn', e: ty === from ? d : { ...d, from: d.y - (ty - from) } });
+  const tx = Math.floor(x), ty = Math.floor(y);
+  const show = (d) => broadcast(room, { t: 'drop_spawn', e: d });
   if (kind === 'gem') {
     // gems all merge into one pile per tile (Growtopia: pile colour/size by amount)
     for (const d of room.drops.on(tx, ty)) {
@@ -518,20 +504,20 @@ function applyBreak(ws, x, y, layer) {
   if (w.doors && w.doors[mk]) delete w.doors[mk];
   if (w.signs && w.signs[mk]) delete w.signs[mk];
 
-  const tree = layer === 'bg' && w.open && !ghost ? w.treeAbove(x, y) : null;
+  const tree = w.open && !ghost && w.standsIn([x, y, cur]) === layer ? w.treeAbove(x, y) : null;
   w.set(x, y, 0, layer, ghost);
   room.cracks.delete(`${x},${y},${layer}`);
   broadcast(room, { t: 'block', x, y, type: 0, layer, by: ws.player.id });
-  if (layer === 'fg') { features.broken(ws, x, y, cur); dropsFall(room, x, y); }
+  if (layer === 'fg') features.broken(ws, x, y, cur);
   dropClinging(room, x, y);
   room.markDirty();
   gainXp(ws, 1); features.track(ws, 'break'); if (isOre(cur)) features.track(ws, 'ore');
 
   if (tree) { // a trunk is cut: the rest of the tree comes down with it
     const got = {};
-    for (const [tx, ty, id] of tree) {
+    for (const [tx, ty, id, at] of tree) {
       if (!canBuildAt(ws, tx, ty)) continue; // it reaches over somebody's base
-      w.set(tx, ty, 0, 'bg'); broadcast(room, { t: 'block', x: tx, y: ty, type: 0, layer: 'bg', by: ws.player.id, quiet: true }); dropClinging(room, tx, ty);
+      w.set(tx, ty, 0, at); broadcast(room, { t: 'block', x: tx, y: ty, type: 0, layer: at, by: ws.player.id, quiet: true }); dropClinging(room, tx, ty);
       const item = Math.random() < (id === cur ? dropChance(id) : 0.04) ? id : id !== cur && Math.random() < 0.03 ? seedIdFor(id) : 0;
       if (item) got[item] = (got[item] || 0) + 1;
     }
@@ -600,8 +586,7 @@ function handleHit(ws, x, y, layer) {
   const ghost = !!ws.player.ghost;
   const power = playerPower(ws);
   const hp = Math.max(1, getBlockDef(cur).hardness);
-  const trunk = layer === 'bg' && w.open && (cur === 5 || cur === BIRCH_LOG) && !w.isBuilt(x, y, 'bg');
-  const needed = trunk ? hp * 2 : layer === 'bg' ? Math.max(1, Math.ceil(hp * 0.5)) : hp;
+  const needed = layer === 'bg' ? Math.max(1, Math.ceil(hp * 0.5)) : hp;
   const dmg = ghost ? needed : (layer === 'bg' ? power * 2 : power);
   const key = `${x},${y},${layer}`; const now = Date.now();
   let cr = room.cracks.get(key);
@@ -1568,7 +1553,11 @@ every(300, 'world', () => {
 // Each column has its turn about every five minutes, one at a time.
 every(1000, 'regrow', () => {
   const room = rooms.get(OPEN), all = room ? [...room.world.columns.keys()] : []; if (Math.random() > all.length / 300) return;
-  for (const [x, y, type] of room.world.regrow(all[Math.floor(Math.random() * all.length)])) broadcast(room, { t: 'block', x, y, type, layer: 'bg', by: 0, quiet: true });
+  const cx = all[Math.floor(Math.random() * all.length)], bodies = [...room.nearby(cx * 32 + 16)].map((c) => [...c.player.pos, HALF_W, BODY_H]);
+  for (const m of room.mobs?.values() || []) bodies.push([m.x, m.y, m.k.w, m.k.h]);
+  // never through a player, a monster or something that lies there
+  const taken = (x, y) => bodies.some(([bx, by, w, h]) => bx + w > x - 1 && bx - w < x + 2 && by > y - 1 && by - h < y + 2) || [...room.drops.on(x, y)].length > 0;
+  for (const [x, y, type, layer] of room.world.regrow(cx, taken)) broadcast(room, { t: 'block', x, y, type, layer, by: 0, quiet: true });
 });
 
 every(15000, 'keepalive', () => {

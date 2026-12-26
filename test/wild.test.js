@@ -125,17 +125,17 @@ test('glooms roam far from the door at night, and burn up in the morning', () =>
   assert.ok(!home.some((h) => h.kinds.has('gloom'))); assert.ok(home.some((h) => h.kinds.has('slime'))); assert.ok(home.every((h) => h.dark === 0));
 });
 
-test('in the wilderness, drops fall to the ground, and again when it is dug away', async () => {
-  const x = flatNear(200), y = surfaceAt(x) - 1, p = await settler('Dropper', x, { [ORE.coal]: 5 });
-  await put(p, x + 3, y, ORE.coal); await put(p, x + 3, y - 1, ORE.coal); await put(p, x + 3, y - 2, ORE.coal);
-  const dig = async (yy) => { const from = p.log.length; for (let i = 0; i < 30 && !p.log.slice(from).some((m) => m.t === 'block' && m.y === yy && m.type === 0); i++) { p.send({ t: 'hit', x: x + 3, y: yy, layer: 'fg' }); await sleep(260); }
-    assert.ok(p.log.slice(from).some((m) => m.t === 'block' && m.y === yy && m.type === 0), `dug at ${yy}: ${JSON.stringify(p.log.slice(from).filter((m) => ['system', 'notice', 'hurt', 'respawn', 'correct'].includes(m.t)).slice(-4))}`); await p.quiet(100); };
-  await p.chat(`/admin ${ADMIN}`);
-  for (let i = 0; i < 8 && !p.log.some((m) => m.t === 'drop_spawn' && m.e.from); i++) { await put(p, x + 3, y - 2, ORE.coal); await dig(y - 2); if (!p.has(ORE.coal)) break; }
-  const lying = () => { const d = new Map(); for (const m of p.log) { if (m.t === 'drop_spawn') d.set(m.e.id, m.e); if (m.t === 'drop_despawn' || m.t === 'drop_pickup') d.delete(m.id); } return [...d.values()].filter((e) => Math.floor(e.x) === x + 3); };
-  assert.ok(lying().every((e) => Math.floor(e.y) >= y - 2));
-  await dig(y - 1); await dig(y); assert.ok(lying().length, 'something dropped'); assert.ok(lying().every((e) => Math.floor(e.y) === y), JSON.stringify(lying()));
-  await p.close();
+test('what drops floats where it is, in the wilderness as in your own world, also when the ground is dug away', async () => {
+  for (const world of ['OPENWORLD', 'FLOATS']) {
+    const x = flatNear(200), p = await settler(`Floater${world.length}`, x, { [ORE.coal]: 9 }); if (world !== 'OPENWORLD') await p.ask({ t: 'enter', world }, (m) => m.t === 'init' && m.world.name === world);
+    await p.chat(`/admin ${ADMIN}`); const at = p.pos[0] + 3 | 0, y = Math.floor(p.pos[1] - 0.5), lying = new Map();
+    const read = (list) => { for (const m of list) { if (m.t === 'drop_spawn') { assert.ok(!('from' in m.e)); lying.set(m.e.id, m.e); } if (m.t === 'drop_despawn' || m.t === 'drop_pickup') lying.delete(m.id); } };
+    const dig = async (yy) => { const from = p.log.length; for (let i = 0; i < 30 && !p.log.slice(from).some((m) => m.t === 'block' && m.x === at && m.y === yy && m.type === 0); i++) { p.send({ t: 'hit', x: at, y: yy, layer: 'fg' }); await sleep(200); } await p.quiet(100); read(p.log.slice(from)); };
+    await put(p, at, y, ORE.coal); await put(p, at, y - 1, ORE.coal);
+    for (let i = 0; i < 6 && ![...lying.values()].some((e) => Math.floor(e.y) === y - 2); i++) { await put(p, at, y - 2, ORE.coal); await dig(y - 2); }
+    const up = [...lying.values()].filter((e) => Math.floor(e.y) === y - 2); assert.ok(up.length, 'something dropped');
+    await dig(y - 1); await dig(y); for (const e of up) assert.equal(lying.get(e.id), e, 'still up there'); await p.close();
+  }
 });
 
 test('a new player is led from the first log to a locked base, and gear goes on by itself', async () => {
