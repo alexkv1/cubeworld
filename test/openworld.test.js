@@ -191,10 +191,11 @@ test('a cut trunk brings its whole tree down, but no wall that somebody built', 
 
 test('cut trees grow back, but not through what somebody built there', () => {
   const w = new OpenWorld(); w.loadAround(300, 3, () => {}); let x = 290; while (w.wildTree(x).tiles.length < 8) x++;
-  const { tiles } = w.wildTree(x), cx = x >> 5, [, y] = tiles[0], cut = () => { for (const [tx, ty] of tiles) w.set(tx, ty, 0, 'bg'); }, stands = () => tiles.every(([tx, ty, id]) => w.get(tx, ty, 'bg') === id);
-  assert.deepEqual(w.regrow(cx), [], 'nothing is missing'); cut(); assert.equal(w.regrow(cx).length, tiles.length); assert.ok(stands());
-  cut(); w.set(x, y - 1, 6); w.regrow(cx); assert.ok(!stands(), 'a block stands there'); w.set(x, y - 1, 0);
-  w.locks.push({ id: 1, owner: 'A', x, y, x0: x - 2, x1: x + 2, y0: y - 2, y1: y + 2 }); w.regrow(cx); assert.ok(!stands(), 'inside a base'); w.locks.length = 0; w.regrow(cx); assert.ok(stands());
+  // one tree comes back at a time, and neighbours can share leaves
+  const { tiles } = w.wildTree(x), cx = x >> 5, [, y] = tiles[0], cut = () => { for (const [tx, ty] of tiles) w.set(tx, ty, 0, 'bg'); }, grow = () => { let n = 0; for (let g; (g = w.regrow(cx)).length;) n += g.length; return n; }, stands = () => tiles.every(([tx, ty, id]) => w.get(tx, ty, 'bg') === id);
+  assert.deepEqual(w.regrow(cx), [], 'nothing is missing'); cut(); assert.equal(grow(), tiles.length); assert.ok(stands());
+  cut(); w.set(x, y - 1, 6); grow(); assert.ok(!stands(), 'a block stands there'); w.set(x, y - 1, 0);
+  w.locks.push({ id: 1, owner: 'A', x, y, x0: x - 2, x1: x + 2, y0: y - 2, y1: y + 2 }); grow(); assert.ok(!stands(), 'inside a base'); w.locks.length = 0; grow(); assert.ok(stands());
 });
 
 test('what players build survives a restart, and untouched land takes no space', async () => {
