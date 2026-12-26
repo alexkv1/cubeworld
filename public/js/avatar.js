@@ -24,6 +24,7 @@ export function drawCharacter(ctx, sx, sy, T, o) {
   const f = o.facing < 0 ? -1 : 1, walk = o.moving ? o.walkPhase * Math.PI : 0, sw = o.moving ? Math.sin(walk) : 0;
   const punch = o.punchT || 0, punching = punch > 0 && o.punchAngle !== undefined && o.punchAngle !== null;
   const bob = o.moving ? -Math.abs(Math.cos(walk)) * 3.4 : 0, br = o.moving ? 0 : Math.sin(t * 2.4 + ph) * 0.9;
+  const kick = Math.round(sw * 12) / 12; // few different legs, so their outlines are kept
   const m = { moving: !!o.moving, air: !!o.air, shirt: o.doll ? '#e2b478' : fromHsl(hue, 0.74, 0.56), pants: o.doll ? '#c99658' : fromHsl(hue + 185, 0.44, 0.46) }; // doll: a wooden mannequin
   const bodyIt = item(cos.body), fit = (bodyIt && OUTFIT[bodyIt.style] ? OUTFIT[bodyIt.style] : OUTFIT.plain)(bodyIt, m);
   const skin = cos.skin ? pal(cos.skin) : SKIN, shirt = pal(fit.shirt), pants = pal(fit.pants), glove = fit.glove ? pal(fit.glove) : skin;
@@ -42,7 +43,7 @@ export function drawCharacter(ctx, sx, sy, T, o) {
   const feet = item(cos.feet), shoe = (feet && FEET[feet.style]) || FEET.none;
   for (const s of [-1, 1]) {
     const k = s * sw, lift = o.moving ? Math.max(0, Math.cos(walk) * s) * 6 : o.air ? (s > 0 ? 5 : 1) : 0, x = s * 8.6 + k * 10;
-    ctx.save(); ctx.translate(x, -lift); cel(ctx, `M${-6.6 - k * 5} -28H${6.4 - k * 5}L5.8 -7H-6.4Z`, pants, { w: W, sh: [-2.4, 0], li: [2, 0] });
+    ctx.save(); ctx.translate(x, -lift); cel(ctx, `M${-6.6 - s * kick * 5} -28H${6.4 - s * kick * 5}L5.8 -7H-6.4Z`, pants, { w: W, sh: [-2.4, 0], li: [2, 0] });
     ctx.save(); ctx.translate(-0.4, -9.2); ctx.rotate(o.moving ? -k * 0.22 : o.air ? 0.25 : 0); shoe(ctx, t, m); ctx.restore(); ctx.restore();
   }
 
@@ -76,26 +77,40 @@ export function drawCharacter(ctx, sx, sy, T, o) {
     if (cos.hand && item(cos.hand) && item(cos.hand).style === 'shield') { ctx.save(); ctx.translate(hx + 3, hy); drawHandItem(ctx, cos.hand, t); ctx.restore(); }
   }
   ctx.restore();
-  if (punching) punchArm(ctx, sx + f * 0.14 * T, sy + (bob - 44) * T / 100, T, o.punchAngle, punch, shirt, glove, o.punchDist);
+  if (punching && o.arm) Object.assign(o.arm, { x: f * 0.14 * T, y: (bob - 44) * T / 100, sleeve: shirt, hand: glove }); // the caller draws it
+  else if (punching) punchArm(ctx, sx + f * 0.14 * T, sy + (bob - 44) * T / 100, T, o.punchAngle, punch, shirt, glove, o.punchDist);
 
   ctx.globalAlpha = prevA;
 }
 
-// Other players: painted to a small canvas 15 times a second, 8 when idle (staggered, so they
-// never all repaint on one frame) and simply moved in between. A punch reaches
-// far outside that canvas, so it is drawn directly.
+// Painted to a small canvas 15 times a second, 8 when idle (staggered, so players
+// never all repaint on one frame) and simply moved in between. o.fps asks for
+// another pace. A punch reaches far outside that canvas: its arm is a picture of its own.
 let nextPhase = 0;
 const FPS = 15, IDLE_FPS = 8, BOX = 2, TOP = 2.1, FOOT = 0.5;
 export function drawCharacterCached(ctx, sx, sy, T, o, cache) {
-  if (o.punchT > 0) { drawCharacter(ctx, sx, sy, T, o); return; }
-  const t = o.time ?? performance.now() / 1000, s = Math.max(1, ctx.getTransform().a);
+  const punching = o.punchT > 0 && o.punchAngle !== undefined && o.punchAngle !== null, t = o.time ?? performance.now() / 1000, s = o.res || Math.max(1, ctx.getTransform().a);
   cache.phase ??= (nextPhase = (nextPhase + 0.618) % 1); // golden-ratio steps spread any number of players evenly
-  const step = Math.floor(t * (o.moving || o.air ? FPS : IDLE_FPS) + cache.phase), c = o.cosmetics || {};
-  const key = `${step}|${o.facing < 0 ? -1 : 1}|${o.moving ? 1 : 0}|${o.air ? 1 : 0}|${o.ghost ? 1 : 0}|${c.hat}|${c.face}|${c.back}|${c.hand}|${c.feet}|${c.body}|${c.skin}|${T * s}`;
+  const step = Math.floor(t * (o.fps || (o.moving || o.air ? FPS : IDLE_FPS)) + cache.phase), c = o.cosmetics || {};
+  const key = `${step}|${o.facing < 0 ? -1 : 1}|${o.moving ? 1 : 0}|${o.air ? 1 : 0}|${punching ? 1 : 0}|${o.ghost ? 1 : 0}|${c.hat}|${c.face}|${c.back}|${c.hand}|${c.feet}|${c.body}|${c.skin}|${T * s}`;
   const w = Math.ceil(T * s * BOX * 2), hh = Math.ceil(T * s * (TOP + FOOT));
   if (!cache.sprite || cache.sprite.width !== w || cache.sprite.height !== hh) { cache.sprite = document.createElement('canvas'); cache.sprite.width = w; cache.sprite.height = hh; cache.key = ''; }
-  if (cache.key !== key) { const x = cache.sprite.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, hh); x.scale(s, s); drawCharacter(x, T * BOX, T * TOP, T, { ...o, time: t }); cache.key = key; }
+  if (cache.key !== key) { const x = cache.sprite.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, hh); x.scale(s, s); drawCharacter(x, T * BOX, T * TOP, T, { ...o, time: t, arm: punching ? (cache.arm = {}) : null }); cache.key = key; }
   ctx.drawImage(cache.sprite, Math.round((sx - T * BOX) * s) / s, Math.round((sy - T * TOP) * s) / s, w / s, hh / s);
+  if (punching) { const a = cache.arm, was = ctx.globalAlpha; if (o.ghost) ctx.globalAlpha = was * 0.6; drawPunch(ctx, sx + a.x, sy + a.y, T, o, a, s); ctx.globalAlpha = was; }
+}
+// The arm of a punch, from a picture for each of a few steps and lengths.
+const punches = new Map(), STEPS = 10, HAND = 40; // HAND: room around the arm, in hundredths of a tile
+function drawPunch(ctx, x, y, T, o, { sleeve, hand }, s) {
+  const step = Math.max(1, Math.round(o.punchT * STEPS)), dist = Math.round(Math.max(0.6, Math.min(o.punchDist || 0.9, 6)) * 4) / 4, k = T * s / 100, key = `${step}|${dist}|${sleeve.c}|${hand.c}|${k}`;
+  let c = punches.get(key);
+  if (!c) {
+    if (punches.size >= 240) punches.delete(punches.keys().next().value); // the oldest
+    const len = 24 + Math.sin(step / STEPS * Math.PI) * (dist * 100 - 24); c = document.createElement('canvas'); c.width = Math.ceil((len + HAND * 2) * k); c.height = Math.ceil(HAND * 2 * k);
+    const q = c.getContext('2d'); q.scale(s, s); punchArm(q, HAND * T / 100, HAND * T / 100, T, 0, step / STEPS, sleeve, hand, dist); punches.set(key, c);
+  }
+  ctx.save(); ctx.translate(x, y); ctx.rotate(o.punchAngle); if (Math.cos(o.punchAngle) < 0) ctx.scale(1, -1);
+  ctx.drawImage(c, -HAND * T / 100, -HAND * T / 100, c.width / s, c.height / s); ctx.restore();
 }
 
 function arm(ctx, x, y, a, sleeve, hand, fit) {

@@ -6,6 +6,7 @@ import { drawName, drawOwner } from '/js/avatar.js';
 import { RemotePlayers } from '/js/remote.js';
 import { EntityManager } from '/js/entities.js';
 import { Particles } from '/js/particles.js';
+import { Punches } from '/js/punches.js';
 import { drawSky } from '/js/art/sky.js';
 import { biomeAt } from '/shared/terrain.js';
 import { setTileScale, blockCanvas } from '/js/textures.js';
@@ -26,6 +27,7 @@ import { allowedAt, barredFrom, wallsFor, inside, lockArea, lockInWay, nearDoor 
 let TILE = 50; // tile size in CSS pixels; smaller on phones, see resize()
 const REACH = 5;
 const HIT_INTERVAL = 0.18;
+const TAP_KEPT = 500;  // ms a quick tap waits for its punch
 const MOVE_HZ = 15;
 const SIGNED_IN_ELSEWHERE = 4001; // close code
 
@@ -86,6 +88,8 @@ class Game {
     this.player.wallsAt = (pos) => (staff() ? [] : wallsFor(this.locks, this.myName, pos)); // areas I'm kept out of
     this.aim = null; // { tx, ty, layer, inReach, tree }
     this.breakKey = null; this.breakAcc = 0; this.breakTimer = 0;
+    this.punches = new Punches();
+    this.tap = null; // what was tapped and still has to be punched, even if the finger is gone
     this.moveAccum = 0;
 
     this.last = performance.now();
@@ -228,9 +232,10 @@ class Game {
       if (!this.inGame || this.busy() || e.button !== 0 || this.pointer !== undefined) return;
       this.pointer = e.pointerId; try { this.canvas.setPointerCapture(e.pointerId); } catch {}
       this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.updateAim(); // a finger has not hovered here first
-      this.drag = { x: e.clientX, y: e.clientY, bottom: e.clientY > innerHeight * 0.72 }; this.onPrimary();
+      this.onPrimary();
+      this.drag = { x: e.clientX, y: e.clientY, bottom: e.clientY > innerHeight * 0.72 && !this.leftDown }; // digging near the bottom is no drag to the inventory
     });
-    const up = (e) => { if (e.pointerId === this.pointer) { this.pointer = undefined; this.stopPrimary(); this.drag = null; } };
+    const up = (e) => { if (e.pointerId === this.pointer) { const { tap } = this; this.pointer = undefined; this.stopPrimary(); this.tap = tap; this.drag = null; } };
     addEventListener('pointerup', up); addEventListener('pointercancel', up);
     // on-screen buttons press the same keys as the keyboard
     for (const b of document.querySelectorAll('#touch [data-key]')) {
@@ -350,7 +355,7 @@ class Game {
       const cam = this.cam, foe = this.features.targetAt(cam.x + (this.mouse.x - cam.w / 2) / TILE, cam.y + (this.mouse.y - cam.h / 2) / TILE);
       if (foe !== null) { this.net.send({ t: 'strike', id: foe }); this.player.punch(this.aimAngle(this.aim.tx, this.aim.ty), this.aimDist(this.aim.tx, this.aim.ty)); return; }
       if (this.aim.tree && this.entities.treeReady(this.aim.tree)) { this.net.send({ t: 'harvest', id: this.aim.tree }); return; }
-      if (this.aim.inReach) this.leftDown = true; // hold to break
+      if (this.aim.inReach) { this.leftDown = true; this.tap = { ...this.aim, at: performance.now() }; } // hold to break
     } else if (mode === 'use') {
       this.net.send({ t: 'use', item: heldDef.id, x: this.aim.tx, y: this.aim.ty }); this.player.punch(this.aimAngle(this.aim.tx, this.aim.ty), 0.9);
     } else if (mode === 'seed') {
@@ -360,13 +365,14 @@ class Game {
     }
   }
   swingAtMonster() { const cam = this.cam; return !this.player.ghost && this.features.mobs.swing(cam.x + (this.mouse.x - cam.w / 2) / TILE, cam.y + (this.mouse.y - cam.h / 2) / TILE); }
-  stopPrimary() { this.leftDown = false; this.breakKey = null; this.breakAcc = 0; this.lastPlaced = null; }
+  stopPrimary() { this.leftDown = false; this.tap = null; this.breakKey = null; this.breakAcc = 0; this.lastPlaced = null; }
 
   updatePrimary(dt) {
-    if (!this.leftDown) return;
+    if (this.tap && performance.now() - this.tap.at > TAP_KEPT) this.tap = null;
+    if (!this.leftDown && !this.tap) return;
     const mode = this.heldMode();
     if (mode !== this.downMode) { this.stopPrimary(); return; } // placed the last one: don't start punching it
-    if (mode === 'fist') { if (this.swingAtMonster()) this.breakKey = null; else this.updateBreaking(dt); return; }
+    if (mode === 'fist') { if (this.leftDown && this.swingAtMonster()) this.breakKey = null; else this.updateBreaking(dt); return; }
     if (mode === 'block' && this.aim && this.aim.inReach) {
       const key = `${this.aim.tx},${this.aim.ty}`;
       if (key !== this.lastPlaced) { this.placeHeld(this.aim.tx, this.aim.ty); this.lastPlaced = key; }
@@ -394,22 +400,22 @@ class Game {
   }
 
   updateBreaking(dt) {
-    if (!this.leftDown || !this.aim || !this.aim.inReach) { this.breakKey = null; return; }
-    const { tx, ty } = this.aim;
-    const layer = this.layerMod();
-    const tree = layer === 'fg' && this.aim.tree && !this.entities.treeReady(this.aim.tree) ? this.entities.trees.get(this.aim.tree) : null; // hold on a young tree to take it out
+    const aim = this.tap || this.aim;
+    if (!aim || !aim.inReach) { this.breakKey = null; this.tap = null; return; }
+    const { tx, ty, layer } = aim;
+    const tree = layer === 'fg' && aim.tree && !this.entities.treeReady(aim.tree) ? this.entities.trees.get(aim.tree) : null; // hold on a young tree to take it out
     let blockId = tree ? tree.blockId : this.world.get(tx, ty, layer);
     let useLayer = layer;
     if (blockId === 0 && layer === 'fg') { blockId = this.world.get(tx, ty, 'bg'); useLayer = 'bg'; } // dig background if fg empty
     if (useLayer === 'bg' && this.world.isEarth(tx, ty)) blockId = 0; // the earth itself stays
-    if (blockId === 0) { this.breakKey = null; return; }
+    if (blockId === 0) { this.breakKey = null; this.tap = null; return; }
     // bedrock & co: you can still punch it, it just takes no damage (no hit sent)
     const indestructible = useLayer === 'fg' && isUnbreakable(blockId) && !this.player.ghost;
     const key = `${tx},${ty},${useLayer}`;
     if (key !== this.breakKey) { this.breakKey = key; this.breakTimer = HIT_INTERVAL; }
     this.breakTimer += dt;
-    if (this.breakTimer >= HIT_INTERVAL) {
-      this.breakTimer = 0;
+    if (this.breakTimer >= HIT_INTERVAL && this.punches.take(performance.now())) {
+      this.breakTimer = 0; this.tap = null;
       this.player.punch(this.aimAngle(tx, ty), this.aimDist(tx, ty)); // swing the fist regardless
       play(indestructible ? 'thud' : 'hit');
       if (indestructible) { this.particles.burst(tx + 0.5, ty + 0.5, '#aab0ba', 2); return; } // thud, no damage
@@ -511,13 +517,13 @@ class Game {
         this.world.set(m.x, m.y, m.type, layer);
         if (this.sent === `${m.x},${m.y}`) this.hud.tips.did(m.type ? 'build' : 'break');
         if (m.type === 0) { this.world.clearCrack(m.x, m.y, 'fg'); this.world.clearCrack(m.x, m.y, 'bg'); }
-        if (m.type === 0 && prev) this.particles.burst(m.x + 0.5, m.y + 0.5, BLOCK_COLOR[prev] || '#999', 10);
+        if (m.type === 0 && prev && this.nearView(m.x, m.y)) this.particles.burst(m.x + 0.5, m.y + 0.5, BLOCK_COLOR[prev] || '#999', 10);
         if (!m.quiet && this.nearView(m.x, m.y)) { play(m.type ? 'place' : 'break'); if (m.type && m.type !== prev) this.fx.placed(m.x, m.y); }
         break;
       }
       case 'crack': {
         this.world.setCrack(m.x, m.y, m.layer || 'fg', m.hits, m.needed);
-        if (m.by !== this.myId) this.particles.burst(m.x + 0.5, m.y + 0.5, BLOCK_COLOR[this.world.get(m.x, m.y, m.layer || 'fg')] || '#999', 3);
+        if (m.by !== this.myId && this.nearView(m.x, m.y)) this.particles.burst(m.x + 0.5, m.y + 0.5, BLOCK_COLOR[this.world.get(m.x, m.y, m.layer || 'fg')] || '#999', 3);
         break;
       }
       case 'crack_reset': this.world.clearCrack(m.x, m.y, m.layer || 'fg'); break;

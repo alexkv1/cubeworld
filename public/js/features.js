@@ -17,6 +17,7 @@ import { play, note } from '/js/sound.js';
 import { glowOf } from '/js/ambience.js';
 import { settings } from '/js/settings.js';
 
+const DIM = 4; // how much smaller the canvas for lights is
 const TAU = Math.PI * 2, TORCH = 642, WARM = new Set(['Lamp', 'Stove', 'Furnace', 'Lava', 'Treasure Chest', 'Vending Machine']); // these shine like a fire
 const FONT = 'Nunito, "Century Gothic", "Avenir Next", ui-rounded, system-ui, sans-serif';
 const TILE_ITEM = { vending: [0.42, 0.39, 0.36], display: [0.5, 0.38, 0.5], collector: [0.5, 0.62, 0.34] }; // centre x, y and size, in tiles
@@ -292,13 +293,18 @@ export class Features {
     c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
     for (const [at, a] of [[0, 0.62], [0.45, 0.24], [1, 0]]) g.addColorStop(at, alpha(color, a)); x.fillStyle = g; x.fillRect(0, 0, 128, 128); all.set(color, c); return c;
   }
-  drawLights(ctx, cam, a) {
-    const T = cam.TILE, { world, player, remotes } = this.game, spot = (x, y, r, color = '#ffcb78') => { const sx = (x - cam.x) * T + cam.w / 2, sy = (y - cam.y) * T + cam.h / 2; r *= T; if (sx > -r && sy > -r && sx < cam.w + r && sy < cam.h + r) ctx.drawImage(this.lightOf(color), sx - r, sy - r, r * 2, r * 2); };
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; let n = 0;
+  // They are added up on a small canvas first: many big soft lights are a lot of
+  // pixels for a phone, and nobody can see the difference.
+  drawLights(screen, cam, a) {
+    const c = this._glow ||= document.createElement('canvas'), W = Math.ceil(cam.w / DIM), H = Math.ceil(cam.h / DIM); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const ctx = c.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H); ctx.setTransform(1 / DIM, 0, 0, 1 / DIM, 0, 0); ctx.globalCompositeOperation = 'lighter';
+    const T = cam.TILE, { world, player, remotes } = this.game, spot = (x, y, r, color = '#ffcb78') => { const sx = (x - cam.x) * T + cam.w / 2, sy = (y - cam.y) * T + cam.h / 2; r *= T; if (sx > -r && sy > -r && sx < cam.w + r && sy < cam.h + r) { ctx.drawImage(this.lightOf(color), sx - r, sy - r, r * 2, r * 2); any = true; } };
+    let n = 0, any = false;
     for (const [x, y] of world.lights()) { if (n++ > 90) break; const fg = world.get(x, y), id = getBlockDef(fg)?.light ? fg : world.get(x, y, 'bg'); spot(x + 0.5, y + 0.5, 3.4, WARM.has(getBlockDef(id)?.name) ? undefined : BLOCK_COLOR[id]); }
     if (player.equipped.hand === TORCH) spot(player.rx, player.ry - 0.5, 5);
     for (const e of remotes.players.values()) if (e.cosmetics && e.cosmetics.hand === TORCH) spot(e.x, e.y - 0.5, 5);
-    ctx.restore();
+    if (!any) return;
+    screen.save(); screen.globalCompositeOperation = 'lighter'; screen.globalAlpha = a; screen.drawImage(c, 0, 0, W * DIM, H * DIM); screen.restore();
   }
   // Deep down it gets darker away from the player. In worlds of one's own, only a little.
   drawCave(ctx, cam, depth) {

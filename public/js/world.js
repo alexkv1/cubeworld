@@ -1,8 +1,8 @@
 // Client 2D tile world: foreground + background layers, decoded from the
 // server. Tiles are painted into 8x8 chunk canvases that are kept between
-// frames, so a frame only copies a few images. A chunk is repainted when a block
-// in or next to it changes. Animated tiles are left out and drawn on top.
-import { drawTile, drawSprite, warmTile, animatedTile, wallShade, crackCanvas, isAnimated, fillsTile, FRAMES } from '/js/textures.js';
+// frames, so a frame only copies a few images. When a block changes, only the
+// few tiles around it are painted again. Animated tiles are left out and drawn on top.
+import { drawSprite, warmTile, animatedTile, wallShade, crackCanvas, isAnimated, fillsTile, FRAMES } from '/js/textures.js';
 import { isOpaque, getBlockDef } from '/shared/blocks.js';
 import { surfaceAt, earthAt } from '/shared/terrain.js';
 
@@ -12,6 +12,7 @@ const COL = 32;
 
 const CHUNK = 8;               // tiles per side
 const ROWS = 1024;             // more than there are rows of chunks, for their numbers
+const MANY = 8;                // more changes than this in one chunk: paint all of it
 const PREPAINT_MS = 3;         // time per frame for painting chunks before they scroll into view
 
 function decodeB64(b64) {
@@ -36,7 +37,7 @@ export class ClientWorld {
     this.owner = null; this.isPublic = true;
     this.access = []; this.doors = {}; this.signs = {};
     this.cracks = new Map(); // "x,y,layer" -> { stage, frac }
-    this.chunks = new Map();  // chunk index -> { cx, cy, canvas, tile, dirty, animated, covered, seen }
+    this.chunks = new Map();  // chunk index -> { cx, cy, canvas, tile, dirty, changed: [[x, y]], animated, covered, seen }
     this.pool = [];           // canvases of dropped chunks, reused
     this.frame = 0;
     this.skyRows = 0;         // screen height, in canvas units, where sky can show through
@@ -64,7 +65,8 @@ export class ClientWorld {
     }
     // the neighbours redraw their edges, and those spill half a tile further
     for (let cy = (y - 2) >> 3; cy <= (y + 2) >> 3; cy++) for (let cx = (x - 2) >> 3; cx <= (x + 2) >> 3; cx++) {
-      const c = this.chunks.get(cx * ROWS + cy); if (c) c.dirty = true;
+      const c = this.chunks.get(cx * ROWS + cy); if (!c || c.dirty) continue;
+      if (c.changed.length < MANY) c.changed.push([x, y]); else c.dirty = true;
     }
   }
 
@@ -116,33 +118,67 @@ export class ClientWorld {
   // rounded corners show the wall behind a block that has open air beside it
   edgeOpen(x, y) { return !this.get(x - 1, y) || !this.get(x + 1, y) || !this.get(x, y - 1) || !this.get(x, y + 1); }
 
+  // Bring one chunk's picture up to date.
+  freshen(c, T) {
+    if (c.dirty || c.tile !== T) this.paintChunk(c, T);
+    else if (c.changed.length) this.patchChunk(c, T);
+  }
+
   // Paint one chunk. Tiles in the ring around it are painted too, because grass
   // and glows spill half a tile over their neighbours.
   paintChunk(c, T) {
     const size = CHUNK * T;
     if (c.canvas.width !== size) c.canvas.width = c.canvas.height = size;
-    const ctx = c.canvas.getContext('2d');
-    ctx.clearRect(0, 0, size, size);
-    const getFg = (x, y) => this.get(x, y, 'fg'), getBg = (x, y) => this.get(x, y, 'bg');
-    const tx = c.cx * CHUNK, ty = c.cy * CHUNK;
-    const each = (fn) => {
-      for (let y = Math.max(0, ty - 1); y <= Math.min(this.h - 1, ty + CHUNK); y++)
-        for (let x = Math.max(this.minX, tx - 1); x <= Math.min(this.maxX - 1, tx + CHUNK); x++) fn(x, y, (x - tx) * T, (y - ty) * T);
-    };
-    c.animated = []; c.lights = [];
+    const ctx = c.canvas.getContext('2d'), tx = c.cx * CHUNK, ty = c.cy * CHUNK;
+    ctx.clearRect(0, 0, size, size); c.animated = []; c.lights = [];
+    this.paintTiles(ctx, c, T, tx - 1, ty - 1, tx + CHUNK, ty + CHUNK);
+    this.noteTiles(c, T, tx, ty, tx + CHUNK - 1, ty + CHUNK - 1);
+    c.tile = T; c.dirty = false; c.changed.length = 0;
+  }
+
+  // Paint only what changed since. A changed block gives its neighbours other
+  // edges, and those spill half a tile further.
+  patchChunk(c, T) {
+    const ctx = c.canvas.getContext('2d'), tx = c.cx * CHUNK, ty = c.cy * CHUNK, H = T / 2;
+    for (const [x, y] of c.changed) {
+      ctx.save(); ctx.beginPath(); ctx.rect((x - 1 - tx) * T - H, (y - 1 - ty) * T - H, T * 4, T * 4); ctx.clip();
+      ctx.clearRect((x - 1 - tx) * T - H, (y - 1 - ty) * T - H, T * 4, T * 4);
+      this.paintTiles(ctx, c, T, Math.max(x - 2, tx - 1), Math.max(y - 2, ty - 1), Math.min(x + 2, tx + CHUNK), Math.min(y + 2, ty + CHUNK));
+      ctx.restore();
+      const far = (ax, ay) => Math.abs(ax - x) > 1 || Math.abs(ay - y) > 1;
+      c.animated = c.animated.filter((a) => far(a.x, a.y)); c.lights = c.lights.filter((l) => far(l[0], l[1]));
+      this.noteTiles(c, T, Math.max(x - 1, tx), Math.max(y - 1, ty), Math.min(x + 1, tx + CHUNK - 1), Math.min(y + 1, ty + CHUNK - 1));
+    }
+    c.animated.sort((a, b) => a.y - b.y || a.x - b.x);
+    c.changed.length = 0;
+  }
+
+  // Paint the tiles from x0, y0 to x1, y1 into a chunk. All sprites are looked up
+  // before the first is copied: after drawing a new sprite, the browser has to
+  // duplicate its whole sheet for the next copy.
+  paintTiles(ctx, c, T, x0, y0, x1, y1) {
+    const getFg = (x, y) => this.get(x, y, 'fg'), getBg = (x, y) => this.get(x, y, 'bg'), walls = [], blocks = [];
+    for (let y = Math.max(0, y0); y <= Math.min(this.h - 1, y1); y++) for (let x = Math.max(this.minX, x0); x <= Math.min(this.maxX - 1, x1); x++) {
+      const fg = getFg(x, y), bg = getBg(x, y);
+      if (bg && (!isOpaque(fg) || this.edgeOpen(x, y))) walls.push([x, y, warmTile(getBg, x, y, bg, T, true), !getBlockDef(bg).plant]);
+      if (fg && !isAnimated(fg)) blocks.push([x, y, warmTile(getFg, x, y, fg, T, false)]);
+    }
+    const left = c.cx * CHUNK, top = c.cy * CHUNK, H = T / 2;
     // walls first, then blocks, so grass and glows can spill over their tile
-    each((x, y, sx, sy) => {
-      const bg = getBg(x, y); if (!bg || isOpaque(getFg(x, y)) && !this.edgeOpen(x, y)) return;
-      const d = getBlockDef(bg); drawTile(ctx, getBg, x, y, bg, sx, sy, T, true); if (!d.plant) wallShade(ctx, getFg, x, y, sx, sy, T);
-      if (d.light && x >= tx && y >= ty && x < tx + CHUNK && y < ty + CHUNK) c.lights.push([x, y]);
-    });
-    each((x, y, sx, sy) => {
-      const fg = getFg(x, y); if (!fg) return;
-      if (getBlockDef(fg).light && x >= tx && y >= ty && x < tx + CHUNK && y < ty + CHUNK && this.edgeOpen(x, y)) c.lights.push([x, y]);
-      if (!isAnimated(fg)) drawTile(ctx, getFg, x, y, fg, sx, sy, T, false);
-      else if (x >= tx && y >= ty && x < tx + CHUNK && y < ty + CHUNK) c.animated.push(animatedTile(getFg, x, y, fg, T));
-    });
-    c.covered = this.isCovered(tx, ty); c.tile = T; c.dirty = false;
+    for (const [x, y, sprite, shade] of walls) { const sx = (x - left) * T, sy = (y - top) * T; drawSprite(ctx, sprite, sx - H, sy - H); if (shade) wallShade(ctx, getFg, x, y, sx, sy, T); }
+    for (const [x, y, sprite] of blocks) drawSprite(ctx, sprite, (x - left) * T - H, (y - top) * T - H);
+  }
+
+  // Note which tiles from x0, y0 to x1, y1, all inside the chunk, move or shine.
+  noteTiles(c, T, x0, y0, x1, y1) {
+    const getFg = (x, y) => this.get(x, y, 'fg');
+    for (let y = Math.max(0, y0); y <= Math.min(this.h - 1, y1); y++) for (let x = Math.max(this.minX, x0); x <= Math.min(this.maxX - 1, x1); x++) {
+      const fg = getFg(x, y), bg = this.get(x, y, 'bg'), open = this.edgeOpen(x, y);
+      if (bg && getBlockDef(bg).light && (!isOpaque(fg) || open)) c.lights.push([x, y]);
+      if (fg && getBlockDef(fg).light && open) c.lights.push([x, y]);
+      if (fg && isAnimated(fg)) c.animated.push(animatedTile(getFg, x, y, fg, T));
+    }
+    c.covered = this.isCovered(c.cx * CHUNK, c.cy * CHUNK);
   }
 
   // The shining blocks in and just around the view.
@@ -174,7 +210,7 @@ export class ClientWorld {
 
   chunkAt(cx, cy) {
     const key = cx * ROWS + cy; let c = this.chunks.get(key);
-    if (!c) { c = { cx, cy, canvas: this.pool.pop() || document.createElement('canvas'), dirty: true, seen: 0 }; this.chunks.set(key, c); }
+    if (!c) { c = { cx, cy, canvas: this.pool.pop() || document.createElement('canvas'), dirty: true, changed: [], seen: 0 }; this.chunks.set(key, c); }
     return c;
   }
 
@@ -191,7 +227,7 @@ export class ClientWorld {
     let open = v.y0 - 1; // lowest chunk row with a gap in it
     for (let cy = v.y0; cy <= v.y1; cy++) for (let cx = v.x0; cx <= v.x1; cx++) {
       const c = this.chunkAt(cx, cy); c.seen = this.frame;
-      if (c.dirty || c.tile !== T) this.paintChunk(c, T);
+      this.freshen(c, T);
       if (!c.covered) open = cy;
     }
     const fits = cam.w / cam.TILE <= this.w && cam.h / cam.TILE <= this.h; // else sky shows beside the world
@@ -199,10 +235,11 @@ export class ClientWorld {
     // paint chunks just outside the view, so walking never has to wait for one
     for (let cy = Math.max(0, v.y0 - 1); cy <= Math.min(maxY, v.y1 + 1); cy++) for (let cx = Math.max(minX, v.x0 - 1); cx <= Math.min(maxX, v.x1 + 1); cx++) {
       const c = this.chunks.get(cx * ROWS + cy);
-      if (c && !c.dirty && c.tile === T) { c.seen = this.frame; continue; }
+      if (c && !c.dirty && c.tile === T && !c.changed.length) { c.seen = this.frame; continue; }
       if (performance.now() - start > PREPAINT_MS) continue;
       const n = this.chunkAt(cx, cy); n.seen = this.frame;
-      if (this.warmChunk(n, T, start + PREPAINT_MS)) this.paintChunk(n, T);
+      if (!n.dirty && n.tile === T) this.freshen(n, T);
+      else if (this.warmChunk(n, T, start + PREPAINT_MS)) this.paintChunk(n, T);
     }
     // forget chunks that have been out of reach for a while
     if (this.frame % 60 === 0) {
