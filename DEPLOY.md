@@ -12,7 +12,7 @@ In [DigitalOcean](https://cloud.digitalocean.com/droplets/new), choose:
 - **Size**: Basic, Regular, 1 CPU with 2 GB of memory. 1 GB works too.
 - **Authentication**: SSH key, or a strong password
 
-If you add a cloud firewall, let in TCP ports 22, 80 and 443.
+If you add a cloud firewall, let in TCP ports 22, 80 and 443, and UDP port 443.
 
 ## 2. Install the game
 
@@ -32,6 +32,17 @@ itself when the droplet restarts.
 You need no domain name for this. The address looks like `https://203-0-113-7.sslip.io`:
 [sslip.io](https://sslip.io) is a free service that turns such a name into the IP
 address in it. That is good for trying things out; get a domain for real players.
+
+### Close everything else
+
+Only SSH, HTTP and HTTPS need to be open. If you sign in with an SSH key, turn passwords off
+too. Keep this window open until signing in works in a second one:
+
+```bash
+ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443 && ufw --force enable
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\n' > /etc/ssh/sshd_config.d/00-cubicworld.conf
+sshd -t && systemctl reload ssh
+```
 
 ### Use your own domain
 

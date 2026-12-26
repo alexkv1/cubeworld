@@ -97,10 +97,23 @@ test('leaving while the password is hashed neither loses nor doubles the guest',
   const account = saved('players', 'hasty'), left = saved('guests', p.name); assert.ok(!!account !== !!left, 'exactly one of them');
 });
 
+test('a guest who sends an odd name along is let in like any other', async () => {
+  const p = await connect({ mode: 'guest', name: { toString: 1 } }); assert.ok(p.auth.ok); assert.match(p.name, /^Guest-\d{6}$/); await p.close();
+});
+
 test('a mute stays when the name changes', async () => {
   const p = await guest('QUIET'), admin = await Player.join(server, 'Strict', 'QUIET'); await admin.chat('/admin test-admin-code-123'); await admin.chat(`/mute ${p.name} 600`);
   assert.ok((await claim(p, 'Shouter')).ok); assert.match((await p.ask({ t: 'chat', text: 'hey' }, (m) => m.t === 'system' && /muted/.test(m.text) && !/were/.test(m.text))).text, /You are muted/);
   await p.close(); await admin.close();
+});
+
+test('a banned guest does not come back as another one', async () => {
+  const own = makeServer({ ADMIN_CODE: 'test-admin-code-123' }); await own.start();
+  const admin = await Player.join(own, 'Sheriff', 'JAIL'), p = await connect({ mode: 'guest' }, own); await admin.chat('/admin test-admin-code-123');
+  await admin.chat(`/ban ${p.name} 5`); await p.wait('kicked');
+  const back = await connect({ mode: 'resume', name: p.name, token: p.auth.token }, own), fresh = await connect({ mode: 'guest' }, own);
+  assert.match(back.auth.error, /banned/); assert.match(fresh.auth.error, /from your network/);
+  for (const c of [admin, back, fresh]) await c.close(); await own.end();
 });
 
 test('new guests count as new accounts, and leave room for people who have one', async () => {

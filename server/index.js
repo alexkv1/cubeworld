@@ -28,7 +28,7 @@ import { lockAt, allowedAt, barredFrom, wallsFor, lockArea, lockInWay, nearDoor,
 import { START, safeArea, isSafe, inLobby, NO_LOCKS } from './start.js';
 import { WORLDS_DIR, DATA_DIR, readJson, isSaved, setAside, writeFileSoon, writeAllNow } from './storage.js';
 import { isGuest } from '../shared/guests.js';
-import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
+import { getBan, getMute, ban, unban, mute, unmute, banNetwork, newAccountsBlocked } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
 import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre } from '../shared/blocks.js';
@@ -1028,6 +1028,7 @@ function handleCommand(ws, line) {
       const reason = parts.slice(timed ? 3 : 2).join(' ').slice(0, 120);
       ban(profile.name, hours * 3600, p.name, reason);
       const target = findByName(profile.name);
+      if (target) banNetwork(target.ip, profile.name, hours * 3600);
       if (target) disconnect(target, 4003, banText(getBan(profile.name)));
       console.log(`[ban] ${p.name} banned ${profile.name} for ${hours}h ${reason}`);
       sys(`Banned ${profile.name} for ${hours} hour(s).`);
@@ -1215,7 +1216,7 @@ async function handleLogin(ws, m) {
   if (ws.profile || ws.authBusy) return;
   const fail = (error, expired = false) => send(ws, { t: 'auth', ok: false, error, expired });
   if (m.mode !== 'guest' && typeof m.name !== 'string') { fail('Wrong name or password.'); return; } // turning an object into text can throw
-  const name = m.mode === 'resume' ? knownName(m.name) : safeName(m.name);
+  const name = m.mode === 'guest' ? '' : m.mode === 'resume' ? knownName(m.name) : safeName(m.name);
   ws.authBusy = true;
   try {
     if (!online.has(name.toLowerCase()) && online.size >= MAX_PLAYERS) { fail('The server is full right now. Try again in a moment.'); return; }
@@ -1234,6 +1235,7 @@ async function handleLogin(ws, m) {
     // One limit for both: a guest is a new player, and becoming an account later is free.
     if (m.mode === 'guest') {
       if (online.size >= MAX_WITH_GUESTS) { fail('The server is almost full, so there is no room for new guests. Try again in a moment.'); return; }
+      if (newAccountsBlocked(ws.ip)) { fail('New players can’t start from your network right now. Try again tomorrow, or log in.'); return; }
       if (!registerLimit.take(ws.ip)) { fail('Too many new players from your network. Try again later, or log in.'); return; }
       const profile = newGuest(); save(profile);
       console.log(`[guest] ${profile.name} (${ws.ip})`);
@@ -1244,6 +1246,7 @@ async function handleLogin(ws, m) {
     if (m.mode === 'register') {
       const problem = passwordProblem(name, m.password);
       if (problem) { fail(problem); return; }
+      if (newAccountsBlocked(ws.ip)) { fail('New accounts can’t be made from your network right now. Try again tomorrow.'); return; }
       if (!registerLimit.take(ws.ip)) { fail('Too many new accounts from your network. Try again later.'); return; }
       const res = await register(String(m.name || ''), m.password, { firstIsAdmin: !PRODUCTION });
       if (res.error) { fail(res.error); return; }

@@ -1,13 +1,14 @@
 // Bans and mutes, kept across restarts. name (lower case) -> { until, reason, by }
 import path from 'path';
+import crypto from 'crypto';
 import { DATA_DIR, readJson, writeFileSoon } from './storage.js';
 
 const FILE = path.join(DATA_DIR, 'moderation.json');
 const saved = readJson(FILE, {});
-const lists = { bans: new Map(Object.entries(saved.bans || {})), mutes: new Map(Object.entries(saved.mutes || {})) };
+const lists = { bans: new Map(Object.entries(saved.bans || {})), mutes: new Map(Object.entries(saved.mutes || {})), networks: new Map(Object.entries(saved.networks || {})) };
 
 function persist() {
-  writeFileSoon(FILE, JSON.stringify({ bans: Object.fromEntries(lists.bans), mutes: Object.fromEntries(lists.mutes) }));
+  writeFileSoon(FILE, JSON.stringify({ bans: Object.fromEntries(lists.bans), mutes: Object.fromEntries(lists.mutes), networks: Object.fromEntries(lists.networks) }));
 }
 function active(list, name) {
   const key = String(name).toLowerCase();
@@ -31,5 +32,19 @@ export const getBan = (name) => active('bans', name);
 export const getMute = (name) => active('mutes', name);
 export const ban = (name, seconds, by, reason) => add('bans', name, seconds, by, reason);
 export const mute = (name, seconds, by) => add('mutes', name, seconds, by);
-export const unban = (name) => remove('bans', name);
+export function unban(name) {
+  for (const [key, e] of lists.networks) if (e.name === String(name).toLowerCase()) lists.networks.delete(key);
+  return remove('bans', name);
+}
+// A banned player could be back in seconds with a new account. So for a day, or until the
+// ban ends, nobody makes one from the address they had. Accounts that exist still work
+// there, as an address can be a whole school. It is kept as a hash.
+const NETWORK_BAN = 86400;
+const networkKey = (ip) => crypto.createHash('sha256').update(`network ${ip}`).digest('hex').slice(0, 24);
+export function banNetwork(ip, name, seconds) {
+  for (const [key, e] of lists.networks) if (e.until < Date.now()) lists.networks.delete(key);
+  lists.networks.set(networkKey(ip), { until: Date.now() + Math.min(seconds, NETWORK_BAN) * 1000, name: String(name).toLowerCase() });
+  persist();
+}
+export const newAccountsBlocked = (ip) => !!active('networks', networkKey(ip));
 export const unmute = (name) => remove('mutes', name);

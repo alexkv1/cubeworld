@@ -70,3 +70,14 @@ test('world owners can kill and ban; mods and admins can everywhere, but not abo
   await m.opens({ t: 'wrench', x: lx, y: ly }); assert.equal(m.dialog.ok, 'Save'); await m.pressed('ok', { public: false, level: 5, bpm: 100 }); await m.opens({ t: 'wrench', x: bx, y: by }); assert.equal(m.dialog.title, 'Storage Box');
   await m.opens({ t: 'wrench', player: t.id }); await m.pressed('ban'); assert.ok(t.log.some((x) => x.t === 'exited')); for (const p of [o, t, m, a]) await p.close();
 });
+
+test('a banned player can’t come straight back with a new account', async () => {
+  const mod = await staff('Warden', 'mod', 'COURT'), t = await join('Returner', 'COURT');
+  const login = async (m) => { const p = new Player(); p.log = []; p.name = m.name; p.ws = new (t.ws.constructor)(`ws://127.0.0.1:${server.port}`); p.ws.on('message', (d) => p.log.push(JSON.parse(d))); await new Promise((r) => p.ws.on('open', r)); const a = await p.ask({ t: 'login', password: 'correct horse', ...m }, 'auth'); p.ws.close(); return a; };
+  assert.match((await login({ mode: 'register', name: 'Easy', password: 'Password1' })).error, /Too many people use/);
+  await mod.chat('/ban Returner 5 being rude'); await t.wait('kicked');
+  assert.match((await login({ mode: 'login', name: 'Returner' })).error, /banned/);
+  assert.match((await login({ mode: 'register', name: 'Returner2' })).error, /New accounts/);
+  await mod.chat('/unban Returner'); // the network is free again too
+  for (const [mode, name] of [['register', 'Returner2'], ['login', 'Returner']]) assert.equal((await login({ mode, name })).error, undefined); await mod.close();
+});
