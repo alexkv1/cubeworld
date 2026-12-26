@@ -35,6 +35,12 @@ test('other websites can’t connect to the game through their visitors', async 
   const ours = await open({ origin: `http://127.0.0.1:${server.port}` }); assert.ok(ours); ours.terminate();
 });
 
+test('the page allows no scripts written into its HTML, and has none', async () => {
+  const r = await fetch(`http://127.0.0.1:${server.port}/`), html = await r.text();
+  assert.match(r.headers.get('content-security-policy'), /script-src 'self';/);
+  assert.ok(!/<script(?![^>]*\ssrc=)[^>]*>|\son[a-z]+=["']/i.test(html), 'an inline script would silently not run');
+});
+
 test('odd values in every kind of message change nothing and break nothing', async () => {
   const kinds = ['enter', 'worldcheck', 'move', 'hit', 'break', 'interact', 'place', 'plant', 'harvest', 'buy', 'drop', 'convert', 'recycle', 'craft', 'equip', 'chat', 'password', 'dialog', 'wrench', 'use', 'menu', 'strike', 'worldlist', 'respawn'];
   const fields = ['x', 'y', 'item', 'layer', 'seed', 'id', 'qty', 'count', 'index', 'text', 'name', 'world', 'what', 'mob', 'player', 'button', 'fields', 'pos', 'ts', 'n', 'facing', 'anim', 'old', 'password'];
