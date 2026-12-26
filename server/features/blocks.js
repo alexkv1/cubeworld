@@ -4,6 +4,7 @@
 //
 // world.tiles["x,y"] holds each block's private data; clients only ever get
 // what publicTile() returns.
+import crypto from 'crypto';
 import {
   blockSpecial, WEATHER_KIND, CHICKEN, COW, GEMMACHINE,
 } from '../../shared/blocks.js';
@@ -73,7 +74,7 @@ export function makeBlocks(g) {
   // --- first punch on a block ---------------------------------------------------
   function punched(ws, x, y, id) {
     const room = ws.roomRef, w = room.world, sp = blockSpecial(id), d = data(w, x, y);
-    if (sp === 'dice' && d) { if (d.only && !g.canBuildAt(ws, x, y)) return g.say(ws, 'Only players with access can roll this one.'); d.n = 1 + ((Math.random() * 6) | 0); changed(ws, x, y); g.broadcast(room, { t: 'dice', x, y, n: d.n, by: ws.profile.name }); return; }
+    if (sp === 'dice' && d) { if (d.only && !g.canBuildAt(ws, x, y)) return g.say(ws, 'Only players with access can roll this one.'); d.n = crypto.randomInt(1, 7); /* people bet on it, and Math.random can be predicted */ changed(ws, x, y); g.broadcast(room, { t: 'dice', x, y, n: d.n, by: ws.profile.name }); return; }
     if (sp === 'provider' && d && Date.now() >= d.at) return collect(ws, x, y, id, d);
     if (!g.canBuildAt(ws, x, y)) return;
     if (sp === 'weather') { const kind = WEATHER_KIND[id]; setMeta(room, 'weather', w.meta.weather === kind ? null : kind); }

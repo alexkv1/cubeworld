@@ -14,6 +14,7 @@ import { SEED, SEA, PLAIN, hash2, noise1D, noise2D, surfaceAt, biomeAt, regionAt
 import { tierAt } from '../shared/wild.js';
 import { lockAt } from '../shared/access.js';
 import { build } from './ruins.js';
+import { hiddenSeed } from './secret.js';
 import { OPEN_DIR, readJson, setAside, writeFileSoon } from './storage.js';
 
 export { surfaceAt, biomeAt };
@@ -50,9 +51,9 @@ function plantAt(x) {
 }
 // Veins. The further out, the shallower the good ones start and the more there are.
 function oreAt(x, y, depth, tier) {
-  const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL), r = hash2(gx, gy, SEED ^ 601);
-  const cx = gx * CELL + 1.5 + hash2(gx, gy, SEED ^ 602) * (CELL - 4), cy = gy * CELL + 1.5 + hash2(gx, gy, SEED ^ 603) * (CELL - 4);
-  if (Math.hypot(x - cx, y - cy) > 0.7 + hash2(x, y, SEED ^ 604) * 1.3) return 0;
+  const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL), seed = hiddenSeed('ore', gx), r = hash2(gx, gy, seed ^ 601);
+  const cx = gx * CELL + 1.5 + hash2(gx, gy, seed ^ 602) * (CELL - 4), cy = gy * CELL + 1.5 + hash2(gx, gy, seed ^ 603) * (CELL - 4);
+  if (Math.hypot(x - cx, y - cy) > 0.7 + hash2(x, y, seed ^ 604) * 1.3) return 0;
   let at = 0;
   for (const [id, from, to, share, rare] of ORES) if (depth >= from * (1 - tier * 0.13 * rare) && depth <= to && r < (at += share * (1 + tier * 0.25 * rare))) return id;
   return 0;
@@ -112,13 +113,13 @@ const POOL = { moss: WATER, stone: WATER, ice: ICE, ember: LAVA };
 function generate(cx) {
   const fg = new Uint8Array(AREA), bg = new Uint8Array(AREA), x0 = cx * COL;
   const put = (x, y, id, layer = fg) => { if (x >= x0 && x < x0 + COL && y >= 0) { const i = x - x0 + y * COL; if (!layer[i] && !fg[i]) layer[i] = id; } };
-  const tier = tierAt(x0 + COL / 2), caves = [];
+  const tier = tierAt(x0 + COL / 2), caves = [], rocks = hiddenSeed('rock', cx) ^ 401; // gems are among them
   for (let x = x0; x < x0 + COL; x++) {
     const surf = surfaceAt(x), here = biomeAt(x), lake = surf > SEA, col = x - x0, edge = biomeAt(x - 6) !== here || biomeAt(x + 6) !== here;
     let biome = here;
     for (let y = SEA; lake && y < surf; y++) fg[col + y * COL] = biome === 'snow' && y === SEA ? ICE : WATER;
     for (let y = surf; y < H; y++) {
-      const i = col + y * COL, depth = y - surf, r = hash2(x, y, SEED ^ 401);
+      const i = col + y * COL, depth = y - surf, r = hash2(x, y, rocks);
       const region = hasRegion(depth) && regionAt(x, depth); bg[i] = wallOf(region, depth);
       if (y >= H - 2) { fg[i] = BEDROCK; continue; }
       if (!(lake && depth < 5) && isCave(x, y, depth)) { if (y >= H - 9) fg[i] = LAVA; else if (region) caves.push(i); continue; }
@@ -164,7 +165,7 @@ function generate(cx) {
     for (let i = 1, n = r < 0.35 ? Math.min(surf - SEA - 1, 1 + Math.floor(r * 17)) : 0; i <= n; i++) bg[x - x0 + (surf - i) * COL] = KELP;
     if (biome === 'swamp' && r > 0.72) fg[x - x0 + SEA * COL] = LILY_PAD;
   }
-  build(x0, x0 + COL, SEED ^ 801, { surfaceAt, biomeAt, regionAt, tierAt, sea: SEA }, (x, y, f, b) => {
+  build(x0, x0 + COL, (k) => hiddenSeed('ruins', k) ^ 801, { surfaceAt, biomeAt, regionAt, tierAt, sea: SEA }, (x, y, f, b) => {
     if (y < 0 || y >= H - 2) return; const i = x - x0 + y * COL; fg[i] = f; if (b !== undefined) bg[i] = b;
   });
   if (cx === 0) { const s = surfaceAt(0); fg[s * COL] = MAIN_DOOR; }

@@ -106,7 +106,7 @@ sudo /opt/cubeworld/deploy/mysql.sh
 | `guests` | one row for each player without an account. It moves to `players` when they make one, and goes away 30 days after their last visit, or after one day if they had done nothing |
 | `worlds` | one row for each private world, with its `owner` |
 | `wilderness` | one row for each strip of 32 tiles that somebody changed |
-| `server` | guilds, bans and mutes |
+| `server` | guilds, bans and mutes, and the secret that decides where ore and treasure lie. Don't show that one to anybody |
 | `damaged` | what the game could not read, kept to look at; normally empty |
 | `steps` | which changes to the tables are done |
 

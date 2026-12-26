@@ -12,6 +12,7 @@ import WebSocket from 'ws';
 register('./browser-modules.mjs', import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'correct horse';
+process.env.WORLD_SECRET ||= 'none'; // the same ore and ruins in every run, here and in the servers
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const unpack = (text) => { const b = Buffer.from(text, 'base64'), a = []; for (let i = 0; i < b.length; i += 2) for (let n = b[i]; n--;) a.push(b[i + 1]); return a; };
@@ -24,7 +25,7 @@ export function makeServer(env = {}) {
       this.port ||= await freePort();
       server = spawn(process.execPath, ['server/index.js'], {
         cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'],
-        env: { ...process.env, PORT: this.port, DATA_DIR: dir, WORLDS_DIR: path.join(dir, 'worlds'), NODE_ENV: 'production', REGISTER_PER_HOUR: 100, LOGIN_TRIES: 300, NEW_WORLDS_PER_HOUR: 1000, MAX_CONN_PER_IP: 60, ...env },
+        env: { ...process.env, PORT: this.port, DATA_DIR: dir, WORLDS_DIR: path.join(dir, 'worlds'), NODE_ENV: 'production', NIGHT: 'never', REGISTER_PER_HOUR: 100, LOGIN_TRIES: 300, NEW_WORLDS_PER_HOUR: 1000, MAX_CONN_PER_IP: 60, ...env },
       });
       await new Promise((resolve, reject) => { server.stdout.on('data', (d) => { if (String(d).includes('CubicWorld →')) resolve(); }); server.on('exit', () => reject(new Error('server exited'))); });
     },

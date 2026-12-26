@@ -1,8 +1,10 @@
 // Messages no browser would send. None of them may stop the server or bother others.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import WebSocket from 'ws';
-import { makeServer, Player } from './harness.js';
+import { makeServer, Player, sleep } from './harness.js';
 
 const server = makeServer();
 before(() => server.start());
@@ -56,4 +58,33 @@ test('odd values in every kind of message change nothing and break nothing', asy
     assert.ok(Number.isInteger(p.me.gems) && p.me.gems >= 0); assert.ok(p.me.gems + Object.values(p.me.inventory).reduce((a, b) => a + b, 0) < before[i] + 2000);
   });
   await Player.join(server, 'Newcomer', 'START'); // and everybody else can still play
+});
+
+// Runs over every item and recipe there is, so new ones are tried as well.
+test('whatever a browser claims, someone with nothing ends up with nothing', async () => {
+  const { ITEMS, SHOP_PRICE } = await import('../shared/items.js'), { CRAFTING } = await import('../shared/recipes.js');
+  const ids = Object.keys(ITEMS).map(Number), tries = [];
+  for (const id of ids) {
+    const claims = { gems: 1e9, price: 0, cost: -1, free: true, role: 'admin', inventory: { [id]: 999 }, profile: { gems: 1e9 } };
+    for (const n of [1, -5, 2 ** 31]) tries.push({ t: 'buy', item: id, qty: n, ...claims }, { t: 'recycle', item: id, count: n, ...claims }, { t: 'drop', item: id, count: n, ...claims });
+    tries.push({ t: 'convert', item: id, ...claims }, { t: 'equip', item: id, ...claims });
+  }
+  CRAFTING.forEach((_, index) => tries.push({ t: 'craft', index, output: [1, 999], inputs: [] }));
+  const builds = ids.flatMap((id) => ['place', 'plant', 'use'].map((t) => ({ t, item: id, seed: id, layer: Math.random() < 0.5 ? 'fg' : 'bg' })));
+  const shuffled = (a) => a.map((v) => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(([, v]) => v), a = shuffled(tries), b = shuffled(builds);
+  assert.ok(Object.values(SHOP_PRICE).every((price) => price > 0), 'something in the Store is free');
+  await Promise.all(Array.from({ length: 12 }, async (_, i) => {
+    const name = `Pauper${i}`, file = path.join(server.dir, 'players', `${name.toLowerCase()}.json`), world = `POOR${i}`;
+    await (await Player.join(server, name, world)).close(); await sleep(100);
+    const saved = JSON.parse(fs.readFileSync(file)); Object.assign(saved, { gems: 0, tokens: 0, inventory: {}, equipped: { ...saved.equipped, tool: null } }); fs.writeFileSync(file, JSON.stringify(saved));
+    const p = await Player.join(server, name, world), [x, y] = [Math.floor(p.pos[0]), Math.floor(p.pos[1])];
+    // the kinds of message have limits of their own, so this stays just below them
+    for (let round = 0; round < 40; round++) {
+      if (round < 32) p.send(a.pop() || { t: 'worldlist' }); p.send({ ...b.pop(), x: x + (round % 5) - 2, y: y - 2 });
+      p.send({ t: ['me', 'init', 'auth', 'give', 'gems', 'drop_pickup', 'inventory'][round % 7], profile: { gems: 1e9, inventory: { 1: 999 } }, id: round, gems: 1e9 }); // what only the server may say
+      p.send({ t: 'move', pos: p.pos, facing: 1, ts: p.simT += 0.07, n: p.n, held: 501, anim: {} }); await sleep(125);
+    }
+    await p.chat('/give me 1 99'); await p.chat('/grant me 999'); await p.settled(); await p.close(); await sleep(150);
+    const now = JSON.parse(fs.readFileSync(file)); assert.deepEqual([now.gems, now.tokens, now.inventory, now.role], [0, 0, {}, 'player']); assert.ok(Object.values(now.equipped).every((v) => v === null || v === saved.equipped.skin));
+  }));
 });
