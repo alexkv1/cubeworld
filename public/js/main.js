@@ -7,14 +7,18 @@ import { RemotePlayers } from '/js/remote.js';
 import { EntityManager } from '/js/entities.js';
 import { Particles } from '/js/particles.js';
 import { drawSky } from '/js/art/sky.js';
+import { biomeAt } from '/shared/terrain.js';
 import { setTileScale, blockCanvas } from '/js/textures.js';
 import { play } from '/js/sound.js';
 import { startMusic } from '/js/music.js';
 import { settings, calm } from '/js/settings.js';
+import { Ambience } from '/js/ambience.js';
+import { Effects } from '/js/fx.js';
 import { drawBackdrop } from '/js/backdrop.js';
 import { Net, savedSession } from '/js/net.js';
 import { HUD } from '/js/ui.js';
 import { Features } from '/js/features.js';
+import { isGuest } from '/shared/guests.js';
 import { hitsToBreak, getItem, isSeedId, FIST, WRENCH } from '/shared/items.js';
 import { getBlockDef, isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
 import { allowedAt, barredFrom, wallsFor, inside, lockArea, lockInWay, nearDoor } from '/shared/access.js';
@@ -33,7 +37,8 @@ class Game {
 
     this.world = new ClientWorld();
     this.player = new LocalPlayer(this.world);
-    this.player.onEvent = play;
+    this.ambience = new Ambience(); this.fx = new Effects(this);
+    this.player.onEvent = (name, force) => this.fx.body(name, force);
     startMusic((playing) => this.mood(playing));
     this.remotes = new RemotePlayers();
     this.entities = new EntityManager();
@@ -42,7 +47,9 @@ class Game {
     this.net = new Net();
     this.hud = new HUD({
       onLogin: (mode, n, p) => this.login(mode, n, p),
-      onLogout: () => this.logout(),
+      onGuest: () => { this.hud.titleTold('', true); this.credentials = { mode: 'guest' }; this.connect(); },
+      onClaim: (name, password) => this.net.send({ t: 'claim', name, password }),
+      onLogout: (after) => this.logout(after),
       onPassword: (old, password) => this.net.send({ t: 'password', old, password }),
       onChat: (t) => this.net.send({ t: 'chat', text: t }),
       onBuy: (id, qty) => this.net.send({ t: 'buy', item: id, qty }),
@@ -133,11 +140,13 @@ class Game {
     const back = this.offline;
     this.setOffline(false);
     if (!m.ok) {
+      const guest = this.credentials ? this.credentials.mode === 'guest' : isGuest(this.session?.name);
       if (m.expired) { this.session = null; savedSession.clear(); }
+      if (guest) { this.signedOut(); this.hud.titleTold(m.expired ? 'This guest is no longer here. Guests are kept for 30 days after their last visit.' : m.error); return; }
       this.signedOut(m.error || 'Login failed.');
       return;
     }
-    const isNew = this.credentials?.mode === 'register';
+    const isNew = ['register', 'guest'].includes(this.credentials?.mode);
     this.authed = true; this.credentials = null; this._idSet = false;
     this.net.settled();
     this.myName = m.name;
@@ -156,7 +165,8 @@ class Game {
     }
     if (this.authed) { this.net.retry(); this.setOffline(true); return; }
     if (this.session && !this.credentials) { this.hud.showWaiting('lost', this.session.name); this.net.retry(); return; }
-    if (this.credentials) this.hud.loginError('Can’t reach the server. Check your connection and try again.');
+    if (this.credentials?.mode === 'guest') this.hud.titleTold('Can’t reach the server. Check your connection and try again.');
+    else if (this.credentials) this.hud.loginError('Can’t reach the server. Check your connection and try again.');
   }
   // The world stays on screen but frozen until the connection is back.
   setOffline(on) {
@@ -177,11 +187,19 @@ class Game {
     this.setOffline(false);
     if (message) { this.hud.showLogin(); this.hud.loginError(message); } else this.hud.showTitle();
   }
-  logout() {
+  // A guest who logs out loses everything, so ask first. after(): once they are out.
+  logout(after, sure = false) {
+    const { name } = this.session || savedSession.get() || {};
+    if (isGuest(name) && !sure) {
+      const stay = () => { if (this.offline) { this.hud.hideConnection(); this.setOffline(true); } else if (!this.authed) this.resume(); };
+      this.hud.askLeave(this.authed && !this.offline, () => this.logout(after, true), stay);
+      return;
+    }
     this.net.send({ t: 'logout' });
     this.net.close();
     savedSession.clear();
     this.signedOut();
+    if (after) after();
   }
 
   // ---------- events ----------
@@ -280,7 +298,7 @@ class Game {
   placeHeld(tx, ty) {
     const held = this.hud.getHeld();
     const d = getItem(held); if (!d) return;
-    if (d.kind === 'block' && !this.canPlace(tx, ty, d)) return;
+    if (d.kind === 'block' && !this.canPlace(tx, ty, d)) { if (/lock$/.test(blockSpecial(d.blockId) || '')) this.hud.toast('A lock needs an empty spot next to you.'); return; }
     const a = this.aimAngle(tx, ty), dist = this.aimDist(tx, ty);
     this.sent = `${tx},${ty}`; this.splicing = d.kind === 'seed' ? this.entities.getTreeAt(tx, ty) : null; // to notice when it worked
     if (d.kind === 'seed') { this.net.send({ t: 'plant', x: tx, y: ty, seed: held }); this.player.punch(a, dist); }
@@ -411,6 +429,15 @@ class Game {
         this.onAuth(m);
         break;
       case 'kicked': this.kicked = m.reason; break;
+      case 'needaccount': this.stopPrimary(); this.keys.clear(); this.hud.openClaim(m.why); break;
+      case 'claim':
+        if (m.ok) {
+          this.hud.renamed(this.myName, m.name);
+          this.myName = m.name; this.session = { name: m.name, token: m.token }; savedSession.set(this.session);
+          this._idSet = false; // the profile that follows has the new name
+        }
+        this.hud.claimResult(m);
+        break;
       case 'password':
         if (m.ok) { this.session.token = m.token; savedSession.set(this.session); }
         this.hud.passwordResult(m);
@@ -424,7 +451,7 @@ class Game {
       case 'pack': this.hud.showPack(m); break;
       case 'grown': for (const id of m.ids) this.hud.grown.add(id); break;
       case 'me': {
-        if (this._level && m.profile.level > this._level) play('level');
+        if (this._level && m.profile.level > this._level && this.inGame) { play('level'); this.fx.level(); this.hud.levelUp(m.profile.level); }
         this._level = m.profile.level;
         this.hud.setProfile(m.profile); this.hud.setGoal(m.goal);
         if (!this._idSet) { this.player.setIdentity(m.profile.name, m.profile.role, m.profile.equipped); this._idSet = true; }
@@ -436,7 +463,7 @@ class Game {
         this.myId = m.id;
         this.world.load(m.world);
         this.locks = m.locks || []; this.safe = m.safe;
-        this.remotes.clear(); this.entities.clear();
+        this.remotes.clear(); this.entities.clear(); this.fx.clear(); this.cam.still = false;
         this.player.spawn(m.spawn); if (m.at) this.player.teleport(m.at); this.moveN = m.n; this.spawnPoint = [m.spawn.x, m.spawn.y];
         for (const p of m.players) this.remotes.add(p);
         for (const d of m.drops) this.entities.addDrop(d);
@@ -484,7 +511,7 @@ class Game {
         if (this.sent === `${m.x},${m.y}`) this.hud.tips.did(m.type ? 'build' : 'break');
         if (m.type === 0) { this.world.clearCrack(m.x, m.y, 'fg'); this.world.clearCrack(m.x, m.y, 'bg'); }
         if (m.type === 0 && prev) this.particles.burst(m.x + 0.5, m.y + 0.5, BLOCK_COLOR[prev] || '#999', 10);
-        if (!m.quiet && this.nearView(m.x, m.y)) play(m.type ? 'place' : 'break');
+        if (!m.quiet && this.nearView(m.x, m.y)) { play(m.type ? 'place' : 'break'); if (m.type && m.type !== prev) this.fx.placed(m.x, m.y); }
         break;
       }
       case 'crack': {
@@ -511,7 +538,7 @@ class Game {
       case 'drop_update': this.entities.updateDrop(m.id, m.count); break;
       case 'drop_pickup': {
         const d = this.entities.drops.get(m.id), by = this.remotes.players.get(m.by);
-        if (d && m.by === this.myId) play(d.kind === 'gem' ? 'gem' : 'item');
+        if (d && m.by === this.myId) { play(d.kind === 'gem' ? 'gem' : 'item'); this.fx.got(d.kind === 'gem' ? 'gem' : d.item, d.count || 1); }
         this.entities.removeDrop(m.id, by); break;
       }
       case 'drop_despawn': this.entities.despawnDrop(m.id); break;
@@ -560,13 +587,13 @@ class Game {
       this.hud.walked(this.player.x, this.player.y, this.world.lobby || this.safe);
       if (this.hud.signOpen && Math.hypot(this.player.x - this.reading[0] - 0.5, this.player.y - this.reading[1] - 1) > 3) this.hud.hideSign(); // walked away
       if (this.world.columns) this.hud.showDistance(this.player.x - this.spawnPoint[0]);
-      this.updateCamera();
+      this.player.spring(dt); this.updateCamera(dt);
       this.updateAim();
       this.updatePrimary(dt);
       this.remotes.update(dt);
       this.entities.update(dt, this.player);
       this.emitWingTrails(dt);
-      this.particles.update(dt);
+      this.particles.update(dt); this.fx.update(dt);
       this.features.update(dt);
       this.sendMove(dt);
     }
@@ -580,13 +607,16 @@ class Game {
     if (ms > 250 || document.hidden) { this.slow = 0; return; } // was in the background
     this.slow = (this.slow || 0) + (ms > 24 ? ms : -ms * 2); // sustained: mostly slow frames for about 3 s
     if (this.slow < 0) this.slow = 0;
-    if (this.slow > 3000 && this.dpr > 1) { this.slow = 0; this.maxScale = this.dpr > 1.5 ? 1.5 : 1; this.resize(); }
+    if (this.slow > 3000 && this.dpr > 1) { this.slow = 0; this.maxScale = this.dpr > 1.5 ? 1.5 : 1; this.resize(); this.ambience.amount /= 2; } else if (this.slow > 3000) { this.slow = 0; this.ambience.amount = 0; }
   }
 
-  updateCamera() {
+  updateCamera(dt) {
     const cam = this.cam;
     cam.w = this.vw; cam.h = this.vh; cam.TILE = TILE;
     const t = this.player.cameraTarget();
+    // it follows a little behind, softer up and down, and jumps along with a teleport
+    if (cam.still && !calm.matches && Math.abs(t.x - cam.tx) + Math.abs(t.y - cam.ty) < 5) { cam.tx += (t.x - cam.tx) * (1 - Math.exp(-dt * 14)); cam.ty += (t.y - cam.ty) * (1 - Math.exp(-dt * 9)); } else { cam.tx = t.x; cam.ty = t.y; cam.still = true; }
+    t.x = cam.tx; t.y = cam.ty;
     const halfW = cam.w / 2 / TILE, halfH = cam.h / 2 / TILE;
     const { w, h, minX, maxX } = this.world;
     cam.x = w <= halfW * 2 ? (minX + maxX) / 2 : Math.max(minX + halfW, Math.min(maxX - halfW, t.x));
@@ -619,7 +649,8 @@ class Game {
   render() {
     const ctx = this.ctx, cam = this.cam;
     if (!this.inGame) { // behind the login screen and the World Menu
-      if (!this.backdropShown) { this.backdropShown = true; drawBackdrop(ctx, this.vw, this.vh); }
+      const now = performance.now(), still = calm.matches; if (this.backdropShown && (still || now - this.backdropAt < 30)) return; // 30 times a second is plenty here
+      this.backdropShown = true; this.backdropAt = now; drawBackdrop(ctx, this.vw, this.vh, still ? 0 : now / 1000);
       return;
     }
     this.backdropShown = false;
@@ -627,7 +658,7 @@ class Game {
     const ground = this.world.groundAt(cam.x), depth = this.depth = Math.max(0, Math.min(1, (cam.y - ground - 6.24) / 26));
     const horizon = (ground - cam.y) * TILE + cam.h / 2;
     const time = calm.matches ? 0 : performance.now() / 1000;
-    const sky = () => { drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, time, depth); if (depth < 0.5) this.features.drawSky(ctx, this.vw, this.vh, time); };
+    const sky = () => { drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, time, depth, this.world.open ? biomeAt(cam.x) : 'plains', depth < 0.5 ? this.features.skyWeather(ctx, this.vw, this.vh, time) : null); };
     this.world.prepare(cam, this.dpr);
     // only paint sky where the ground leaves gaps for it
     const rows = this.world.skyRows;
@@ -638,11 +669,14 @@ class Game {
     this.drawLobby(ctx, cam); this.drawLocks(ctx, cam);
     this.entities.drawTrees(ctx, cam);
     this.entities.drawDrops(ctx, cam);
+    this.fx.drawBack(ctx, cam);
     this.features.drawPets(ctx, cam, time, this.dpr);
     this.remotes.draw(ctx, cam);
     this.player.draw(ctx, cam);
     this.particles.draw(ctx, cam);
+    this.ambience.draw(ctx, cam, this.world, time, this.features.darkness, cam.y - ground);
     this.features.drawFront(ctx, cam, time, depth, this.dpr);
+    this.fx.drawFront(ctx, cam);
     this.drawAim(ctx, cam);
     this.drawTreeNote(ctx, cam);
     this.drawVitals(ctx);
@@ -752,9 +786,10 @@ class Game {
         ctx.globalAlpha = this.layerMod() === 'bg' ? 0.35 : 0.55; ctx.drawImage(blockCanvas(d.blockId, Math.round(TILE * this.dpr)), sx, sy, TILE, TILE); ctx.globalAlpha = 1;
       } else ok = false;
     }
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = ok ? 'rgba(255,255,255,0.8)' : 'rgba(255,90,90,0.6)';
-    ctx.strokeRect(sx + 1, sy + 1, TILE - 2, TILE - 2);
+    // four rounded corners around the tile, breathing slowly
+    const pad = calm.matches ? 1 : 1.5 - Math.sin(performance.now() / 260) * 1.2, a = sx + pad, b = sy + pad, s = TILE - pad * 2, q = TILE * 0.3, r = TILE * 0.13; ctx.lineCap = 'round'; ctx.beginPath();
+    for (const [x, y, dx, dy] of [[a, b, 1, 1], [a + s, b, -1, 1], [a + s, b + s, -1, -1], [a, b + s, 1, -1]]) { ctx.moveTo(x, y + dy * q); ctx.lineTo(x, y + dy * r); ctx.quadraticCurveTo(x, y, x + dx * r, y); ctx.lineTo(x + dx * q, y); }
+    ctx.strokeStyle = 'rgba(14,28,52,0.6)'; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = ok ? '#ffffff' : '#ff7a7a'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.lineCap = 'butt';
   }
 }
 

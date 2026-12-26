@@ -48,6 +48,24 @@ test('records are read back as they were, and one bad record does not hold up th
   console.error = log; fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('a guest becomes an account in one step, and guests who stay away are forgotten', { skip }, async () => {
+  const s = await import('../server/storage.js'), guest = (n) => path.join(s.GUESTS_DIR, `guest-${n}.json`), player = (n) => path.join(s.PLAYERS_DIR, `${n}.json`), names = async () => (await ask('SELECT name FROM guests ORDER BY name')).map((r) => r.name);
+  s.writeFileSoon(guest(100001), '{"xp":5}'); for (let i = 0; i < 80 && !(await names()).length; i++) await sleep(50); // the test before may still be trying again
+  assert.deepEqual(await names(), ['guest-100001']);
+  s.writeFileSoon(guest(100001), '{"xp":6}'); await new Promise((r) => setImmediate(() => setImmediate(r))); // on its way when the guest moves
+  s.moveFileSafe(guest(100001), player('moved'), '{"xp":7}'); await sleep(200);
+  assert.deepEqual(await names(), []); assert.equal(s.isSaved(guest(100001)), false); assert.equal(s.readJson(player('moved')).xp, 7);
+  s.writeFileSafe(guest(100002), '{"xp":5}'); assert.throws(() => s.moveFileSafe(guest(100002), player('broken'), 'no JSON')); assert.equal(s.readJson(guest(100002)).xp, 5, 'both or neither'); assert.equal(s.isSaved(player('broken')), false);
+  for (const [n, xp, days] of [[100003, 0, 0], [100004, null, 2], [100005, 9, 29], [100006, 9, 31]]) await ask(`INSERT INTO guests (name, data, changed_at) VALUES ('guest-${n}', '{"xp":${xp}}', NOW() - INTERVAL ${days} DAY)`);
+  assert.equal(await s.forgetGuests(30), 2); assert.deepEqual(await names(), ['guest-100002', 'guest-100003', 'guest-100005']);
+});
+
+test('a database from before there were guests gets a place for them', { skip }, async () => {
+  await ask('DROP TABLE guests; DELETE FROM steps WHERE step >= 2'); const { openDatabase } = await import('../server/db.js');
+  const db = await openDatabase({ connection: { host, port: Number(port), user: 'root', password, database: name }, dataDir: '/nowhere', worldsDir: '/nowhere' });
+  assert.equal(db.has('players', 'moved'), true); assert.equal(db.has('guests', 'guest-100001'), false);
+});
+
 test('an older version of the game leaves a newer database alone', { skip }, async () => {
   await ask('INSERT INTO steps (step) VALUES (999)'); const { openDatabase } = await import('../server/db.js');
   await assert.rejects(openDatabase({ connection: { host, port: Number(port), user: 'root', password, database: name }, dataDir: '/nowhere', worldsDir: '/nowhere' }), /newer version/);

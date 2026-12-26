@@ -14,8 +14,9 @@ npm install
 npm start            # -> http://localhost:3000
 ```
 
-Open the URL, **Register** a name + password (or **Log In**), and explore
-the Wilderness (new players land there right away), make your own world, or type a name to visit one. On your own machine the **first account created becomes an admin**; others can
+Open the URL and press **Play**: you start as a guest in the Wilderness, without an account.
+**Save my progress** turns a guest into an account and keeps everything. Guests can't own
+or give away anything until then (`shared/guests.js`). Later, make your own world, or type a name to visit one. On your own machine the **first account created becomes an admin**; others can
 be promoted with `/setrole`, or with `/admin <code>` (the server prints the code when
 it starts, or set your own with `ADMIN_CODE`).
 
@@ -60,6 +61,9 @@ world name.
   where you left, until you use `/respawn` or die, which takes you to the Main Door.
 - **Browsers** — played in Chromium, Firefox and WebKitGTK (the engine family behind Safari), at computer and
   phone sizes. Every menu works with the keyboard alone; digging and building need a mouse or a finger.
+- **Scenery** — each landscape has its own sky, mountains and woods behind it (`public/js/art/sky.js`), and
+  its own things in the air: petals, leaves, snow, butterflies, fireflies (`public/js/ambience.js`). Caves are dark away
+  from the player, and lava, crystals and mushrooms light them. A slow device gets fewer of these by itself.
 - **Music** — quiet original tunes for day, night and underground, made in code. Music and effects
   have their own sliders in the menu, and **M** turns all sound off or on.
 - **First goals** — after the tips, a new player is led out of the lobby, then from the first log to a pickaxe, a

@@ -15,6 +15,8 @@ const key = (x, y) => `${x},${y}`;
 export const PROVIDES = {
   [CHICKEN]: { every: 300, item: EGG, min: 1, max: 3 }, [COW]: { every: 300, item: MILK, min: 1, max: 2 }, [GEMMACHINE]: { every: 14400, gems: true, min: 100, max: 200 },
 };
+// Machines that only their owner can empty or set up. Guests can't have any.
+export const OWNED = new Set(['vending', 'display', 'storage', 'donation', 'mailbox', 'bulletin', 'mannequin', 'collector']);
 export const INSTRUMENTS = ['Piano', 'Chiptune', 'Bass', 'Bell', 'Drum'];
 export const NOTES = ['C4', 'C#4', 'D4', 'D#4', 'E4', 'F4', 'F#4', 'G4', 'G#4', 'A4', 'A#4', 'B4', 'C5', 'C#5', 'D5', 'D#5', 'E5', 'F5', 'F#5', 'G5', 'G#5', 'A5', 'A#5', 'B5'];
 
@@ -151,6 +153,7 @@ export function makeBlocks(g) {
         return;
       }
       if (b !== 'ok' || d.item !== seen.item || d.price !== seen.price || d.per !== seen.per || !d.item || d.price < 1) return g.say(ws, 'This machine just changed. Nothing was bought.');
+      if (g.needsAccount(ws, 'buy from other players')) return;
       const n = f.int('n', 1, MAX_STOCK), count = d.per ? n * d.price : n, cost = d.per ? n : n * d.price;
       if (count > d.stock) return g.say(ws, 'Not enough in stock.');
       if (!canHold(p, d.item)) return g.say(ws, 'Your backpack is full.');
@@ -255,6 +258,7 @@ export function makeBlocks(g) {
       const [cmd, arg] = b.split(':'), id = Number(arg), p = ws.profile;
       if (cmd === 'take' && manages(ws, d)) { d.list = d.list.filter((e) => { if (!canHold(p, e.id)) return true; addItem(p, e.id, e.n); return false; }); if (d.list.length) g.say(ws, 'Your backpack is full: some gifts are still in the box.'); }
       else if (cmd === 'give' && isTradeable(id)) {
+        if (g.needsAccount(ws, 'give things to other players')) return;
         if (d.list.length >= 20) return g.say(ws, 'This box is full.');
         const n = Math.min(f.int('n', 1, 9999), p.inventory[id] || 0); if (!removeItem(p, id, n)) return;
         d.list.push({ from: p.name, id, n, note: g.cleanChat(f.str('note', 80)) }); g.say(ws, `You donated ${n} ${getItem(id).name}. Thank you!`);
@@ -273,7 +277,7 @@ export function makeBlocks(g) {
     g.dialogs.open(ws, { key: title, title, icon, rows, ok: (mine && secret) || !may() ? null : 'Post', cancel: 'Close' }, guard(ws, x, y, d, (b, f) => {
       if (b === 'ok') {
         if (!may()) return g.say(ws, 'Only players with access can post here.');
-        const text = g.cleanChat(f.str('text', 120)); if (!text) return;
+        const text = g.cleanChat(f.str('text', 120)); if (!text || g.needsAccount(ws, 'write messages that stay')) return;
         if (g.isMuted(ws.profile)) return g.say(ws, 'You are muted.');
         if (g.tooFast(ws, 'post', 4, 30000)) return g.say(ws, 'Slow down a little.');
         if (d.list.length >= max) { if (secret) return g.say(ws, 'This mailbox is full.'); d.list.shift(); }

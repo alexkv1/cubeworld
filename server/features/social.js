@@ -1,5 +1,6 @@
 // Player cards, friends, private messages, broadcasts and emotes.
 import { SKIN_TONES, MEGAPHONE } from '../../shared/items.js';
+import { isGuest } from '../../shared/guests.js';
 import { removeItem, hasItem, slotsOf } from '../profiles.js';
 
 export const EMOTES = { wave: '👋', dance: '🕺', laugh: '😂', cry: '😭', love: '❤️', sleep: '💤', angry: '😡', yes: '👍', no: '👎', shrug: '🤷', wow: '😮', cheer: '🎉', think: '🤔', cool: '😎' };
@@ -61,6 +62,8 @@ export function makeSocial(g) {
 
   // --- friends ---------------------------------------------------------------
   function addFriend(ws, other) {
+    if (g.needsAccount(ws, 'make friends')) return;
+    if (isGuest(other.profile.name)) return g.say(ws, `${other.profile.name} is a guest. You can be friends once they have an account.`);
     const me = ws.profile.name, them = other.profile.name;
     if (has(list(other.profile, 'blocked'), me)) return g.say(ws, `${them} isn't accepting requests.`);
     if (list(ws.profile, 'friends').length >= MAX_FRIENDS) return g.say(ws, 'Your friends list is full.');
@@ -107,7 +110,7 @@ export function makeSocial(g) {
     g.dialogs.open(ws, { title: `Message ${name}`, icon: 'mail', rows: [{ t: 'input', name: 'text', label: 'Message', max: 160 }], ok: 'Send', cancel: 'Cancel', focus: 'text' }, (b, f) => { if (b === 'ok') tell(ws, name, f.str('text', 160)); });
   }
   function tell(ws, name, text) {
-    if (!text) return;
+    if (!text || g.needsAccount(ws, 'send private messages')) return;
     if (g.isMuted(ws.profile)) return g.say(ws, 'You are muted.');
     if (g.tooFast(ws, 'msg', 6, 10000)) return g.say(ws, 'Slow down a little.');
     const o = g.find(name);
@@ -120,7 +123,7 @@ export function makeSocial(g) {
     g.dialogs.open(ws, { title: 'Megaphone', icon: 'megaphone', rows: [{ t: 'input', name: 'text', label: 'Message for everyone online', max: 120 }], ok: 'Broadcast', cancel: 'Cancel', focus: 'text' }, (b, f) => { if (b === 'ok') broadcast(ws, f.str('text', 120)); });
   }
   function broadcast(ws, text) {
-    text = g.cleanChat(text); if (!text) return;
+    text = g.cleanChat(text); if (!text || g.needsAccount(ws, 'send a message to everyone')) return;
     if (g.isMuted(ws.profile)) return g.say(ws, 'You are muted.');
     if (!hasItem(ws.profile, MEGAPHONE)) return g.say(ws, 'You need a Megaphone from the Store.');
     if (g.tooFast(ws, 'sb', 1, 30000)) return g.say(ws, 'You can broadcast once every 30 seconds.');
@@ -143,7 +146,7 @@ export function makeSocial(g) {
         if (!o || o === ws) g.say(ws, who ? `${who} isn't online.` : `Usage: /${cmd} <name>`); else if (cmd === 'friend') addFriend(ws, o); else g.trade.request(ws, o);
         return true;
       }
-      case 'ignore': case 'unignore': if (who) setBlocked(ws, who.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16), cmd === 'ignore'); return true;
+      case 'ignore': case 'unignore': if (who) setBlocked(ws, who.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16), cmd === 'ignore'); return true;
       case 'shout': if (rest) broadcast(ws, rest.slice(0, 120)); else megaphone(ws); return true;
     }
     return false;

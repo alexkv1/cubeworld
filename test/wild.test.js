@@ -120,9 +120,9 @@ test('glooms roam far from the door at night, and burn up in the morning', () =>
     const levels = [...room.mobs.values()].map((m) => m.lv); for (let i = 0; i < 60; i++) tick(day + DAY_MS * 1.1 + i * 1100);
     return { kinds, levels, dark: [...room.mobs.values()].filter((m) => m.dark).length };
   };
-  const far = run(600), home = run(200);
+  const far = run(600), home = Array.from({ length: 5 }, () => run(200)); // one night in 26 has no slime by chance
   assert.ok(far.kinds.has('gloom') && far.levels.every((l) => l >= 2), 'one more than by day'); assert.equal(far.dark, 0);
-  assert.ok(!home.kinds.has('gloom') && home.kinds.has('slime')); assert.equal(home.dark, 0);
+  assert.ok(!home.some((h) => h.kinds.has('gloom'))); assert.ok(home.some((h) => h.kinds.has('slime'))); assert.ok(home.every((h) => h.dark === 0));
 });
 
 test('in the wilderness, drops fall to the ground, and again when it is dug away', async () => {

@@ -8,6 +8,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 export const WORLDS_DIR = path.resolve(process.env.WORLDS_DIR || path.join(ROOT, 'worlds'));
 export const PLAYERS_DIR = path.join(DATA_DIR, 'players');
+export const GUESTS_DIR = path.join(DATA_DIR, 'guests');
 export const OPEN_DIR = path.join(WORLDS_DIR, 'open'); // the wilderness
 
 const secret = (name) => (process.env[`${name}_FILE`] ? fs.readFileSync(process.env[`${name}_FILE`], 'utf8').trim() : process.env[name]);
@@ -15,8 +16,8 @@ const db = process.env.DB_HOST ? await (await import('./db.js')).openDatabase({
   connection: { host: process.env.DB_HOST, port: Number(process.env.DB_PORT) || 3306, user: process.env.DB_USER || 'game', password: secret('DB_PASSWORD'), database: process.env.DB_NAME || 'cubicworld' },
   dataDir: DATA_DIR, worldsDir: WORLDS_DIR,
 }) : null;
-if (!db) for (const dir of [PLAYERS_DIR, OPEN_DIR]) fs.mkdirSync(dir, { recursive: true });
-const TABLE = new Map([[PLAYERS_DIR, 'players'], [OPEN_DIR, 'wilderness'], [WORLDS_DIR, 'worlds'], [DATA_DIR, 'server']]);
+if (!db) for (const dir of [PLAYERS_DIR, GUESTS_DIR, OPEN_DIR]) fs.mkdirSync(dir, { recursive: true });
+const TABLE = new Map([[PLAYERS_DIR, 'players'], [GUESTS_DIR, 'guests'], [OPEN_DIR, 'wilderness'], [WORLDS_DIR, 'worlds'], [DATA_DIR, 'server']]);
 const row = (file) => [TABLE.get(path.dirname(file)), path.basename(file, '.json')];
 
 // What to write in the background, so that a slow disk never holds up the game.
@@ -83,6 +84,26 @@ export function writeFileSafe(file, text) {
   const fd = fs.openSync(tmp, 'w', 0o600);
   try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   fs.renameSync(tmp, file);
+}
+
+// Write `text` at a new place and remove the old one. In the database both or neither
+// happen; with files, a crash in between leaves the old one as well.
+export function moveFileSafe(from, to, text) {
+  if (db) { db.move(row(from), [...row(to), text]); for (const f of [from, to]) { waiting.delete(f); writing.delete(f); } return; }
+  writeFileSafe(to, text);
+  waiting.delete(from); writing.delete(from); fs.rmSync(from, { force: true });
+}
+// Guests who have not been back for `days`, or for one day if they had done nothing yet.
+export async function forgetGuests(days) {
+  if (db) return db.forgetGuests(days);
+  let gone = 0;
+  for (const f of await fs.promises.readdir(GUESTS_DIR)) {
+    const file = path.join(GUESTS_DIR, f), age = (Date.now() - (await fs.promises.stat(file)).mtimeMs) / 86400e3;
+    if (age < 1 || waiting.has(file) || writing.has(file)) continue;
+    let used = false; try { used = JSON.parse(await fs.promises.readFile(file, 'utf8')).xp > 0; } catch { /* not a whole record */ }
+    if (age >= days || !used) { await fs.promises.rm(file, { force: true }); gone++; }
+  }
+  return gone;
 }
 
 // Returns `fallback` when the file does not exist. A damaged file is set aside

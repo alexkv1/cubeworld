@@ -4,6 +4,7 @@
 // done(p, out) gets the player's profile, and whether they stand outside the
 // lobby around the Main Door, where nothing can be changed. `outside` marks what
 // can't be done in there: the card then says how far it is to the edge. have(p) is [so far, needed] for the counter.
+// `owns`: takes an account, see guests.js.
 import { getItem, SHOP, WORLD_LOCK } from './items.js';
 import { ORE, FURNACE, SMALL_LOCK } from './blocks.js';
 
@@ -28,8 +29,8 @@ export const GOALS = [
   { icon: 1032, title: 'Mix two seeds', text: 'Plant a Red Wool Seed on open ground. Then use a Blue Wool Seed on the young tree: they mix into Purple Wool. Craft lists all mixes under Splicing.', gems: 40, outside: true,
     done: (p) => stat(p, 'splice') > 0 },
   { icon: 7, title: 'Harvest a tree', text: 'Point at your tree to see when it is ripe. Then click it with your Fist for blocks, seeds and gems.', gems: 40, outside: true, done: (p) => stat(p, 'harvest') > 0 },
-  { icon: SMALL_LOCK, title: 'Lock a base', text: 'Get a Small Lock in the Store and place it at least 10 blocks outside the lobby. Only you can build around it.', open: 'shop', outside: true, gems: 60, done: (p) => (p.bases || []).length > 0 },
-  { icon: WORLD_LOCK, title: 'Get a world of your own', text: 'Save gems for a World Lock from the Store. Then leave, type a name nobody uses yet, and place the lock there.', open: 'shop', gems: 250,
+  { icon: SMALL_LOCK, title: 'Lock a base', text: 'Get a Small Lock in the Store and place it at least 10 blocks outside the lobby. Only you can build around it.', open: 'shop', outside: true, owns: true, gems: 60, done: (p) => (p.bases || []).length > 0 },
+  { icon: WORLD_LOCK, title: 'Get a world of your own', text: 'Save gems for a World Lock from the Store. Then leave, type a name nobody uses yet, and place the lock there.', open: 'shop', owns: true, gems: 250,
     have: (p) => [own(p, WORLD_LOCK) ? WORLD_PRICE : Math.min(WORLD_PRICE, p.gems), WORLD_PRICE], done: (p) => (p.worlds || []).length > 0 },
 ];
 

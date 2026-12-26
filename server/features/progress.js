@@ -3,6 +3,7 @@
 import { getItem, ROD, TOKEN_SHOP, slotUpgradePrice, SLOT_STEP, MAX_SLOTS } from '../../shared/items.js';
 import { firstHarvest } from '../../shared/rewards.js';
 import { addItem, addGems, spendGems, canHold, slotsOf } from '../profiles.js';
+import { isGuest } from '../../shared/guests.js';
 
 const DAY = 86400000;
 const QUESTS = [
@@ -86,7 +87,9 @@ export function makeProgress(g) {
   }
 
   // First world visit of the day: a bonus that grows over a seven-day streak.
+  // Guests get theirs when they make an account, so that new guests are no gem farm.
   function daily(ws) {
+    if (isGuest(ws.profile.name)) return;
     const p = ws.profile, first = !p.daily, day = today(), d = (p.daily ||= { day: 0, streak: 0 });
     if (d.day >= day) return;
     d.streak = d.day === day - 1 ? d.streak + 1 : 1; d.day = day;

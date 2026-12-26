@@ -14,10 +14,13 @@ after(() => server.end());
 const join = (name, world) => Player.join(server, name, world);
 const saw = (p, re) => p.log.some((m) => m.t === 'system' && re.test(m.text));
 // a player whose saved backpack gets these items before they come in
-async function rich(name, world, items = {}) {
+// A slow machine may still be saving the player who just left, over what is written here: then once more.
+async function rich(name, world, items = {}, tries = 5) {
   await (await join(name)).close(); await sleep(60);
   const file = path.join(server.dir, 'players', name.toLowerCase() + '.json'), saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-  Object.assign(saved.inventory, items); fs.writeFileSync(file, JSON.stringify(saved)); return join(name, world);
+  Object.assign(saved.inventory, items); fs.writeFileSync(file, JSON.stringify(saved)); const joined = await join(name, world);
+  if (tries && Object.keys(items).some((id) => joined.has(id) < items[id])) { await joined.close(); return rich(name, world, items, tries - 1); }
+  return joined;
 }
 // an empty tile next to the player
 function spot(p, skip = 0) {

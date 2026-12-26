@@ -52,9 +52,52 @@ export function packDialog({ id, items, gems }, onEquip) {
   d.el.classList.add('pack');
 }
 
+const field = (text, auto, props) => { const input = h('input.cw-input', { type: 'password', maxlength: '128', autocomplete: auto, ...props }); return { input, el: h('label.cw-field', null, text, input) }; };
+
+// A guest makes an account and keeps everything. why: what they need it for, if they
+// were just refused something; it goes on after "Make a free account to".
+// Stays open until the server answers; returns { result } for that answer.
+export function claimDialog(why, me, { onSave, onLogin }) {
+  const name = field('Player name', 'username', { type: 'text', maxlength: '16', autocapitalize: 'off', spellcheck: 'false', placeholder: '2 to 16 letters or numbers' });
+  const next = field('Password', 'new-password', { placeholder: 'At least 8 characters' }), again = field('Confirm password', 'new-password', { placeholder: 'Type it again' });
+  const message = h('div', { role: 'alert' });
+  const say = (text, input) => { message.replaceChildren(...(text ? [note('danger', text)] : [])); if (input) input.focus(); };
+  const save = button('main', 'Save', () => {
+    const who = name.input.value.trim();
+    if (!/^\w{2,16}$/.test(who)) return say('Pick a name with 2 to 16 letters, numbers or _.', name.input);
+    if (next.input.value.length < 8) return say('Use at least 8 characters for your password.', next.input);
+    if (next.input.value !== again.input.value) return say('The two passwords are different.', again.input);
+    say(''); save.disabled = true; save.textContent = 'Saving…';
+    onSave(who, next.input.value);
+  });
+  const d = dialog({
+    title: 'Save your progress', icon: art(WORLD_LOCK, 34),
+    focus: document.body.classList.contains('touch') ? undefined : name.input, // on phones the keyboard would cover the explanation
+    body: [
+      h('p.cw-text', null, why ? `Make a free account to ${why}.` : 'Make a free account and play on from any device.', ` You keep your level ${me.level}, your ${me.gems.toLocaleString('en')} gems and everything in your backpack.`),
+      name.el, next.el, again.el, message,
+      h('p.small.center', null, 'Got an account already? ', h('button.link', { onclick: () => { d.close(); onLogin(); } }, 'Log in instead')),
+    ],
+    foot: [button('', 'Not now', () => d.close()), save],
+  });
+  d.el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') save.click(); });
+  return { el: d.el, result({ ok, error }) { if (ok) d.close(); else { save.disabled = false; save.textContent = 'Save'; say(error); } } };
+}
+
+// A guest wants to log out. canSave: the server can be reached.
+export function leaveGuestDialog(me, canSave, { onSave, onLeave, onStay }) {
+  const then = (fn) => () => { d.close(true); fn(); };
+  const save = button('main', 'Save my progress', then(onSave)), stay = button(canSave ? '' : 'main', 'Keep playing', then(onStay));
+  const d = dialog({
+    head: false, label: 'Leave without saving?', size: 'small', focus: canSave ? save : stay, onClose: onStay,
+    body: [h('div.status', null, art(WORLD_LOCK, 76), h('h1', null, 'Leave without saving?'),
+      h('p.cw-text', null, `${me} is a guest. Without an account you can’t come back to this player, and everything you have is lost.`),
+      h('div.stack', null, canSave && save, stay, button('danger', 'Leave and lose it', then(onLeave))))],
+  });
+}
+
 // Stays open until the server answers; returns { result } for that answer.
 export function passwordDialog(onSave) {
-  const field = (text, auto) => { const input = h('input.cw-input', { type: 'password', maxlength: '128', autocomplete: auto }); return { input, el: h('label.cw-field', null, text, input) }; };
   const old = field('Current password', 'current-password'), next = field('New password, at least 8 characters', 'new-password'), again = field('New password again', 'new-password');
   const message = h('div', { role: 'alert' });
   const say = (text) => message.replaceChildren(...(text ? [note('danger', text)] : []));
@@ -76,16 +119,17 @@ export function passwordDialog(onSave) {
 
 const toggle = (text, hint, on, change) => h('label.cw-check', null, h('span', null, text, hint && h('small', null, hint)), h('input', { type: 'checkbox', checked: on, onchange: (e) => change(e.target.checked) }));
 
-// actions: { spawn, controls, password, logout, leave } — those left out are not shown.
+// actions: { save, spawn, controls, password, logout, leave } — those left out are not shown.
 // extra: buttons from other parts of the game, [{ label, icon, onClick }].
 export function menuDialog(actions, extra) {
   const go = (fn) => () => { d.close(); fn(); };
   const icon = (i) => (typeof i === 'number' ? art(i, 24) : i ? h('img', { src: i, alt: '', width: 24, height: 24 }) : null);
   const top = [
+    actions.save && button('go', [art(WORLD_LOCK, 24), 'Save my progress'], go(actions.save)),
     actions.spawn && button('', [svg('home', 20), 'Respawn'], go(actions.spawn)),
     ...extra.map((b) => button('', [icon(b.icon), b.label], go(b.onClick))),
     button('', [svg('help', 20), 'How to play'], go(actions.controls)),
-    button('', [svg('key', 20), 'Change password'], go(actions.password)),
+    actions.password && button('', [svg('key', 20), 'Change password'], go(actions.password)),
   ].filter(Boolean);
   const slider = (label, key, done) => {
     const shown = h('output.value'), show = () => { shown.textContent = input.value; input.style.setProperty('--at', `${input.value}%`); };
