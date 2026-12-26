@@ -170,7 +170,7 @@ test('commands: no public admin code, no ghosts, ranks respected', async () => {
   assert.equal(await p.closed, 4003);
   const again = await Player.connect();
   assert.match((await again.ask({ t: 'login', mode: 'login', name: 'Nobody', password: PASSWORD }, 'auth')).error, /banned/);
-  await again.close(); await boss.close();
+  assert.match((await boss.chat('/unban Nobody')).text, /Unbanned/); await again.close(); await boss.close();
 });
 
 test('locked worlds stay locked; access lists take real names', async () => {

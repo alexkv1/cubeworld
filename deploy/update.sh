@@ -14,6 +14,11 @@ main() {
   set -eu
   cd "$(dirname "$0")/.."
   exec 9> .deploying; flock -n 9 || { [ "$auto" ] || echo "Another update is running." >&2; exit 0; }
+  # Docker starts a game that ended, but not one that hangs.
+  if [ "$auto" ] && docker compose ps --format '{{.Health}}' game 2>/dev/null | grep -qx unhealthy; then
+    echo "The game doesn't answer any more, so it is started again. Its last lines:"
+    docker compose logs --no-log-prefix --tail 30 game; docker compose restart game
+  fi
   setting() { sed -n "s/^$1=//p" .env | tail -n 1; }
   branch=$(setting BRANCH); branch=${branch:-production}
   if ! git ls-remote --exit-code --heads origin "$branch" >/dev/null; then [ "$auto" ] || echo "There is no branch \"$branch\" on GitHub yet, so nothing to put live." >&2; exit 0; fi
@@ -42,6 +47,7 @@ main() {
   if ! saved=$(deploy/backup.sh); then back; docker compose up -d --no-build; failed "The backup failed, so the old version runs again."; fi
   echo "$saved"
   if docker compose up -d --quiet-pull --no-build --remove-orphans --wait --wait-timeout 300; then
+    git diff --quiet "$old" "$new" -- deploy/Caddyfile || docker compose up -d --no-build --no-deps --force-recreate web # it reads that file when it starts
     rm -f .failed; docker image prune -f >/dev/null
     echo "Live: $(git log -1 --format='%h %s')"; exit 0
   fi

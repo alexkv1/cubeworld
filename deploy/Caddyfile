@@ -1,5 +1,26 @@
 {$DOMAIN} {
 	encode zstd gzip
 	header Strict-Transport-Security "max-age=31536000"
-	reverse_proxy game:3000
+	reverse_proxy game:3000 {
+		lb_try_duration 5s
+	}
+	# while the game starts again after an update
+	handle_errors 502 503 504 {
+		header Cache-Control no-store
+		header Content-Type "text/html; charset=utf-8"
+		header Retry-After 10
+		respond `<!DOCTYPE html>
+<html lang="en">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="5">
+<title>CubicWorld: back in a moment</title>
+<style>
+	body { margin: 0; min-height: 100vh; display: grid; place-content: center; text-align: center; padding: 24px; box-sizing: border-box; background: #0c2430; color: #f2fbff; font: 700 17px/1.5 "Century Gothic", "Avenir Next", ui-rounded, "Segoe UI", system-ui, sans-serif; }
+	h1 { font-size: 32px; line-height: 1.2; margin: 0 0 8px; color: #ffd24a; }
+	p { margin: 0; }
+</style>
+<h1>Back in a moment</h1>
+<p>CubicWorld is getting an update. This page opens the game by itself.</p>
+</html>` 503
+	}
 }

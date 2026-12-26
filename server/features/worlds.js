@@ -173,7 +173,8 @@ export function makeWorlds(g) {
         if (!w || !helps(ws, w)) g.say(ws, 'You need access to this world for that.'); else if (!o || o.roomRef !== room) g.say(ws, `Usage: /${cmd} <name of a player here>`); else moderate(ws, cmd, o);
         return true;
       }
-      case 'unban': case 'uba': if (w && helps(ws, w)) { if (parts[1]) delete (w.meta.bans || {})[lower(parts[1])]; else w.meta.bans = {}; room.markDirty(); g.say(ws, 'Done.'); } else g.say(ws, 'You need access to this world for that.'); return true;
+      case 'unban': case 'uba': if (cmd === 'unban' && g.isStaff(ws.profile) && !(w && helps(ws, w))) return false; // staff version, as above
+        if (w && helps(ws, w)) { if (parts[1]) delete (w.meta.bans || {})[lower(parts[1])]; else w.meta.bans = {}; room.markDirty(); g.say(ws, 'Done.'); } else g.say(ws, 'You need access to this world for that.'); return true;
     }
     return false;
   }

@@ -26,7 +26,7 @@ import { countryName } from './geo/country.js';
 import { lockAt, allowedAt, barredFrom, wallsFor, lockArea, lockInWay, nearDoor, LOCK_GAP } from '../shared/access.js';
 import { START, safeArea, isSafe, inLobby, NO_LOCKS } from './start.js';
 import { WORLDS_DIR, DATA_DIR, readJson, isSaved, setAside, writeFileSoon, writeAllNow } from './storage.js';
-import { getBan, getMute, ban, unban, mute, unmute } from './moderation.js';
+import { getBan, getMute, ban, unban, mute, unmute, banNetwork, newAccountsBlocked } from './moderation.js';
 import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
 import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre } from '../shared/blocks.js';
@@ -1011,6 +1011,7 @@ function handleCommand(ws, line) {
       const reason = parts.slice(timed ? 3 : 2).join(' ').slice(0, 120);
       ban(profile.name, hours * 3600, p.name, reason);
       const target = findByName(profile.name);
+      if (target) banNetwork(target.ip, profile.name, hours * 3600);
       if (target) disconnect(target, 4003, banText(getBan(profile.name)));
       console.log(`[ban] ${p.name} banned ${profile.name} for ${hours}h ${reason}`);
       sys(`Banned ${profile.name} for ${hours} hour(s).`);
@@ -1213,6 +1214,7 @@ async function handleLogin(ws, m) {
     if (m.mode === 'register') {
       const problem = passwordProblem(name, m.password);
       if (problem) { fail(problem); return; }
+      if (newAccountsBlocked(ws.ip)) { fail('New accounts can’t be made from your network right now. Try again tomorrow.'); return; }
       if (!registerLimit.take(ws.ip)) { fail('Too many new accounts from your network. Try again later.'); return; }
       const res = await register(String(m.name || ''), m.password, { firstIsAdmin: !PRODUCTION });
       if (res.error) { fail(res.error); return; }
