@@ -25,7 +25,7 @@ import { makeHazards } from './hazards.js';
 import { makeWays } from './ways.js';
 
 export function makeFeatures(core) {
-  // core: send, broadcast, find, online, rooms, enterWorld, leaveRoom, teleport, travel, near, barredAt, canBuildAt, outranks, country,
+  // core: send, broadcast, find, online, rooms, enterWorld, leaveRoom, teleport, travel, needsAccount, near, barredAt, canBuildAt, outranks, country,
   //       isStaff, isMuted, levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir
   const g = { ...core };
   g.say = (ws, text) => core.send(ws, { t: 'system', text });
@@ -48,6 +48,8 @@ export function makeFeatures(core) {
     if (times.length >= n) { all[kind] = times; return true; }
     times.push(now); all[kind] = times; return false;
   };
+  // A guest got an account, and with it another name.
+  const claimedAccount = (ws, was) => { const m = memos.get(was); if (m) { memos.delete(was); memos.set(ws.profile.name, m); } if (ws.roomRef) g.progress.daily(ws); };
   g.dialogs = makeDialogs(core.send, g.memo);
   g.trade = makeTrade(g); g.social = makeSocial(g); g.worlds = makeWorlds(g); g.blocks = makeBlocks(g);
   g.items = makeItems(g); g.progress = makeProgress(g); g.guilds = makeGuilds(g, core.dataDir);
@@ -79,7 +81,7 @@ export function makeFeatures(core) {
       worldlist: (ws) => g.worlds.sendList(ws),
     },
     command: (ws, cmd, parts, rest) => (cmd === 'event' && (g.events.open(ws), true)) || g.mobs.command(ws, cmd, parts) || g.stars.command(ws, cmd) || g.social.command(ws, cmd, parts, rest) || g.worlds.command(ws, cmd, parts) || g.guilds.command(ws, cmd, parts, rest) || g.bases.command(ws, cmd),
-    refuseEntry: g.worlds.refuse,
+    refuseEntry: g.worlds.refuse, claimedAccount,
     // extra fields for the 'init' message; replaces the private tile data
     initFields: (room) => ({ tiles: room.world.open ? {} : g.blocks.publicTiles(room.world.tiles), meta: g.worlds.publicMeta(room.world) }),
     entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); g.mobs.entered(ws); g.stars.entered(ws); g.ways.entered(ws); },

@@ -3,6 +3,7 @@
 import { isSolid } from '../../shared/blocks.js';
 import { lockAt, inside } from '../../shared/access.js';
 import { OPEN } from '../openworld.js';
+import { isGuest } from '../../shared/guests.js';
 
 const MAX_ACCESS = 26, RESERVED = new Set(['EXIT', 'ADMIN', 'SYSTEM']);
 const lower = (s) => String(s || '').toLowerCase();
@@ -93,13 +94,13 @@ export function makeWorlds(g) {
     ...(list.length ? list.map((n) => ({ t: 'player', name: n, on: !!g.find(n), sub: g.find(n) ? 'Online' : 'Offline', btns: [[`rem:${n}`, 'Remove', 'red']] })) : [{ t: 'note', text: 'Only you.' }]),
   ];
   function addRow(ws, list, owner) {
-    const names = [...ws.roomRef.nearby(ws.player.pos[0])].map((c) => c.profile.name).filter((n) => n !== owner && !list.includes(n));
+    const names = [...ws.roomRef.nearby(ws.player.pos[0])].map((c) => c.profile.name).filter((n) => n !== owner && !list.includes(n) && !isGuest(n));
     return list.length >= MAX_ACCESS ? [{ t: 'note', text: 'The list is full.' }] : names.length ? [{ t: 'heading', text: 'Add someone who is here' }, { t: 'buttons', items: names.slice(0, 12).map((n) => [`add:${n}`, '+ ' + n]) }] : [{ t: 'note', text: 'Players who are near you can be added here.' }];
   }
   function edit(list, button, ws) { // -> true if the access list changed
     const [cmd, name] = button.split(':');
     if (cmd === 'rem' && list.includes(name)) { list.splice(list.indexOf(name), 1); return true; }
-    if (cmd === 'add' && list.length < MAX_ACCESS && !list.includes(name) && [...ws.roomRef.members].some((c) => c.profile.name === name)) {
+    if (cmd === 'add' && list.length < MAX_ACCESS && !list.includes(name) && !isGuest(name) && [...ws.roomRef.members].some((c) => c.profile.name === name)) {
       list.push(name); const o = g.find(name); if (o) g.say(o, `${ws.profile.name} gave you access in ${ws.roomRef.world.open ? 'their base' : ws.roomRef.world.name}.`); return true;
     }
     return false;

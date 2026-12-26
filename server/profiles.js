@@ -5,7 +5,8 @@ import path from 'path';
 import crypto from 'crypto';
 import { promisify } from 'util';
 import { getItem, STARTER_INVENTORY, STARTER_GEMS, BASE_SLOTS, SLOT_STEP } from '../shared/items.js';
-import { DATA_DIR, PLAYERS_DIR, readJson, isSaved, writeFileSafe, writeFileSoon } from './storage.js';
+import { isGuest } from '../shared/guests.js';
+import { DATA_DIR, PLAYERS_DIR, GUESTS_DIR, readJson, isSaved, writeFileSafe, writeFileSoon, moveFileSafe, forgetGuests } from './storage.js';
 
 const scrypt = promisify(crypto.scrypt);
 const META_FILE = path.join(DATA_DIR, 'meta.json');
@@ -19,13 +20,15 @@ export function roleRank(role) { return Object.hasOwn(ROLES, role) ? ROLES[role]
 export function safeName(name) {
   return String(name || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16);
 }
-function fileFor(name) { return path.join(PLAYERS_DIR, safeName(name).toLowerCase() + '.json'); }
-export function profileExists(name) { return safeName(name) !== '' && isSaved(fileFor(name)); }
+// The name of an account, or of a guest as it is.
+export function knownName(name) { return typeof name === 'string' && isGuest(name) ? name : safeName(name); }
+function fileFor(name) { return path.join(isGuest(name) ? GUESTS_DIR : PLAYERS_DIR, knownName(name).toLowerCase() + '.json'); }
+export function profileExists(name) { return knownName(name) !== '' && isSaved(fileFor(name)); }
 
 // Load a profile from disk, or null. Callers must use the live object instead
 // when the player is online, or the two copies will overwrite each other.
 export function loadProfile(name) {
-  if (!safeName(name)) return null;
+  if (!knownName(name)) return null;
   const p = readJson(fileFor(name));
   if (p) migrate(p);
   return p;
@@ -91,34 +94,80 @@ export function endSession(profile, token) {
   profile.sessions = profile.sessions.filter((s) => s.hash !== hash);
 }
 
-// --- registration --------------------------------------------------------
-// Returns { profile } or { error }. The first account on a fresh server becomes
-// admin when `firstIsAdmin` is set.
-export async function register(name, password, { firstIsAdmin = false } = {}) {
-  const clean = safeName(name);
-  if (clean.length < 2 || clean !== name) return { error: 'Names are 2–16 letters, numbers or underscores.' };
-  if (clean in {} || clean.toLowerCase() in {}) return { error: 'That name is reserved. Try another one.' }; // "constructor" and the like, which every object has
-  const problem = passwordProblem(clean, password);
-  if (problem) return { error: problem };
-  if (profileExists(clean)) return { error: 'That name is already taken — switch to Log In.' };
+// Guests have no password, so losing their token would be losing everything: each visit renews it.
+export function renewSession(profile, token) {
+  const hash = hashToken(token);
+  for (const s of profile.sessions) if (s.hash === hash) s.expires = Date.now() + SESSION_DAYS * 86400e3;
+}
 
-  const profile = {
-    name: clean, salt: '', passHash: '', sessions: [], role: 'player',
+// --- registration --------------------------------------------------------
+function newProfile(name) {
+  return {
+    name, salt: '', passHash: '', sessions: [], role: 'player',
     gems: STARTER_GEMS,
     inventory: { ...STARTER_INVENTORY },
     equipped: { tool: null, hat: null, face: null, back: null, hand: null, feet: null, body: null },
     created: Date.now(), step: 0,
   };
-  await setPassword(profile, password);
-  // someone else may have taken the name while we were hashing
-  if (profileExists(clean)) return { error: 'That name is already taken — switch to Log In.' };
-
+}
+const TAKEN = 'That name is already taken. Try another one, or log in if it’s yours.';
+// Why there can't be a new account with this name and password, or null.
+export function accountProblem(name, password) {
+  const clean = safeName(name);
+  if (clean.length < 2 || clean !== name) return 'Names are 2–16 letters, numbers or underscores.';
+  if (clean in {} || clean.toLowerCase() in {}) return 'That name is reserved. Try another one.'; // "constructor" and the like, which every object has
+  return passwordProblem(clean, password) || (profileExists(clean) ? TAKEN : null);
+}
+// Saves an account with `keep`, and counts it. The first one on a fresh server becomes
+// admin when `firstIsAdmin` is set.
+function addAccount(profile, firstIsAdmin, keep) {
   const meta = readJson(META_FILE, { count: 0 });
   if (firstIsAdmin && !meta.count) profile.role = 'admin';
-  if (!save(profile, true)) return { error: 'Your account could not be saved. Please try again.' };
+  if (!keep()) return false;
   writeFileSafe(META_FILE, JSON.stringify({ ...meta, count: (meta.count || 0) + 1 }));
-  return { profile };
+  return true;
 }
+
+// Returns { profile } or { error }.
+export async function register(name, password, { firstIsAdmin = false } = {}) {
+  const problem = accountProblem(name, password);
+  if (problem) return { error: problem };
+  const profile = newProfile(name);
+  await setPassword(profile, password);
+  // someone else may have taken the name while we were hashing
+  if (profileExists(name)) return { error: TAKEN };
+  return addAccount(profile, firstIsAdmin, () => save(profile, true)) ? { profile } : { error: 'Your account could not be saved. Please try again.' };
+}
+
+// --- guests ----------------------------------------------------------------
+export function newGuest() {
+  for (;;) {
+    const name = `Guest-${crypto.randomInt(100000, 1000000)}`;
+    if (!profileExists(name)) return newProfile(name);
+  }
+}
+// Turns a guest into an account that keeps everything. Changes `profile` itself, which
+// is in use while its player walks on. `present()`: are they still there?
+// Returns {} or { error }.
+export async function claim(profile, name, password, { firstIsAdmin = false, present }) {
+  const problem = accountProblem(name, password);
+  if (problem) return { error: problem };
+  const scratch = {};
+  await setPassword(scratch, password);
+  if (!present()) return { error: 'You left before it was done.' };
+  if (profileExists(name)) return { error: TAKEN };
+  const before = { ...profile }, from = fileFor(profile.name);
+  try {
+    addAccount(Object.assign(profile, scratch, { name }), firstIsAdmin, () => { const text = JSON.stringify(profile); moveFileSafe(from, fileFor(name), text); lastSaved.set(profile, text); return true; });
+  } catch (e) {
+    console.error('save guest as account failed', e.message);
+    let saved = false; try { saved = profileExists(name); } catch { /* the database is away */ }
+    if (saved) return {}; // only the counting failed
+    Object.assign(profile, before); return { error: 'Your account could not be saved. Please try again.' };
+  }
+  return {};
+}
+export const forgetOldGuests = () => forgetGuests(SESSION_DAYS);
 
 function migrate(p) {
   if (!p.inventory) p.inventory = {};

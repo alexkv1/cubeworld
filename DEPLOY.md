@@ -92,6 +92,7 @@ sudo /opt/cubeworld/deploy/mysql.sh
 | Table | What is in it |
 |---|---|
 | `players` | one row for each account, with `role`, `gems`, `xp` |
+| `guests` | one row for each player without an account. It moves to `players` when they make one, and goes away 30 days after their last visit, or after one day if they had done nothing |
 | `worlds` | one row for each private world, with its `owner` |
 | `wilderness` | one row for each strip of 32 tiles that somebody changed |
 | `server` | guilds, bans and mutes |
@@ -161,7 +162,7 @@ without Docker, or go under `environment` in `docker-compose.yml`.
 | `DATA_DIR`, `WORLDS_DIR` | `data/`, `worlds/` | Where those files are |
 | `TRUST_PROXY` | off | `1` when behind a reverse proxy (Compose sets this). Leave it off otherwise, or players can fake their address |
 | `MAX_PLAYERS`, `MAX_PER_WORLD` | 300, 60 | Player limits |
-| `MAX_CONN_PER_IP`, `REGISTER_PER_HOUR` | 12, 10 | Limits per network address |
+| `MAX_CONN_PER_IP`, `REGISTER_PER_HOUR` | 12, 10 | Limits per network address. New guests and new accounts count together; a guest who makes an account counts once |
 | `NEW_WORLDS_PER_HOUR` | 10 | New private worlds per network address, three times as many at once |
 
 ## Moderation

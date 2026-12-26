@@ -30,6 +30,8 @@ export async function openDatabase(settings) {
     has: (table, key) => now('has', { table, key }),
     setAside: (table, key) => now('setAside', { table, key }),
     writeNow: (rows) => now('write', rows),
+    move: (from, to) => now('move', { from, to }),
+    forgetGuests: (days) => ask('forgetGuests', days),
     write: (rows) => ask('write', rows), // all together; returns what the database refused
   };
 }
