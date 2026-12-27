@@ -94,12 +94,12 @@ export class EntityManager {
       let below;
       if (d.kind === 'gem') {
         // tiered gem pile: colour + size scale with the amount (no item frame)
-        const gc = gemDropCanvas(d.count, Math.max(22, T * 0.62)), sz = gc.size;
+        const gc = gemDropCanvas(d.count, T * 0.62), sz = gc.size;
         ctx.drawImage(gc, Math.round(sx - sz / 2), Math.round(sy - sz / 2), sz, sz);
         below = sy + sz / 2 + 4;
       } else {
         // item on a small tray, edged in its rarity colour
-        const fs = Math.max(26, T * 0.72);
+        const fs = T * 0.72;
         drawDrop(ctx, sx, sy, fs, d.item, d.border);
         below = sy + fs / 2 + 10;
       }
