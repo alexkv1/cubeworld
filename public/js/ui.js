@@ -38,7 +38,7 @@ export class HUD {
     this.bar = [FIST, WRENCH]; this.selectedId = FIST; this.barOwner = null;
     this.drawerOpen = false; this.invSel = null; this.invGroup = 'all';
     this.grown = new Set(); // the seed book: blocks whose tree you have harvested
-    this.panel = null; this.shopCat = 'blocks'; this.shopSel = null; this.shopQty = 1; this.craftTab = 'craft'; this.wearSlot = 'all'; this.lookLeft = false;
+    this.panel = null; this.shopCat = 'blocks'; this.shopSel = null; this.shopQty = 1; this.craftTab = 'craft'; this.takeGroup = 'all'; this.takeSel = null; this.takeQty = 1; this.takeFind = ''; this.wearSlot = 'all'; this.lookLeft = false;
     this.authMode = 'login';
     this.wallMode = false; // touch only: place and break the background, like holding Shift
     this.menuButtons = [];
