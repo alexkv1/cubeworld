@@ -124,6 +124,10 @@ export const CRAFTING = [
   { inputs: [[6, 4]], output: [39, 1] },                // 4 planks -> door
   { inputs: [[6, 6]], output: [40, 1] },                // 6 planks -> sign
   ...Object.values(ARROW).map((id) => ({ inputs: [[6, 4], [29, 1]], output: [id, 1] })), // planks + yellow wool -> arrow sign
+  // for grand rooms
+  { inputs: [[30, 3], [29, 1]], output: [B.DAMASK, 4] }, { inputs: [[34, 3], [29, 1]], output: [B.IVORY_DAMASK, 4] },
+  { inputs: [[6, 4]], output: [B.PANELING, 4] }, { inputs: [[27, 2]], output: [B.CARPET, 2] },
+  { inputs: [[13, 1], [10, 4]], output: [B.CHANDELIER, 1] }, { inputs: [[106, 1], [7, 4]], output: [B.POTTED_PALM, 1] },
   { inputs: [[4, 4]], output: [11, 4] },                // 4 cobble -> 4 stone bricks
   { inputs: [[3, 8], [17, 1]], output: [19, 2] },       // stone+lava -> obsidian
   // what the ground gives, as blocks to build with

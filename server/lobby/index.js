@@ -1,14 +1,15 @@
 // The lobby: the 60 blocks to each side of the Main Door, where everyone arrives.
 // The road, stairs, rooms, boards and signs are the same in every look; a look
-// (royal.js, village.js, skyport.js) builds the houses around them.
+// (hotel.js, royal.js, village.js, skyport.js) builds the houses around them.
 import { PLATFORM, SIGN, ARROW, ORE, LAMP } from '../../shared/blocks.js';
 import { surfaceAt } from '../../shared/terrain.js';
 import * as words from './words.js';
 import royal from './royal.js';
 import village from './village.js';
 import skyport from './skyport.js';
+import hotel from './hotel.js';
 
-export const LOOKS = { royal, village, skyport };
+export const LOOKS = { hotel, royal, village, skyport };
 export const REACH = 60;               // blocks to each side
 export const DOOR_ROW = surfaceAt(0);  // the Main Door is part of the road
 const DIRT = 2, HUB = 11, GALLERY = DOOR_ROW - 9, CELLAR = DOOR_ROW + 6;
@@ -24,6 +25,7 @@ function make(look) {
   const put = (x, y, fg, bg) => { if (Math.abs(x) > REACH || y < 0) return; const k = `${x},${y}`, t = tiles.get(k) || tiles.set(k, [undefined, undefined]).get(k); if (fg !== undefined) t[0] = fg; if (bg !== undefined) t[1] = bg; };
   const pen = {
     put, road: roadAt, gallery: GALLERY, cellar: CELLAR, hub: HUB, door: DOOR_ROW,
+    has: (x, y) => !!tiles.get(`${x},${y}`)?.[1], // is there a wall yet?
     fg: (x, y, id) => put(x, y, id), bg: (x, y, id) => put(x, y, undefined, id),
     box(layer, x0, y0, x1, y1, id) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pen[layer](x, y, typeof id === 'function' ? id(x, y) : id); },
     // rows from `top` down, each `by` wider on both sides than the one above it

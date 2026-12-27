@@ -310,6 +310,14 @@ export const COSMIC_CRYSTAL = grown('Cosmic Crystal', 'cosmic', '#8a5cff', { ...
 // Signs in the shape of an arrow, for showing the way.
 const arrow = (way) => pushB(`Arrow Sign: ${way}`, { all: `arrow_${way.toLowerCase()}` }, { special: 'sign', solid: false, opaque: false, hardness: 4, growable: false, light: true });
 export const ARROW = { left: arrow('Left'), right: arrow('Right'), up: arrow('Up'), down: arrow('Down') };
+// For grand rooms, made by crafting. The numbers run out at 255.
+const fine = (name, tile, color, opts = {}) => grown(name, tile, color, { growable: false, ...opts });
+export const DAMASK = fine('Emerald Damask', 'damask', '#1f6a54', { hardness: 2 });
+export const IVORY_DAMASK = fine('Ivory Damask', 'ivorydamask', '#f3e6c8', { hardness: 2 });
+export const PANELING = fine('Wood Paneling', 'paneling', '#7a432a');
+export const CARPET = fine('Red Carpet', 'carpet', '#b3243c', { hardness: 2 });
+export const CHANDELIER = fine('Chandelier', 'chandelier', '#ffd66a', { ...stands, ...lit, clings: -1 });
+export const POTTED_PALM = fine('Potted Palm', 'pottedpalm', '#4fa83a', { ...stands, clings: 1 });
 export const LAMP = 14, SANDSTONE = 21, MOSSY_STONE = 20, MUD = 108;
 export const ORE = { coal: 98, iron: 99, gold: 100, diamond: 101, ruby: 102, emerald: 103, lapis: 104, amethyst: 105 };
 export const isOre = (id) => id >= ORE.coal && id <= ORE.amethyst;

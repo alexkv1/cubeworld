@@ -146,3 +146,39 @@ def('cosmic', (ctx, e, r, f) => {
   shard(8, 29, 0.66, -0.42, '#5fc8ff'); shard(24, 29, 0.7, 0.4, '#ff7ae0'); shard(16, 29, 1.1, 0, '#8a5cff');
   for (let i = 0; i < 3; i++) { const a = (f + i / 3) * TAU, x = 16 + Math.cos(a) * 13, y = 13 + Math.sin(a) * 4.4; el(ctx, x, y, 1.5); fill(ctx, '#fff2b0'); spark(ctx, x, y, 3.2, '#ffffff'); }
 }, { object: true, anim: true, tall: true });
+
+// --- grand rooms ------------------------------------------------------------------------------
+// One damask figure: a palmette over a pair of curled leaves.
+function palmette(c, x, y, k, col, soft) {
+  c.save(); c.translate(x, y); c.scale(k, k);
+  for (const s of [-1, 1]) { curve(c, `M0 8C${s * 7} 7 ${s * 8.4} 1 ${s * 5} -2.6C${s * 3.4} -4 ${s * 1.8} -2 ${s * 3.2} -0.8`, col, 1.5); el(c, s * 3.4, -5.4, 1.5, 3.1, s * 0.55); fill(c, soft); el(c, s * 2.6, 4, 1.2, 2.4, -s * 0.8); fill(c, soft); }
+  c.beginPath(); c.moveTo(0, -11); c.quadraticCurveTo(3.4, -5, 0, 1); c.quadraticCurveTo(-3.4, -5, 0, -11); fill(c, col); el(c, 0, 4.6, 1.5); fill(c, col); el(c, 0, 9.4, 1, 1.6); fill(c, col); c.restore();
+}
+const damask = (hex, gold, soft) => mat(hex, (c, e, r, f, P) => {
+  c.fillStyle = P.c; c.fillRect(0, 0, U, U); for (let x = 0; x < U; x += 4) box(c, x, 0, 1.6, U, alpha(P.lt, 0.22)); // a woven sheen
+  palmette(c, 16, 16.5, 1.02, gold, soft); for (const [x, y] of [[0, 0.5], [32, 0.5], [0, 32.5], [32, 32.5]]) palmette(c, x, y, 0.86, gold, soft);
+}, { edge: 0.4 });
+def('damask', damask('#1d5f4d', '#d9b45a', 'rgba(217,180,90,0.5)')); def('ivorydamask', damask('#f5ead2', '#d3ad62', 'rgba(211,173,98,0.45)'));
+def('paneling', mat('#7a432a', (c, e, r, f, P) => {
+  c.fillStyle = lin(c, 0, 0, U, 0, [P.c, P.lt, P.c]); c.fillRect(0, 0, U, U); for (let i = 0; i < 4; i++) { const x = 2 + r() * 28; curve(c, `M${x} -1q${r() * 3 - 1.5} 16 0 34`, alpha(P.dk, 0.6), 0.9); }
+  rr(c, 4, 4, 24, 24, 1.6); fill(c, P.dp); rr(c, 5.4, 5.4, 22.6, 22.6, 1.4); fill(c, P.lt); rr(c, 6.6, 6.6, 19.6, 19.6, 1); c.fillStyle = lin(c, 0, 6, 0, 27, [P.dk, P.c]); c.fill(); line(c, [8.6, 25, 24.6, 25], alpha(P.hi, 0.5), 1);
+  if (e.n !== 2) { box(c, 0, 0, U, 5, '#8a5a1c'); box(c, 0, 1.6, U, 2.2, '#f0c55a'); box(c, 0, 1.6, U, 0.8, '#fff0b8'); } if (e.s !== 2) { box(c, 0, 26.6, U, 6, P.dp); box(c, 0, 27.6, U, 1.2, P.lt); }
+}));
+def('carpet', mat('#a81f38', (c, e, r, f, P) => {
+  c.fillStyle = P.c; c.fillRect(0, 0, U, U); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if ((x + y) % 2) box(c, x * 4, y * 4, 4, 4, alpha(P.dk, 0.35));
+  for (const x of [0, 16, 32]) { poly(c, [x, 13, x + 5, 19, x, 25, x - 5, 19]); fill(c, '#e2b750'); poly(c, [x, 15.6, x + 2.8, 19, x, 22.4, x - 2.8, 19]); fill(c, P.dp); } for (const x of [8, 24]) { el(c, x, 19, 1.3); fill(c, '#e2b750'); }
+  if (e.n !== 2) { box(c, 0, 0, U, 9, '#8a5a1c'); box(c, 0, 1.8, U, 1.8, '#fbe08a'); box(c, 0, 3.6, U, 2.6, '#d9a53a'); box(c, 0, 7.4, U, 1.6, P.lt); } if (e.s !== 2) box(c, 0, 28.6, U, 1.8, '#d9a53a');
+}));
+def('chandelier', (ctx, e, r, f) => { // hangs into the tiles beside it
+  const k = 0.88 + wave(f) * 0.12; glow(ctx, 16, 16, 30, '#ffdf8a', 0.5 * k); line(ctx, [16, -1, 16, 12], GOLD.ol, 3.4); line(ctx, [16, -1, 16, 12], GOLD.lt, 1.4);
+  for (const s of [-1, 1]) for (const [w, y] of [[21, 15], [12, 19]]) { tube(ctx, `M16 ${y + 7}Q${16 + s * w * 0.7} ${y + 11} ${16 + s * w} ${y + 1}`, GOLD, 2); }
+  cel(ctx, 'M12.6 10H19.4L21 17Q21.4 25 16 28Q10.6 25 11 17Z', GOLD, { w: 1.4, sh: [-2, -1.6], li: [1.4, 1] });
+  for (const x of [-5, 4, 16, 28, 37]) { const y = x === 16 ? 9 : x === -5 || x === 37 ? 15 : 19; box(ctx, x - 1.7, y - 5, 3.4, 6, '#fff6dc'); cel(ctx, `M${x} ${y - 5}q-3 -2.4 0 -7q3 4.6 0 7Z`, pal('#ffb02e'), { w: 0.7, flat: true, ol: '#d8601a' }); el(ctx, x, y - 7, 0.9, 1.7); fill(ctx, '#fff8d0'); }
+  for (const [x, y] of [[-3, 21], [4, 26], [10, 29], [16, 32], [22, 29], [28, 26], [35, 21]]) { poly(ctx, [x, y - 2.6, x + 1.9, y, x, y + 3.4, x - 1.9, y]); stroke(ctx, '#5a86b0', 1.2); fill(ctx, '#d8f2ff'); }
+  spark(ctx, 4, 26, 4 * Math.max(0, wave(f, 0.2)), '#ffffff'); spark(ctx, 28, 26, 4 * Math.max(0, wave(f, 0.7)), '#ffffff'); spark(ctx, 16, 31, 4 * Math.max(0, wave(f, 0.45)), '#ffffff');
+}, MOVING);
+def('pottedpalm', (ctx, e, r) => {
+  const P = pal('#3f9a48'); tube(ctx, 'M16 22Q15 12 16 4', pal('#9a6a3c'), 2.4);
+  for (const [x, y, w] of [[-3, 8, 1], [35, 8, -1], [0, -3, 1], [32, -3, -1], [8, -11, 1], [24, -11, -1]]) { const d = `M16 5Q${(16 + x) / 2} ${y - 7} ${x} ${y}Q${(16 + x) / 2 + w * 3} ${y + 0.5} 16 5Z`; cel(ctx, d, P, { w: 1.4, sh: [0, -1.6], li: [0, 1.4] }); curve(ctx, `M16 5Q${(16 + x) / 2} ${y - 4} ${x + w * 2} ${y}`, P.hi, 0.8); }
+  cel(ctx, 'M7.4 21H24.6L22.4 31.6H9.6Z', pal('#1d5f4d'), { w: 1.6, sh: [-2.4, 0], li: [1.6, 0] }); for (const y of [20, 27.4]) { rr(ctx, y === 20 ? 6 : 8.4, y, y === 20 ? 20 : 15.2, 3, 1); stroke(ctx, GOLD.ol, 1.4); fill(ctx, GOLD.c); }
+}, { object: true, tall: true });

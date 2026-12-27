@@ -7,6 +7,7 @@ import { eventOn } from '/shared/events.js';
 const FONT = 'Nunito, system-ui, sans-serif';
 // rim, its light and dark side, face from top to bottom, title bar, title, text
 const LOOKS = {
+  hotel: { rim: '#d4a843', hi: '#fff0bd', lo: '#6e4a14', face: ['#fffaec', '#f3e7cb'], bar: ['#1f6652', '#124234'], title: '#f8dc94', text: '#2f2320', plate: 'rgba(31,102,82,0.1)', arrow: ['#a81f38', '#fff3d6'], edge: '#5c0f20', font: 'Georgia, "Times New Roman", serif' },
   royal: { rim: '#f2b52e', hi: '#ffe58f', lo: '#9c6512', face: ['#fffdf4', '#f1e6cd'], bar: ['#3f78e0', '#2a55b4'], title: '#ffffff', text: '#2b2a4c', plate: 'rgba(63,111,208,0.12)', arrow: ['#ffcf3f', '#8a5208'] },
   wood: { rim: '#8a5230', hi: '#c98a4a', lo: '#4a2a1a', face: ['#f8e6bd', '#e6c98d'], bar: ['#5c9e3c', '#3f7a2c'], title: '#ffffff', text: '#43261a', plate: 'rgba(120,70,30,0.13)', arrow: ['#ffd24a', '#7a3f10'] },
   neon: { rim: '#3fe6ff', hi: '#d6fbff', lo: '#176a92', face: ['#151a40', '#0c1029'], bar: ['#e83fb0', '#8a35d8'], title: '#ffffff', text: '#e6f4ff', plate: 'rgba(80,190,255,0.14)', arrow: ['#5dffb0', '#0a5a48'] },
@@ -18,10 +19,10 @@ function wrap(q, text, width) {
   return lines;
 }
 // The largest size at which `text` fits, and its lines.
-function fit(q, text, width, height, most, least, weight = 800) {
-  for (let size = most; ; size -= 0.5) { q.font = `${weight} ${size}px ${FONT}`; const lines = wrap(q, text, width), step = size * 1.16; if (size <= least || (lines.length * step <= height && lines.every((l) => q.measureText(l).width <= width))) return { size, lines, step }; }
+function fit(q, text, width, height, most, least, weight = 800, font = FONT) {
+  for (let size = most; ; size -= 0.5) { q.font = `${weight} ${size}px ${font}`; const lines = wrap(q, text, width), step = size * 1.16; if (size <= least || (lines.length * step <= height && lines.every((l) => q.measureText(l).width <= width))) return { size, lines, step }; }
 }
-function write(q, { size, lines, step }, x, y, height, weight = 800) { q.font = `${weight} ${size}px ${FONT}`; lines.forEach((l, i) => q.fillText(l, x, y + (height - lines.length * step) / 2 + i * step + size * 0.86)); }
+function write(q, { size, lines, step }, x, y, height, weight = 800, font = FONT) { q.font = `${weight} ${size}px ${font}`; lines.forEach((l, i) => q.fillText(l, x, y + (height - lines.length * step) / 2 + i * step + size * 0.86)); }
 function arrowShape(q, x, y, w, h, way) { q.save(); q.translate(x + w / 2, y + h / 2); q.scale(way, 1); const a = w / 2, b = h / 2; q.beginPath(); q.moveTo(-a, -b * 0.46); q.lineTo(a - b, -b * 0.46); q.lineTo(a - b, -b); q.lineTo(a, 0); q.lineTo(a - b, b); q.lineTo(a - b, b * 0.46); q.lineTo(-a, b * 0.46); q.closePath(); q.restore(); }
 
 // One board as a picture. w, h and T are in screen units, T is a tile.
@@ -33,12 +34,12 @@ function paint(b, T, res, fill) {
   const R = 9 * k; box(1, 1, w - 2, h - 2, R, L.lo); box(2 * k, 2 * k, w - 4 * k, h - 5.5 * k, R - 1, L.hi); box(3 * k, 3.6 * k, w - 6 * k, h - 7.4 * k, R - 2, L.rim); const e = 7 * k; box(e, e, w - 2 * e, h - 2 * e, R * 0.6, down(e, h - e, L.face));
   const bar = (b.kind === 'way' ? 40 : 31) * k; q.save(); q.beginPath(); q.roundRect(e, e, w - 2 * e, h - 2 * e, R * 0.6); q.clip(); q.fillStyle = down(e, e + bar, L.bar); q.fillRect(e, e, w - 2 * e, bar); q.fillStyle = 'rgba(255,255,255,0.28)'; q.fillRect(e, e, w - 2 * e, 1.5 * k); q.fillStyle = L.rim; q.fillRect(e, e + bar, w - 2 * e, 2 * k); q.restore();
   for (const [x, y] of [[e, e], [w - e, e], [e, h - e], [w - e, h - e]]) { q.beginPath(); q.arc(x, y, 3.6 * k, 0, 7); q.fillStyle = L.lo; q.fill(); q.beginPath(); q.arc(x - 0.4 * k, y - 0.6 * k, 2.6 * k, 0, 7); q.fillStyle = L.hi; q.fill(); }
-  q.textAlign = 'center'; q.fillStyle = L.title; q.shadowColor = 'rgba(0,0,0,0.35)'; q.shadowOffsetY = 1.5 * k * res; write(q, fit(q, b.title, w - 4 * e, bar, (b.kind === 'way' ? 25 : 20) * k, 10, 900), w / 2, e, bar, 900); q.shadowColor = 'transparent'; q.shadowOffsetY = 0;
+  q.textAlign = 'center'; q.fillStyle = L.title; q.shadowColor = 'rgba(0,0,0,0.35)'; q.shadowOffsetY = 1.5 * k * res; write(q, fit(q, b.title, w - 4 * e, bar, (b.kind === 'way' ? 25 : 20) * k, 10, 900, L.font), w / 2, e, bar, 900, L.font); q.shadowColor = 'transparent'; q.shadowOffsetY = 0;
   const top = e + bar + 6 * k, room = h - e - top - 4 * k; q.fillStyle = L.text;
   if (b.kind === 'way') {
     const ah = 62 * k, half = w / 2 - e - 9 * k;
     for (const way of [-1, 1]) {
-      const x = way < 0 ? e + 6 * k : w / 2 + 3 * k; arrowShape(q, x, top + 2 * k, half, ah, way); q.lineJoin = 'round'; q.strokeStyle = L.arrow[1]; q.lineWidth = 5 * k; q.stroke(); q.fillStyle = L.arrow[0]; q.fill();
+      const x = way < 0 ? e + 6 * k : w / 2 + 3 * k; arrowShape(q, x, top + 2 * k, half, ah, way); q.lineJoin = 'round'; q.strokeStyle = L.edge || L.arrow[1]; q.lineWidth = 5 * k; q.stroke(); q.fillStyle = L.arrow[0]; q.fill();
       q.fillStyle = L.arrow[1]; write(q, fit(q, way < 0 ? b.left : b.right, half - 34 * k, ah * 0.46, 21 * k, 9, 900), x + half / 2 - way * 9 * k, top + 2 * k, ah, 900);
     }
     q.fillStyle = L.text; const y = top + ah + 7 * k, left = h - e - y - 3 * k; write(q, fit(q, b.text, w - 2 * e - 20 * k, left, 18.5 * k, 10), w / 2, y, left); return c;

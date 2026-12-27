@@ -24,7 +24,7 @@ export const COL = 32;                 // tiles per column; the browser relies o
 const H = 160;                         // height
 const LIMIT = COL * 31250;             // a million tiles each way: 36 hours of running
 const AREA = COL * H;
-const LOOK = lobby(process.env.LOBBY || 'royal'); // what stands in the lobby, LOBBY blocks around the Main Door
+const LOOK = lobby(process.env.LOBBY || 'hotel'); // what stands in the lobby, LOBBY blocks around the Main Door
 
 export const columnOf = (x) => Math.floor(x / COL);
 const inLobby = (cx) => cx * COL <= LOBBY && cx * COL + COL > -LOBBY; // does this column reach into it?

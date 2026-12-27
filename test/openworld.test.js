@@ -95,9 +95,10 @@ test('the lobby, 60 blocks around the Main Door in every direction, can’t be c
   const p = await settler('Griefer', 58, { [W]: 20, 1006: 3, [SMALL_LOCK]: 2, 40: 1 }), init = p.log.find((m) => m.t === 'init');
   assert.deepEqual(init.world.lobby, { x0: -60, y0: 0, x1: 60, y1: top + 60 }); assert.deepEqual(init.safe, init.world.lobby);
   const refused = async (what, re) => { const from = p.log.length; p.send(what); await system(p, from, re); assert.ok(!p.log.slice(from).some((m) => ['block', 'crack', 'tree_spawn', 'lock_add'].includes(m.t)), JSON.stringify(what)); await sleep(1600); };
-  await refused({ t: 'hit', x: 59, y: g(59) + 1, layer: 'fg' }, /lobby can’t be changed. Walk 3 blocks right/);
+  const { roadAt } = await import('../server/lobby/index.js'); // the floor is there in every look
+  await refused({ t: 'hit', x: 59, y: roadAt(59), layer: 'fg' }, /lobby can’t be changed. Walk 3 blocks right/);
   await refused({ t: 'place', x: 60, y: g(60) - 1, item: W, layer: 'fg' }, /lobby/);
-  await refused({ t: 'place', x: 59, y: g(60) - 1, item: W, layer: 'bg' }, /lobby/);
+  await refused({ t: 'place', x: 59, y: g(60) - 1, item: W, layer: 'fg' }, /lobby/); await refused({ t: 'hit', x: 59, y: g(60) - 1, layer: 'bg' }, /lobby/); // the wallpaper
   await refused({ t: 'plant', x: 59, y: g(59), seed: 1006 }, /lobby/);
   assert.ok(placed(await place(p, 61, g(61) - 1, W), W), 'one step further, anyone can build');
   // the strip beside it stays free of locks
@@ -134,7 +135,7 @@ test('pits from before the lobby was protected are filled once, and what was bui
   for (let y = top; y < top + 12; y++) for (const x of [20, 21, 25, 26]) w.set(x, y, 0);
   w.set(25, top + 5, 6, 'bg'); w.set(20, top - 1, 6); w.set(28, top + 3, 0);
   w.set(29, top - 1, 6); const [fg, bg] = w.packed(c), lock = { x: 30, y: top, x0: 28, x1: 31, y0: top - 2, y1: top + 4, owner: 'A', type: 'small' };
-  const load = (v) => { fs.writeFileSync(file, JSON.stringify({ v, lobby: v > 2 ? 'royal' : undefined, fg, bg, extras: { locks: [lock] } })); const n = new OpenWorld(); n.load(0); return n; };
+  const load = (v) => { fs.writeFileSync(file, JSON.stringify({ v, lobby: v > 2 ? 'hotel' : undefined, fg, bg, extras: { locks: [lock] } })); const n = new OpenWorld(); n.load(0); return n; };
   const old = load(2), now = load(3); fs.rmSync(file); land.loadAround(20, 1, () => {});
   for (let y = top; y < top + 12; y++) for (const x of [20, 21]) { assert.equal(old.get(x, y), land.get(x, y)); assert.equal(now.get(x, y), 0, 'staff may dig rooms'); }
   assert.equal(old.get(25, top + 5), 0, 'a room with a wall'); assert.notEqual(old.get(20, top - 1), 6, 'the lobby is built over what stood there'); assert.equal(now.get(20, top - 1), 6, 'but only once'); assert.equal(old.get(29, top - 1), 6, 'a house inside a lock'); assert.equal(old.get(28, top + 3), 0, 'inside a lock');
