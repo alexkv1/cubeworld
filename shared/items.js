@@ -253,7 +253,7 @@ for (const p of PACKS) { PACK_BY_ID[p.id] = p; reg({ id: p.id, name: p.name, kin
 
 // Diamond Lock is Mythic and worth 100 World Locks (Growtopia lock currency).
 if (ITEMS[DIAMOND_LOCK]) ITEMS[DIAMOND_LOCK].rarity = 6;
-for (const [id, use] of [[SAPPHIRE, 'A Diamond Pickaxe can’t be made without one'], [BLACK_OPAL, 'A Furnace turns it into a crown'], [PINK_DIAMOND, 'A Furnace turns it into a crown']]) Object.assign(ITEMS[id], { rarity: 7, info: `Lies alone, deep in the wilderness, and hardly anyone ever finds one. ${use}.` });
+for (const [id, use] of [[SAPPHIRE, 'Iron and Diamond Pickaxes can’t be made without them'], [BLACK_OPAL, 'A Furnace turns it into a crown'], [PINK_DIAMOND, 'A Furnace turns it into a crown']]) Object.assign(ITEMS[id], { rarity: 7, info: `Lies alone, deep in the wilderness, and hardly anyone ever finds one. ${use}.` });
 ITEMS[BIG_LOCK].rarity = 2; ITEMS[HUGE_LOCK].rarity = 3; ITEMS[WORLD_LOCK].rarity = 4;
 export const LOCK_UPGRADE = { [WORLD_LOCK]: { to: DIAMOND_LOCK, ratio: 100 } };     // 100 WL -> 1 DL
 export const LOCK_DOWNGRADE = { [DIAMOND_LOCK]: { to: WORLD_LOCK, ratio: 100 } };    // 1 DL -> 100 WL
@@ -296,7 +296,7 @@ export const SHOP = [
   { id: seedIdFor(17), price: 15, cat: 'seeds' }, { id: seedIdFor(8), price: 6, cat: 'seeds' },
   { id: seedIdFor(10), price: 10, cat: 'seeds' }, { id: seedIdFor(5), price: 8, cat: 'seeds' },
   { id: seedIdFor(1), price: 5, cat: 'seeds' }, { id: seedIdFor(7), price: 6, cat: 'seeds' },
-  // tools; pickaxes are not for sale, they have to be made
+  // tools; pickaxes are not for sale, they have to be made, and aren't in chests either
   { id: ROD, price: 300, cat: 'tools' },
   { id: WORM, price: 4, cat: 'tools' }, { id: LURE, price: 20, cat: 'tools' },
   { id: SPRAY, price: 30, cat: 'tools' }, { id: SUPER_SPRAY, price: 250, cat: 'tools' }, { id: DOOR_MOVER, price: 1500, cat: 'tools' },
