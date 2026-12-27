@@ -161,10 +161,11 @@ export function makeMobs(g) {
     if (ws.hp > 0) { g.knock(ws); return g.send(ws, { t: 'vital', hp: ws.hp, from: m.x }); }
     knockOut(ws, `was knocked out by a ${m.k.name}`);
   }
-  // A spell hurts, but leaves at least a little.
-  function wound(ws, n) {
+  // A spell hurts, but leaves at least a little. from: the x they are thrown away from.
+  function wound(ws, n, from) {
     const hp = ws.hp ?? PLAYER_HP; ws.hp = Math.max(Math.min(hp, SPELLS_LEAVE), hp - n); ws.hurtAt = Date.now();
-    g.send(ws, { t: 'vital', hp: ws.hp });
+    if (from !== undefined) g.knock(ws);
+    g.send(ws, { t: 'vital', hp: ws.hp, from });
   }
   // Back to the last checkpoint, whatever the reason.
   function knockOut(ws, how) {
