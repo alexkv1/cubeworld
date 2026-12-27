@@ -1,17 +1,21 @@
 // The lobby: the 60 blocks to each side of the Main Door, where everyone arrives.
 // The road, stairs, rooms, boards and signs are the same in every look; a look
-// (royal.js, village.js, skyport.js) builds the houses around them.
-import { PLATFORM, SIGN, ARROW, ORE, LAMP } from '../../shared/blocks.js';
+// (hotel.js, royal.js, village.js, skyport.js) builds the houses around them.
+import { PLATFORM, SIGN, ARROW, ORE, LAMP, SMALL_LOCK } from '../../shared/blocks.js';
 import { surfaceAt } from '../../shared/terrain.js';
 import * as words from './words.js';
+import { FLOORS } from './exhibits.js';
 import royal from './royal.js';
 import village from './village.js';
 import skyport from './skyport.js';
+import hotel from './hotel.js';
 
-export const LOOKS = { royal, village, skyport };
+export const LOOKS = { hotel, royal, village, skyport };
 export const REACH = 60;               // blocks to each side
 export const DOOR_ROW = surfaceAt(0);  // the Main Door is part of the road
 const DIRT = 2, HUB = 11, GALLERY = DOOR_ROW - 9, CELLAR = DOOR_ROW + 6;
+
+export const floorRow = (i) => GALLERY - 9 * (i + 1); // the row people stand on, for each floor above the lounge
 
 // The road. It follows the land, level under each stop and with stairs of one block between them.
 const STEPS = [[-58, 48], [-47, 49], [-46, 50], [-33, 51], [34, 52], [35, 51], [36, 50], [46, 49], [47, 48], [48, 47], [49, 46], [57, 45], [58, 44], [59, 43], [60, 42]];
@@ -24,6 +28,8 @@ function make(look) {
   const put = (x, y, fg, bg) => { if (Math.abs(x) > REACH || y < 0) return; const k = `${x},${y}`, t = tiles.get(k) || tiles.set(k, [undefined, undefined]).get(k); if (fg !== undefined) t[0] = fg; if (bg !== undefined) t[1] = bg; };
   const pen = {
     put, road: roadAt, gallery: GALLERY, cellar: CELLAR, hub: HUB, door: DOOR_ROW,
+    floors: FLOORS.map((_, i) => floorRow(i)),
+    has: (x, y) => !!tiles.get(`${x},${y}`)?.[1], // is there a wall yet?
     fg: (x, y, id) => put(x, y, id), bg: (x, y, id) => put(x, y, undefined, id),
     box(layer, x0, y0, x1, y1, id) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pen[layer](x, y, typeof id === 'function' ? id(x, y) : id); },
     // rows from `top` down, each `by` wider on both sides than the one above it
@@ -59,9 +65,23 @@ function make(look) {
   for (const [stops, texts, way] of [[STOPS, words.RIGHT, 1], [LEFT_STOPS, words.LEFT, -1]]) {
     stops.forEach(([x0, x1], i) => {
       const y = roadAt(x0), first = way > 0 ? x0 : x1;
-      pen.board(x0 + 1, y - 7, x1 - x0 - 1, 4, texts[i]); pen.sign(first + way * 2, y - 1, texts[i].sign);
+      pen.board(x0 + 1, y - 7, x1 - x0 - 1, 4, texts[i]); pen.sign(first + way * 2, y - 1, (!look.floors && texts[i].plainSign) || texts[i].sign);
     });
     for (const x of [4, 11, 22, 34, 46, 58]) pen.sign(x * way, roadAt(x * way) - 1, words.toGo(REACH + 1 - x), way > 0 ? ARROW.right : ARROW.left);
+  }
+  // the floors above the lounge, each with four rare items on display, when the look has them
+  if (look.floors) {
+    // beside the lounge, a small base with a lock; the browser plays what the lock does
+    const y = GALLERY, [lx, ly] = [22, y - 3];
+    put(lx, ly, SMALL_LOCK); for (const x of [-1, 0, 1]) put(lx + x, ly + 1, PLATFORM);
+    pen.board(14, y - 6.5, 6, 4.6, words.LOCK_HOW); pen.board(28, y - 6.5, 6, 4.6, words.LOCK_SIZES); pen.board(lx - 2, ly - 2, 5, 5, { kind: 'lock', title: 'Your base' });
+    pen.sign(12, y - 1, words.TO_LOCK, ARROW.right); pen.sign(29, y - 1, words.LOCK_WHERE); pen.sign(33, y - 1, words.DROP, ARROW.right);
+    pen.sign(10, GALLERY - 1, words.floorAbove(FLOORS[0].name), ARROW.up);
+    FLOORS.forEach(({ cases }, i) => {
+      const y = floorRow(i), next = FLOORS[i + 1]; for (const x of [8, 9]) for (const up of [0, 3, 6]) put(x, y + up, PLATFORM);
+      cases.forEach((c, n) => pen.board(-11 + n * 5, y - 7.6, 4, 5.9, c));
+      if (next) pen.sign(10, y - 1, words.floorAbove(next.name), ARROW.up); else pen.sign(10, y - 1, words.TOP);
+    });
   }
   return { name: look.name, tiles, signs, boards };
 }

@@ -40,7 +40,7 @@ const CRACK_TTL = 2000; // a crack resets if nobody hits the block for 2s (Growt
 function playerPower(ws) { const t = ws.profile && ws.profile.equipped && ws.profile.equipped.tool; const d = t && getItem(t); return d && d.power ? d.power : 1; }
 import {
   getItem, seedIdFor, blockIdOfSeed, isSeedId, SHOP_PRICE,
-  PACK_BY_ID, ITEMS, ALL_COSMETICS, PETS, seedGrowSeconds, LOCK_UPGRADE, LOCK_DOWNGRADE,
+  PACK_BY_ID, ITEMS, ALL_COSMETICS, PETS, petWeight, seedGrowSeconds, LOCK_UPGRADE, LOCK_DOWNGRADE,
 } from '../shared/items.js';
 import { spliceResult, CRAFTING } from '../shared/recipes.js';
 
@@ -468,7 +468,7 @@ function canBreakAt(ws, x, y, layer, cur) {
     if (L && L.owner !== ws.profile.name && !isStaff(ws.profile)) return { ok: false, msg: `Only ${L.owner} can remove this lock.` };
     const full = w.open && L && features.bases.full(w, L);
     if (full) return { ok: false, msg: full };
-    return { ok: true };
+    if (L) return { ok: true }; // one without an owner, such as the example in the lobby, is a block like any other
   }
   if (!canBuildAt(ws, x, y) && !(ownInLobby(ws, x, y) && w.isBuilt(x, y, layer))) return { ok: false, msg: lockedText(ws, x, y) };
   const full = layer === 'fg' && features.holds(w, x, y);
@@ -878,7 +878,7 @@ function buyPack(ws, packId, price) {
     const pool = ALL_COSMETICS.filter(rarityOk);
     for (let i = 0; i < (r.count || 1); i++) { const c = pick(pool); if (c) give(c.id, 1); }
   } else if (r.type === 'pet') { // rarer pets hatch less often
-    give(pick(PETS.flatMap((d) => Array(6 - d.rarity).fill(d))).id, 1);
+    give(pick(PETS.flatMap((d) => Array(petWeight(d)).fill(d))).id, 1);
   } else if (r.type === 'seed') {
     const pool = Object.values(ITEMS).filter((d) => d.kind === 'seed' && rarityOk(d));
     for (let i = 0; i < (r.count || 1); i++) { const c = pick(pool); if (c) give(c.id, 1); }

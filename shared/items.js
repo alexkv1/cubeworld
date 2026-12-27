@@ -218,6 +218,7 @@ for (const [id, armor] of [[IRON_ARMOR, 0.15], [661, 0.25], [666, 0.3], [EMERALD
 export const COSMETIC_SLOTS = ['hat', 'face', 'back', 'hand', 'feet', 'body', 'pet'];
 export const ALL_COSMETICS = Object.values(ITEMS).filter((i) => i.kind === 'cosmetic' && i.slot !== 'pet' && !i.event); // what packs hold
 export const PETS = Object.values(ITEMS).filter((i) => i.slot === 'pet' && !i.event);
+export const petWeight = (d) => 6 - d.rarity; // rarer pets hatch less often
 
 // Rarity tiers (Growtopia-style) for UI labels/colours.
 export const RARITY = [
