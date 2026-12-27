@@ -35,7 +35,7 @@ world name.
 | **Space** | Jump — equip **Wings** for a mid-air double-jump + glide |
 | **Mouse** | Aim at a tile |
 | **Left click (hold)** | With the Fist: break the targeted block. With a block or seed: place, plant or splice |
-| **Touch** | On-screen buttons to move, jump and switch to the background layer; tap the world to act |
+| **Touch** | On-screen buttons to move, jump and switch to the background layer; tap the world to act, pinch it with two fingers to zoom |
 | **Shift** (held) | Target the **background** layer for break/place |
 | **1–8** / scroll | Select a hotbar slot. 1 is always the Fist and 2 the Wrench; fill the other six from the backpack (**Put in hotbar**, or press 3–8 with an item selected) |
 | **B / P / C / G** | Backpack / Store / Craft & Splice / Wardrobe |

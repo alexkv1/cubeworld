@@ -13,6 +13,7 @@ const COL = 32;
 const CHUNK = 8;               // tiles per side
 const ROWS = 1024;             // more than there are rows of chunks, for their numbers
 const MANY = 8;                // more changes than this in one chunk: paint all of it
+const RESIZE_MS = 6;           // and for painting them again after zooming; until then they are stretched
 const PREPAINT_MS = 3;         // time per frame for painting chunks before they scroll into view
 
 function decodeB64(b64) {
@@ -124,8 +125,8 @@ export class ClientWorld {
 
   // Bring one chunk's picture up to date.
   freshen(c, T) {
-    if (c.dirty || c.tile !== T) this.paintChunk(c, T);
-    else if (c.changed.length) this.patchChunk(c, T);
+    if (c.dirty) this.paintChunk(c, T);
+    else if (c.changed.length) this.patchChunk(c, c.tile);
   }
 
   // Paint one chunk. Tiles in the ring around it are painted too, because grass
@@ -219,9 +220,10 @@ export class ClientWorld {
   }
 
   // Bring the chunks around the camera up to date. Call before draw().
-  // `res` = screen pixels per canvas unit.
-  prepare(cam, res) {
-    const T = Math.round(cam.TILE * res), start = performance.now();
+  // `res` = screen pixels per canvas unit. zooming: the size of a tile is still
+  // changing, so keep painting for the last one.
+  prepare(cam, res, zooming) {
+    const T = zooming && this.tilePx || Math.round(cam.TILE * res), start = performance.now();
     this.frame++; this.tilePx = T;
     const minX = Math.floor(this.minX / CHUNK), maxX = Math.ceil(this.maxX / CHUNK) - 1, maxY = Math.ceil(this.h / CHUNK) - 1;
     const v = this.view = {
@@ -234,13 +236,18 @@ export class ClientWorld {
       this.freshen(c, T);
       if (!c.covered) open = cy;
     }
+    let sharp = true; // is everything in view painted for this size?
+    for (let cy = v.y0; cy <= v.y1; cy++) for (let cx = v.x0; cx <= v.x1; cx++) {
+      const c = this.chunkAt(cx, cy); if (c.tile === T) continue;
+      if (performance.now() - start < RESIZE_MS && this.warmChunk(c, T, start + RESIZE_MS)) this.paintChunk(c, T); else sharp = false;
+    }
     const fits = cam.w / cam.TILE <= this.w && cam.h / cam.TILE <= this.h; // else sky shows beside the world
     this.skyRows = fits ? Math.max(0, Math.min(cam.h, ((open + 1) * CHUNK - cam.y) * cam.TILE + cam.h / 2 + 1)) : cam.h;
     // paint chunks just outside the view, so walking never has to wait for one
     for (let cy = Math.max(0, v.y0 - 1); cy <= Math.min(maxY, v.y1 + 1); cy++) for (let cx = Math.max(minX, v.x0 - 1); cx <= Math.min(maxX, v.x1 + 1); cx++) {
       const c = this.chunks.get(cx * ROWS + cy);
       if (c && !c.dirty && c.tile === T && !c.changed.length) { c.seen = this.frame; continue; }
-      if (performance.now() - start > PREPAINT_MS) continue;
+      if (!sharp || performance.now() - start > PREPAINT_MS) continue;
       const n = this.chunkAt(cx, cy); n.seen = this.frame;
       if (!n.dirty && n.tile === T) this.freshen(n, T);
       else if (this.warmChunk(n, T, start + PREPAINT_MS)) this.paintChunk(n, T);
@@ -253,21 +260,24 @@ export class ClientWorld {
   }
 
   draw(ctx, cam, res, time) {
-    const T = this.tilePx, v = this.view, size = CHUNK * T;
+    const T = cam.TILE * res, v = this.view, size = CHUNK * T;
     // whole screen pixels, so neighbouring chunks meet without a seam
     const ox = Math.round((cam.w / 2 - cam.x * cam.TILE) * res), oy = Math.round((cam.h / 2 - cam.y * cam.TILE) * res);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-    for (let cy = v.y0; cy <= v.y1; cy++) for (let cx = v.x0; cx <= v.x1; cx++) ctx.drawImage(this.chunkAt(cx, cy).canvas, ox + cx * size, oy + cy * size);
+    for (let cy = v.y0; cy <= v.y1; cy++) for (let cx = v.x0; cx <= v.x1; cx++) {
+      const x = Math.round(ox + cx * size), y = Math.round(oy + cy * size);
+      ctx.drawImage(this.chunkAt(cx, cy).canvas, x, y, Math.round(ox + (cx + 1) * size) - x, Math.round(oy + (cy + 1) * size) - y);
+    }
     const W = cam.w * res, H = cam.h * res;
     for (let cy = v.y0; cy <= v.y1; cy++) for (let cx = v.x0; cx <= v.x1; cx++) for (const a of this.chunkAt(cx, cy).animated) {
       const sx = ox + a.x * T, sy = oy + a.y * T;
-      if (sx > -T * 1.5 && sy > -T * 1.5 && sx < W + T / 2 && sy < H + T / 2) drawSprite(ctx, a.sprite(a.frame(time)), sx - T / 2, sy - T / 2);
+      if (sx > -T * 1.5 && sy > -T * 1.5 && sx < W + T / 2 && sy < H + T / 2) drawSprite(ctx, a.sprite(a.frame(time)), sx - T / 2, sy - T / 2, T * 2);
     }
     // shared crack overlay (server-authoritative break progress)
     for (const [key, cr] of this.cracks) {
       const [x, y, layer] = key.split(',');
       if (layer === 'bg' && this.get(+x, +y, 'fg')) continue;
-      ctx.drawImage(crackCanvas(cr.stage, T), ox + x * T, oy + y * T);
+      ctx.drawImage(crackCanvas(cr.stage, this.tilePx), ox + x * T, oy + y * T, T, T);
     }
     ctx.restore();
   }

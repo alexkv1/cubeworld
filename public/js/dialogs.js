@@ -164,6 +164,7 @@ const CONTROLS = [
   ['Jump', ['W', 'Space'], 'Up arrow'],
   ['Go through a door', ['W'], 'Up arrow, in the door'],
   ['Break or place', ['Click'], 'Tap the world, or hold'],
+  ['Zoom', null, 'Two fingers on the world'],
   ['Work on the back wall', ['Shift'], 'Wall button'],
   ['Pick a slot', ['1', 'to', '8'], 'Tap the slot'],
   ['Drop one', ['Q'], 'Drop, in the inventory'],
@@ -177,7 +178,7 @@ export function controlsDialog(onTips) {
   const list = h('dl.controls'), tabs = h('div.cw-choice', { role: 'group' });
   const show = (phone) => {
     tabs.replaceChildren(...[['Computer', false], ['Phone', true]].map(([label, on]) => h('button', { 'aria-pressed': String(on === phone), onclick: () => show(on) }, label)));
-    list.replaceChildren(...CONTROLS.map(([what, keys, tap]) => h('div', null, h('dt', null, what), h('dd', null, phone ? tap : keys.map((k) => (k === 'to' ? ' to ' : h('kbd', null, k)))))));
+    list.replaceChildren(...CONTROLS.filter(([, keys]) => phone || keys).map(([what, keys, tap]) => h('div', null, h('dt', null, what), h('dd', null, phone ? tap : keys.map((k) => (k === 'to' ? ' to ' : h('kbd', null, k)))))));
   };
   show(document.body.classList.contains('touch'));
   const d = dialog({ title: 'How to play', icon: svg('help', 26), body: [tabs, list], foot: [onTips && button('', 'Show the tips again', () => { d.close(); onTips(); }), button('sel', 'Close', () => d.close())].filter(Boolean) });

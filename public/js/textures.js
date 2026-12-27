@@ -132,6 +132,7 @@ const _drop = new Map();
 export function drawDrop(ctx, x, y, s, item, accent) {
   const k = item + '@' + s; let c = _drop.get(k);
   if (!c) {
+    if (_drop.size > 300) _drop.clear();
     const w = s + 4, i = s * 0.62; c = make(Math.ceil(w * res)); const q = c.getContext('2d'); q.scale(res, res);
     dropFrame(q, w / 2, w / 2, s, accent); q.drawImage(itemIconCanvas(item, Math.max(80, Math.ceil(i * res))), w / 2 - i / 2, w / 2 - i / 2, i, i); _drop.set(k, c);
   }
