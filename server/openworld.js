@@ -24,7 +24,10 @@ export const COL = 32;                 // tiles per column; the browser relies o
 const H = 160;                         // height
 const LIMIT = COL * 31250;             // a million tiles each way: 36 hours of running
 const AREA = COL * H;
+// Raise RESET to have the stored lobby put back as it was designed, once, at the next start.
+const RESET = 2;
 const LOOK = lobby(process.env.LOBBY || 'hotel'); // what stands in the lobby, LOBBY blocks around the Main Door
+const LOBBY_AS = `${LOOK.name}/${RESET}`; // stored with the land
 
 export const columnOf = (x) => Math.floor(x / COL);
 const inLobby = (cx) => cx * COL <= LOBBY && cx * COL + COL > -LOBBY; // does this column reach into it?
@@ -310,7 +313,7 @@ export class OpenWorld {
       Object.assign(this.signs, signs); Object.assign(this.doors, doors); Object.assign(this.tiles, oldSeedsInTiles(tiles));
       if (!(saved.v >= 3)) this.fillPits(c, trees);
       if (!(saved.v >= 4)) this.raiseTrees(c, trees);
-      if (inLobby(cx) && saved.lobby !== LOOK.name) this.furnishLobby(c, trees);
+      if (inLobby(cx) && saved.lobby !== LOBBY_AS) this.furnishLobby(c, trees);
       c.extras = saved.extras ? JSON.stringify(saved.extras) : EMPTY;
       this.columns.set(cx, c); onDrops(oldSeedsOnGround(drops)); return c;
     }
@@ -344,15 +347,17 @@ export class OpenWorld {
       c.fg[i] = land.fg[i]; c.changed = true;
     }
   }
-  // Stored before the lobby looked like this: build it now. Land inside a lock, planted
-  // trees, and signs, doors and machines that are in use stay as they are.
+  // Stored before the lobby looked like this, or before it was last reset: build it now and
+  // fill what was dug out below it. Signs and doors that staff set up go back to what they were.
+  // Land inside a lock, planted trees, and machines with something in them stay as they are.
   furnishLobby(c, trees) {
-    const now = generate(c.cx), locks = this.locksAround(c), used = (k) => k in this.signs || k in this.doors || k in this.tiles;
+    const now = generate(c.cx), locks = this.locksAround(c), used = (k) => k in this.tiles;
+    for (const all of [this.signs, this.doors]) for (const k of Object.keys(all)) { const [x, y] = k.split(',').map(Number); if (columnOf(x) === c.cx && Math.abs(x) <= LOBBY && y <= this.lobby.y1 && c.fg[(x & 31) + y * COL] !== MAIN_DOOR && !lockAt(locks, x, y)) delete all[k]; }
     for (const k of LOOK.tiles.keys()) {
       const [x, y] = k.split(',').map(Number); if (columnOf(x) !== c.cx || used(k) || lockAt(locks, x, y) || trees.some((t) => t.x === x && t.y === y)) continue;
       const i = (x & 31) + y * COL; c.fg[i] = now.fg[i]; c.bg[i] = now.bg[i];
     }
-    c.changed = true;
+    this.fillPits(c, trees); c.changed = true;
   }
   loadAround(x, r, onDrops) { for (let cx = columnOf(x) - r; cx <= columnOf(x) + r; cx++) this.load(cx, onDrops); }
 
@@ -378,7 +383,7 @@ export class OpenWorld {
   }
   store(c, extras) {
     const [fg, bg] = this.packed(c);
-    writeFileSoon(fileOf(c.cx), `{"v":4,${inLobby(c.cx) ? `"lobby":"${LOOK.name}",` : ''}"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
+    writeFileSoon(fileOf(c.cx), `{"v":4,${inLobby(c.cx) ? `"lobby":"${LOBBY_AS}",` : ''}"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
     c.changed = false; c.extras = extras;
   }
   packed(c) { return (c.packed ||= [pack(c.fg), pack(c.bg)]); }

@@ -135,7 +135,7 @@ export function makeWorlds(g) {
   function areaLock(ws, x, y) {
     const room = ws.roomRef, L = room.world.locks.find((l) => l.x === x && l.y === y), me = ws.profile.name;
     if (!L) return g.say(ws, 'This lock is only here to look at. Yours is set up right here, with the Wrench.');
-    if (L.owner !== me && !g.isStaff(ws.profile)) return lockInfo(ws, 'Area lock', L.owner, !!L.isPublic, (L.access || []).includes(me));
+    if (L.owner !== me && !g.staffAt(ws, x, y)) return lockInfo(ws, 'Area lock', L.owner, !!L.isPublic, (L.access || []).includes(me));
     L.access ||= [];
     g.dialogs.open(ws, { key: 'arealock', title: 'Edit area lock', icon: 'lock', rows: [
       { t: 'input', name: 'title', label: 'Name of this place', value: L.title || '', max: 24, ph: 'Shown above the lock' },
@@ -148,7 +148,7 @@ export function makeWorlds(g) {
       { t: 'heading', text: 'Blacklist' },
       ...((L.banned || []).length ? L.banned.map((n) => ({ t: 'player', name: n, sub: 'Can’t enter this area', btns: [[`allow:${n}`, 'Allow again']] })) : [{ t: 'note', text: 'Nobody. Use the Wrench on a player in this area to blacklist them.' }]),
     ], ok: 'Save', cancel: 'Close' }, (b, f) => {
-      if (ws.roomRef !== room || !room.world.locks.includes(L) || (L.owner !== me && !g.isStaff(ws.profile))) return;
+      if (ws.roomRef !== room || !room.world.locks.includes(L) || (L.owner !== me && !g.staffAt(ws, x, y))) return;
       L.isPublic = f.bool('public'); L.air = f.bool('air'); L.calm = f.bool('calm'); L.title = g.cleanChat(f.str('title', 24)) || undefined; edit(L.access, b, ws);
       const [cmd, name] = b.split(':'); if (cmd === 'allow' || cmd === 'add') L.banned = (L.banned || []).filter((n) => n !== name);
       if (b === 'share' && room.world.open && L.owner === me) g.say(ws, `✔ ${g.bases.share(ws, L)} other locks now have the same people and blacklist.`);

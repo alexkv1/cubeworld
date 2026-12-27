@@ -268,10 +268,13 @@ function gainXp(ws, n) {
 
 // --- permissions ---------------------------------------------------------
 function isStaff(profile) { return roleRank(profile.role) >= ROLES.mod; }
+// Staff may change things everywhere, but the lobby only as a ghost, so that nobody
+// breaks it by accident. Without /ghost they are players like all others there.
+function staffAt(ws, x, y) { return isStaff(ws.profile) && (!!ws.player.ghost || !inLobby(ws.roomRef.world, x, y)); }
 // Can this player build/break at a specific tile? Area locks override the world.
 function canBuildAt(ws, x, y) {
   const w = ws.roomRef.world, p = ws.profile;
-  if (isStaff(p)) return true;
+  if (staffAt(ws, x, y)) return true;
   if (isSafe(w, x, y) || barredAt(ws, x, y)) return false;
   const L = lockAt(w.locks, x, y);
   if (L) {
@@ -287,6 +290,7 @@ function canBuildAt(ws, x, y) {
 
 function lockedText(ws, x, y) {
   const w = ws.roomRef.world, [px, py] = ws.player.pos;
+  if (isStaff(ws.profile) && inLobby(w, x, y)) return 'The lobby can only be changed in ghost mode. Type /ghost to turn it on.';
   if (!inLobby(w, x, y)) return isSafe(w, x, y) ? 'The area around the door stays as it is. Walk a little further to build.' : 'This area is locked.';
   if (!inLobby(w, Math.floor(px), Math.floor(py - 0.5))) return 'The lobby can’t be changed. Dig and build on this side of its edge.';
   if (py > w.surfaceAt(Math.floor(px)) + 2) return 'The lobby can’t be changed. If you can’t get out, choose Respawn in the menu.';
@@ -392,7 +396,7 @@ function enterOpenWorld(ws, room) {
   send(ws, {
     t: 'init', fresh: false, id: pl.id, n: pl.motion.n,
     world: { name: w.name, open: true, lobby: w.lobby, boards: w.boards, now: Date.now(), noLocks: isStaff(ws.profile) ? 0 : NO_LOCKS, minX: w.minX, maxX: w.maxX, h: w.h, owner: null, access: [], isPublic: true, signs: {}, doors: {}, ...features.initFields(room), tiles: {} },
-    spawn, at: pl.pos, resumed, safe: isStaff(ws.profile) ? null : safeArea(w),
+    spawn, at: pl.pos, resumed, safe: safeArea(w),
     players: [], drops: [], trees: [], locks: [], population: room.members.size,
   });
   room.enter(ws);
@@ -465,7 +469,7 @@ function canBreakAt(ws, x, y, layer, cur) {
   }
   if (special === 'lock') {
     const L = w.locks.find((l) => l.x === x && l.y === y);
-    if (L && L.owner !== ws.profile.name && !isStaff(ws.profile)) return { ok: false, msg: `Only ${L.owner} can remove this lock.` };
+    if (L && L.owner !== ws.profile.name && !staffAt(ws, x, y)) return { ok: false, msg: `Only ${L.owner} can remove this lock.` };
     const full = w.open && L && features.bases.full(w, L);
     if (full) return { ok: false, msg: full };
     if (L) return { ok: true }; // one without an owner, such as the example in the lobby, is a block like any other
@@ -621,7 +625,7 @@ function handlePlace(ws, x, y, item, layer) {
   if ((special === 'worldlock' || special === 'lock') && w.name === START && !isStaff(ws.profile)) { notice(ws, 'START belongs to everyone, so locks don’t work here.'); return; }
   if (w.open && layer === 'fg') {
     const no = special === 'worldlock' ? 'The wilderness belongs to everyone. Use a Small, Big or Huge Lock here, or make a world of your own.'
-      : features.bases.refuse(ws, x, y, special, isStaff(ws.profile) ? { lobby: inLobby(w, x, y) } : { keepOff: special === 'lock' && nearDoor(lockArea(x, y, getBlockDef(item).lockR || 2), NO_LOCKS) && NO_LOCKS + (getBlockDef(item).lockR || 2) + 1 });
+      : features.bases.refuse(ws, x, y, special, staffAt(ws, x, y) ? { lobby: inLobby(w, x, y) } : { keepOff: special === 'lock' && nearDoor(lockArea(x, y, getBlockDef(item).lockR || 2), NO_LOCKS) && NO_LOCKS + (getBlockDef(item).lockR || 2) + 1 });
     if (no) { notice(ws, no); return; }
     const full = THINGS.has(special) && features.bases.crowded(w, x, special);
     if (full) { notice(ws, full); return; }
@@ -731,7 +735,7 @@ function handleHarvest(ws, entityId) {
 // --- doors / portals / signs (interactive, access-gated) -----------------
 function hasAccess(ws, x, y) {
   const w = ws.roomRef.world;
-  return isStaff(ws.profile) || allowedAt(w, w.locks, ws.profile.name, x, y);
+  return staffAt(ws, x, y) || allowedAt(w, w.locks, ws.profile.name, x, y);
 }
 // Press up on a door / portal / sign (or walk into a portal) -> act on it.
 function handleInteract(ws, x, y) {
@@ -1414,7 +1418,7 @@ function sendMoves() {
 // --- features (server/features/) -------------------------------------------
 const features = makeFeatures({
   send, broadcast, find: findByName, findProfile, online: () => [...online.values()], rooms, enterWorld, leaveRoom, teleport, travel, knock: (ws) => knock(ws.player.motion, ws.player.pos),
-  needsAccount, near: inReach, barredAt, canBuildAt, lockedText, outranks: (a, b) => roleRank(a.role) > roleRank(b.role), country: (ws) => countryName(ws.ip), bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
+  needsAccount, near: inReach, barredAt, canBuildAt, lockedText, staffAt, outranks: (a, b) => roleRank(a.role) > roleRank(b.role), country: (ws) => countryName(ws.ip), bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
 });
 
 const OpenRoom = makeOpenRoom({ Room, send, sendRaw, saveProfile: save, snapshot: playerSnapshot, treeView, tilesIn: features.publicTiles, mobsIn: features.mobsIn });
