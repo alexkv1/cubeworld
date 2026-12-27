@@ -3,10 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mining, farming, hunting, fishing, simulate, sources, uses } from '../tools/balance.js';
-import { ITEMS, SHOP, PACKS } from '../shared/items.js';
+import { ITEMS, SHOP, PACKS, hitsToBreak } from '../shared/items.js';
 import { SMELTING } from '../shared/recipes.js';
 import { recycleValue } from '../shared/economy.js';
-import { isOre, ORE } from '../shared/blocks.js';
+import { isOre, ORE, BLOCKS } from '../shared/blocks.js';
 import { oldSeedsInBag, oldSeedsInTiles, withoutOreTrees } from '../server/oldseeds.js';
 
 test('no activity earns far more than the others', () => {
@@ -42,4 +42,13 @@ test('ore seeds from older saves turn into ore', () => {
   assert.deepEqual(withoutOreTrees([{ blockId: 101 }, { blockId: 3 }]), [{ blockId: 3 }]);
   assert.deepEqual(oldSeedsInTiles({ '1,1': { k: 'storage', items: { 1101: 1 } }, '2,1': { k: 'vending', item: 1098 }, '3,1': { k: 'donation', list: [{ id: 1105, n: 1 }] } }),
     { '1,1': { k: 'storage', items: { 101: 1 } }, '2,1': { k: 'vending', item: 98 }, '3,1': { k: 'donation', list: [{ id: 105, n: 1 }] } });
+});
+
+test('pickaxes never break a block in one hit, and only help with ore and ground', () => {
+  for (const b of BLOCKS) if (b && b.hardness > 1) for (const id of [501, 502, 503, 504]) {
+    const hits = hitsToBreak(b.id, ITEMS[id].power), fist = hitsToBreak(b.id);
+    assert.ok(hits >= 2 && hits <= fist, `${ITEMS[id].name} on ${b.name}: ${hits}`);
+    if (b.special) assert.equal(hits, fist, b.name);
+  }
+  assert.deepEqual([501, 502, 503, 504].map((id) => hitsToBreak(ORE.iron, ITEMS[id].power)), [4, 3, 2, 2]);
 });

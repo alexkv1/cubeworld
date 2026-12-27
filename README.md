@@ -77,8 +77,8 @@ world name.
 - **More than 150 blocks** — grass/stone/wood/glass/wool, ores, gems, 16 concretes, stained
   glass, neon/glow blocks, stone & brick & plank variants, special blocks
   (World Lock, Bounce Pad, Lava, Ice, Gem Rock, Door, Sign…).
-- **Breaking & drops** — blocks take multiple hits based on hardness (faster with
-  better **pickaxes**), show a crack animation + particle burst, and drop floating,
+- **Breaking & drops** — blocks take multiple hits based on hardness (better
+  **pickaxes** dig ore and stone faster, in two hits at best; other blocks always break as by hand), show a crack animation + particle burst, and drop floating,
   collectible items you grab by walking over them.
 - **Farming** — plant **seeds** on soil; they grow through visible stages into
   harvestable trees that yield blocks, seeds and gems.
