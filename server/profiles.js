@@ -227,7 +227,8 @@ export function spendGems(profile, n) { if ((profile.gems || 0) < n) return fals
 export function wearNew(p, id) {
   const d = getItem(id), eq = p.equipped;
   if (d.kind === 'tool' && !d.util && d.power > (getItem(eq.tool)?.power || 1)) { eq.tool = id; return ' It’s in use now.'; }
-  const strength = (i) => { const o = getItem(i); return (o && (o.damage || o.armor)) || 0; };
+  const strength = (i) => { const o = getItem(i); return (o && (o.damage || o.armor)) || 0; }, was = getItem(eq[d.slot]);
+  if (was?.damage && d.damage && was.style !== d.style) return ''; // another kind of weapon is a matter of taste
   if (d.kind === 'cosmetic' && strength(id) > strength(eq[d.slot]) && (!eq[d.slot] || strength(eq[d.slot]))) { eq[d.slot] = id; return ' You’re wearing it now.'; }
   return '';
 }

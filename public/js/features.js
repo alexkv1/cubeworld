@@ -8,6 +8,7 @@ import { dicePips } from '/js/art/extras.js';
 import { drawPet } from '/js/art/pets.js';
 import { Mobs } from '/js/mobs.js';
 import { Spells } from '/js/spells.js';
+import { Fights } from '/js/fights.js';
 import { drawCharacterCached } from '/js/avatar.js';
 import { parseColors, stripColors } from '/shared/colors.js';
 import { getItem } from '/shared/items.js';
@@ -30,7 +31,7 @@ const rand = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5)
 export class Features {
   constructor(game) {
     this.game = game;
-    this.mobs = new Mobs(game); this.spells = new Spells(game);
+    this.mobs = new Mobs(game); this.spells = new Spells(game); this.fights = new Fights(game);
     this.dialogs = new Dialogs((m) => game.net.send(m), () => game.hud.profile.inventory || {});
     for (const [what, label, icon] of MENU) game.hud.addMenuButton?.({ id: 'f-' + what, label, icon: iconURL(icon), onClick: () => game.net.send({ t: 'menu', what }) });
     this.stars = Array.from({ length: 90 }, ((r) => () => ({ x: r(), y: r() * 0.8, s: r() < 0.2 ? 2.2 : 1.3, p: r() * TAU }))(rand(7)));
@@ -41,7 +42,7 @@ export class Features {
   reset() { this.star = null; this.ways = { bases: [], people: [] };
     this.tiles = new Map(); // "x,y" -> { x, y, ...public tile data }
     this.meta = {}; this.bubbles = new Map(); this.emotes = new Map(); this.lines = new Map(); this.sparks = []; this.step = null; this.columns = null;
-    this.mobs.clear(); this.spells.clear(); this.pets = new Map(); this.race = null; this.battle = { on: false, hearts: new Map() };
+    this.mobs.clear(); this.spells.clear(); this.fights.clear(); this.pets = new Map(); this.race = null; this.battle = { on: false, hearts: new Map() };
   }
 
   // Returns true if the message was one of ours.
@@ -72,7 +73,7 @@ export class Features {
       case 'battle': this.battle = { on: m.on, hearts: new Map(m.hearts), starts: m.starts === null ? 0 : performance.now() + m.starts }; return true;
       case 'struck': { const p = this.spot(m.id); if (p) { this.game.particles.burst(p.x, p.y - 0.5, '#ff5a6a', 9); play(m.id === this.game.myId ? 'hurt' : 'hit'); } return true; }
     }
-    return this.spells.onMessage(m) || this.mobs.onMessage(m);
+    return this.fights.onMessage(m) || this.spells.onMessage(m) || this.mobs.onMessage(m);
   }
   enter(world) { this.reset(); this.meta = world.meta || {}; this.clock = world.open ? world.now - Date.now() : null; this.darkness = this.dark(); for (const k in world.tiles || {}) { const [x, y] = k.split(',').map(Number); this.setTile(x, y, world.tiles[k]); } }
   clearColumns(x0, x1) { for (const [k, t] of this.tiles) if (t.x >= x0 && t.x < x1) this.tiles.delete(k); }
@@ -133,7 +134,7 @@ export class Features {
       p.age += dt; if (p.age >= p.life) { if (p.boom) booms.push(p); continue; }
       list[n++] = p; const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy = p.vy * k + p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
     }
-    this.movePets(dt); this.mobs.update(dt); this.spells.update(); list.length = n; booms.forEach((p) => this.boom(p)); this.music();
+    this.movePets(dt); this.mobs.update(dt); this.spells.update(); this.fights.update(dt); list.length = n; booms.forEach((p) => this.boom(p)); this.music();
   }
   // Notes play column by column, left to right, over and over. The shared clock
   // keeps everyone in the world at about the same place in the tune.
@@ -249,8 +250,8 @@ export class Features {
       const x = X(p.x), y = Y(p.y); if (x < -9 || y < -9 || x > cam.w + 9 || y > cam.h + 9) continue;
       const s = p.size * T; ctx.globalAlpha = Math.min(1, 2 * (1 - p.age / p.life)); ctx.fillStyle = p.color; const w = p.spin ? s * Math.abs(Math.cos(p.age * p.spin)) : s; ctx.fillRect(x - w / 2, y - s / 2, w, s);
     }
-    ctx.globalAlpha = 1; this.spells.draw(ctx, cam);
-    this.drawCave(ctx, cam, depth); this.drawWeather(ctx, cam, time, depth); this.drawWays(ctx, cam, time); this.game.drawNames(ctx, cam); this.drawGames(ctx, cam, X, Y, now); this.mobs.drawFront(ctx, cam);
+    ctx.globalAlpha = 1; this.spells.draw(ctx, cam); this.fights.draw(ctx, cam);
+    this.drawCave(ctx, cam, depth); this.drawWeather(ctx, cam, time, depth); this.drawWays(ctx, cam, time); this.game.drawNames(ctx, cam); this.drawGames(ctx, cam, X, Y, now); this.fights.drawBars(ctx, cam); this.mobs.drawFront(ctx, cam);
     for (const [id, e] of this.emotes) {
       const age = now - e.at, p = age < EMOTE_MS && this.spot(id); if (!p) { this.emotes.delete(id); continue; }
       const k = Math.min(1, age / 160), s = Math.round(T * 0.62); ctx.save(); ctx.globalAlpha = Math.min(1, (EMOTE_MS - age) / 400); ctx.translate(X(p.x), Y(p.y - 1.75) - Math.sin(age / 200) * 3); ctx.scale(k, k);

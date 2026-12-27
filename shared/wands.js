@@ -19,5 +19,5 @@ export const WAND_BY_SPELL = Object.fromEntries(WANDS.map((w) => [w.k, w]));
 export const WAND_RANGE = 8;      // tiles
 export const SNAIL_PACE = 0.35;   // of the normal walking speed
 // What a spell keeps its target from doing, by kind of message.
-const HANDS = ['hit', 'place', 'plant', 'harvest', 'use', 'strike'];
+const HANDS = ['hit', 'place', 'plant', 'harvest', 'use', 'strike', 'shoot'];
 export const STOPS = { freeze: new Set([...HANDS, 'break', 'interact', 'wrench', 'drop']), curse: new Set(HANDS) };

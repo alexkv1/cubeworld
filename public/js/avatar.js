@@ -3,6 +3,8 @@
 // art in art/wearables.js. The body still fits a one-tile gap.
 import { SKIN, pal, fromHsl, alpha, el, fill, stroke, line, curve, cel, E, R, spark } from '/js/art/core.js';
 import { FEET, OUTFIT, TORSO, item, hatInfo, drawHat, drawFaceItem, drawHandItem, drawBackItem, drawCapeCollar } from '/js/art/wearables.js';
+import { SWING } from '/shared/weapons.js';
+import { drawFlash } from '/js/art/weapons.js';
 import { drawLabel } from '/js/textures.js';
 
 const ROLE_COLOR = { player: '#f2fbff', mod: '#c77dff', admin: '#ff9f43' };
@@ -72,7 +74,7 @@ export function drawCharacter(ctx, sx, sy, T, o) {
   // near arm and whatever it holds
   if (!punching) {
     const a = o.moving ? -sw * 0.75 : o.air ? -1.1 : cos.hand ? -0.62 : -0.16 - br * 0.03; let hx = 17 - Math.sin(a) * 18, hy = -45 + Math.cos(a) * 18;
-    if (cos.hand) { ctx.save(); ctx.translate(hx, hy); const it = item(cos.hand); ctx.rotate(it && it.style === 'shield' ? 0 : 0.2 + (o.moving ? sw * 0.12 : br * 0.02)); if (it && it.style === 'shield') ctx.translate(3, 0); else drawHandItem(ctx, cos.hand, t); ctx.restore(); }
+    if (cos.hand) { ctx.save(); ctx.translate(hx, hy); const it = item(cos.hand); ctx.rotate(it && it.style === 'shield' ? 0 : (it && it.shoots ? 1.2 : 0.2) + (o.moving ? sw * 0.12 : br * 0.02)); if (it && it.style === 'shield') ctx.translate(3, 0); else drawHandItem(ctx, cos.hand, t); ctx.restore(); }
     arm(ctx, 17, -45, a, shirt, glove, fit);
     if (cos.hand && item(cos.hand) && item(cos.hand).style === 'shield') { ctx.save(); ctx.translate(hx + 3, hy); drawHandItem(ctx, cos.hand, t); ctx.restore(); }
   }
@@ -102,6 +104,7 @@ export function drawCharacterCached(ctx, sx, sy, T, o, cache) {
 // The arm of a punch, from a picture for each of a few steps and lengths.
 const punches = new Map(), STEPS = 10, HAND = 40; // HAND: room around the arm, in hundredths of a tile
 function drawPunch(ctx, x, y, T, o, { sleeve, hand }, s) {
+  const held = o.punchDist === SWING && item(o.cosmetics?.hand); if (held && held.damage) return drawSwing(ctx, x, y, T, o, sleeve, hand, s, held);
   const step = Math.max(1, Math.round(o.punchT * STEPS)), dist = Math.round(Math.max(0.6, Math.min(o.punchDist || 0.9, 6)) * 4) / 4, k = T * s / 100, key = `${step}|${dist}|${sleeve.c}|${hand.c}|${k}`;
   let c = punches.get(key);
   if (!c) {
@@ -111,6 +114,22 @@ function drawPunch(ctx, x, y, T, o, { sleeve, hand }, s) {
   }
   ctx.save(); ctx.translate(x, y); ctx.rotate(o.punchAngle); if (Math.cos(o.punchAngle) < 0) ctx.scale(1, -1);
   ctx.drawImage(c, -HAND * T / 100, -HAND * T / 100, c.width / s, c.height / s); ctx.restore();
+}
+
+// The same for an arm with a weapon: it cuts down, stabs, or points and recoils.
+const swings = new Map(), ROOM = 150;
+function drawSwing(ctx, x, y, T, o, sleeve, hand, s, held) {
+  const step = Math.max(1, Math.round(o.punchT * STEPS)), k = T * s / 100, key = `${step}|${held.id}|${sleeve.c}|${hand.c}|${k}`; let c = swings.get(key);
+  if (!c) {
+    if (swings.size >= 60) swings.delete(swings.keys().next().value);
+    const p = 1 - step / STEPS, still = held.shoots || held.style === 'spear', turn = still ? 0 : -1.5 + 2.3 * p ** 0.7, len = held.shoots ? 30 - 9 * Math.max(0, 1 - p * 3) : held.style === 'spear' ? 16 + Math.sin(p * Math.PI) * 44 : 30;
+    c = document.createElement('canvas'); c.width = c.height = Math.ceil(ROOM * 2 * k); const q = c.getContext('2d'); q.scale(k, k); q.translate(ROOM, ROOM); q.rotate(turn);
+    q.save(); q.translate(len, 0); q.rotate(Math.PI / 2 + turn * 0.25); drawHandItem(q, held.id, 0.4); if (held.shoots) drawFlash(q, held.style, 1 - p * 2.4); q.restore();
+    cel(q, `M0 -6H${len}V6H0Z`, hand, { w: W, sh: [0, -3], li: [0, 2] }); cel(q, `M-4 -7.6H${len * 0.62}V7.6H-4C-10 6 -10 -6 -4 -7.6Z`, sleeve, { w: W, sh: [0, -3.4], li: [0, 2.6] }); cel(q, E(len, 0, 7.4), hand, { w: W, sh: [-2, -2.4], li: [1.6, 2] });
+    swings.set(key, c);
+  }
+  ctx.save(); ctx.translate(x, y); ctx.rotate(o.punchAngle); if (Math.cos(o.punchAngle) < 0) ctx.scale(1, -1);
+  ctx.drawImage(c, -ROOM * T / 100, -ROOM * T / 100, c.width / s, c.height / s); ctx.restore();
 }
 
 function arm(ctx, x, y, a, sleeve, hand, fit) {

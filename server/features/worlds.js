@@ -117,6 +117,7 @@ export function makeWorlds(g) {
     g.dialogs.open(ws, { key: 'worldlock', title: `Edit ${w.name}`, icon: 'lock', rows: [
       { t: 'check', name: 'public', label: 'Let anyone build and break', value: w.isPublic },
       { t: 'check', name: 'monsters', label: 'Monsters in caves and at night', value: g.mobs.allowed(w) },
+      { t: 'check', name: 'peace', label: 'No fighting between players', value: !!m.peace },
       { t: 'number', name: 'level', label: 'Lowest level that can enter', value: m.minLevel || 1, min: 1, max: 100 },
       { t: 'number', name: 'bpm', label: 'Music speed (beats per minute)', value: m.bpm || 100, min: 20, max: 200 },
       { t: 'check', name: 'quiet', label: 'Turn off music notes', value: !!m.noMusic },
@@ -124,7 +125,7 @@ export function makeWorlds(g) {
       ...accessRows(w.access), ...addRow(ws, w.access, w.owner),
     ], ok: 'Save', cancel: 'Close' }, (b, f) => {
       if (ws.roomRef !== room || !w.owner || !g.rules(ws)) return;
-      w.isPublic = f.bool('public'); m.monsters = f.bool('monsters'); m.minLevel = f.int('level', 1, 100); m.bpm = f.int('bpm', 20, 200); m.noMusic = f.bool('quiet');
+      w.isPublic = f.bool('public'); m.monsters = f.bool('monsters'); m.peace = f.bool('peace'); m.minLevel = f.int('level', 1, 100); m.bpm = f.int('bpm', 20, 200); m.noMusic = f.bool('quiet');
       edit(w.access, b, ws);
       if (b === 'home') { ws.profile.home = w.name; g.commit(ws); g.say(ws, `${w.name} is your home world. Type /home to come back.`); }
       if (b === 'unban') m.bans = {};
@@ -143,13 +144,14 @@ export function makeWorlds(g) {
       { t: 'check', name: 'public', label: 'Let anyone build and break in this area', value: !!L.isPublic },
       { t: 'check', name: 'air', label: 'Protect blocks only, not empty space', value: !!L.air },
       { t: 'check', name: 'calm', label: 'Keep monsters out', value: !!L.calm },
+      { t: 'check', name: 'peace', label: 'No fighting between players in here', value: !!L.peace },
       ...accessRows(L.access), ...addRow(ws, L.access, L.owner),
       ...(room.world.open && L.owner === me && (ws.profile.bases || []).length > 1 ? [{ t: 'buttons', items: [['share', 'Same people at all my locks']] }] : []),
       { t: 'heading', text: 'Blacklist' },
       ...((L.banned || []).length ? L.banned.map((n) => ({ t: 'player', name: n, sub: 'Can’t enter this area', btns: [[`allow:${n}`, 'Allow again']] })) : [{ t: 'note', text: 'Nobody. Use the Wrench on a player in this area to blacklist them.' }]),
     ], ok: 'Save', cancel: 'Close' }, (b, f) => {
       if (ws.roomRef !== room || !room.world.locks.includes(L) || (L.owner !== me && !g.staffAt(ws, x, y))) return;
-      L.isPublic = f.bool('public'); L.air = f.bool('air'); L.calm = f.bool('calm'); L.title = g.cleanChat(f.str('title', 24)) || undefined; edit(L.access, b, ws);
+      L.isPublic = f.bool('public'); L.air = f.bool('air'); L.calm = f.bool('calm'); L.peace = f.bool('peace'); L.title = g.cleanChat(f.str('title', 24)) || undefined; edit(L.access, b, ws);
       const [cmd, name] = b.split(':'); if (cmd === 'allow' || cmd === 'add') L.banned = (L.banned || []).filter((n) => n !== name);
       if (b === 'share' && room.world.open && L.owner === me) g.say(ws, `✔ ${g.bases.share(ws, L)} other locks now have the same people and blacklist.`);
       room.markDirty(); g.broadcast(room, { t: 'lock_update', lock: L }); // who may pass its doors

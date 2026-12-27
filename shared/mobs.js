@@ -20,12 +20,11 @@ export const MOBS = {
 export const MAX_LEVEL = 8;
 export const stronger = (k, lv) => ({ hp: Math.round(k.hp * (1 + lv * 0.3)), dmg: k.dmg * (1 + lv * 0.12), pay: 1 + lv * 0.25 });
 export const PLAYER_HP = 100;
-export const SWING_MS = 400;      // time between two swings
-export const SWING_REACH = 2.6;   // from the player's middle to the edge of the monster
 export const NATURAL_WALLS = new Set([0, 2, 3]); // monsters never appear in front of a wall that someone built
 
-// What one swing does, before luck. Swords count when worn, pickaxes a little.
+// What one swing does, before luck. Weapons count when worn, pickaxes a little. Bows and
+// guns are no better than a fist to swing with.
 export function attackPower(equipped, getItem) {
   const hand = getItem(equipped.hand), tool = getItem(equipped.tool);
-  return Math.max(5 + (tool && tool.power ? tool.power - 1 : 0), (hand && hand.damage) || 0);
+  return Math.max(5 + (tool && tool.power ? tool.power - 1 : 0), (hand && !hand.shoots && hand.damage) || 0);
 }

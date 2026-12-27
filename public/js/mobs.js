@@ -1,6 +1,7 @@
 // Monsters in the browser: shows them a moment in the past so they glide,
 // draws damage numbers and health, and asks the server to swing at one.
-import { MOBS, SWING_MS, SWING_REACH } from '/shared/mobs.js';
+import { MOBS } from '/shared/mobs.js';
+import { weaponOf, FIST_KIND } from '/shared/weapons.js';
 import { drawMob } from '/js/art/mobs.js';
 import { play } from '/js/sound.js';
 
@@ -11,7 +12,11 @@ const LEVEL = ['#d8ecf4', '#ffe06a', '#ff9f43', '#ff5a6a']; // the stronger, the
 
 export class Mobs {
   constructor(game) { this.game = game; this.clear(); }
-  clear() { this.all = new Map(); this.numbers = []; this.t = 0; this.swung = 0; }
+  clear() { this.all = new Map(); this.numbers = []; this.t = 0; this.next = 0; }
+  // What a swing is like now. Bows and guns only hit like a fist when swung.
+  get weapon() { const w = weaponOf(this.game.player.equipped?.hand); return w.shot ? FIST_KIND : w; }
+  // Is it time for the next swing or shot? The server keeps the same count.
+  ready(every) { const now = performance.now(); if (now < this.next) return false; this.next = now + every; return true; }
 
   // Returns true if the message was one of ours.
   onMessage(m) {
@@ -20,17 +25,20 @@ export class Mobs {
       case 'mobs': for (const [id, x, y, face] of m.m) { const e = this.all.get(id); if (!e) continue; const last = e.path[e.path.length - 1]; if (Math.abs(x - last.x) + Math.abs(y - last.y) > 3) e.path.length = 0; else if (this.t - last.t > 0.2) e.path.push({ t: this.t - 0.066, x: last.x, y: last.y }); e.path.push({ t: this.t, x, y }); if (e.path.length > 16) e.path.shift(); e.face = face; } return true;
       case 'mobhit': {
         const e = this.all.get(m.id); if (!e) return true; e.hp = m.hp; e.hurt = 0.14; e.shown = 4; play('smack');
-        this.numbers.push({ x: e.x + (Math.random() - 0.5) * 0.5, y: e.y - e.k.h - 0.1, text: String(m.n), crit: m.crit, age: 0 }); if (this.numbers.length > 40) this.numbers.shift(); this.game.particles.burst(e.x, e.y - e.k.h / 2, COLOR[e.kind], 5); return true;
+        this.number(e.x, e.y - e.k.h - 0.1, m.n, m.crit); this.game.particles.burst(e.x, e.y - e.k.h / 2, COLOR[e.kind], 5); return true;
       }
       case 'mobgone': { const e = this.all.get(m.id); if (e && m.dead) { this.game.particles.burst(e.x, e.y - e.k.h / 2, COLOR[e.kind], e.k.boss ? 60 : 16); play(e.k.boss ? 'boom' : 'pop'); } this.all.delete(m.id); return true; }
       case 'vital': {
         const p = this.game.player; p.vital = m.hp;
-        if (m.died) { p.emit('die'); p.painCharge = 0; p.deathFade = 1; } else if (m.from !== undefined) { p.hurt = 1; p.emit('hurt'); p.vy = -7.5; p.vx = (p.x < m.from ? -1 : 1) * 6; p.onGround = false; }
+        if (m.died) { p.emit('die'); p.painCharge = 0; p.deathFade = 1; } else if (m.from !== undefined) { p.hurt = 1; p.emit('hurt'); if (m.push !== null) { const [side, up] = m.push || [6, 7.5]; p.vy = -up; p.vx = (p.x < m.from ? -1 : 1) * side; p.onGround = false; } }
         return true;
       }
     }
     return false;
   }
+
+  // How much a hit did, floating up from where it landed.
+  number(x, y, n, crit) { this.numbers.push({ x: x + (Math.random() - 0.5) * 0.5, y, text: String(n), crit, age: 0 }); if (this.numbers.length > 40) this.numbers.shift(); }
 
   update(dt) {
     this.t += dt; const at = this.t - DELAY;
@@ -44,20 +52,20 @@ export class Mobs {
 
   // The monster under the pointer that is close enough to hit, or null.
   targetAt(wx, wy) {
-    const p = this.game.player, ex = p.x, ey = p.y - 0.5; let best = null, near = Infinity;
+    const p = this.game.player, ex = p.x, ey = p.y - 0.5, { reach } = this.weapon; let best = null, near = Infinity;
     for (const [id, e] of this.all) {
       const { w, h } = e.k; if (Math.abs(wx - e.x) > w + 0.45 || wy < e.y - h - 0.45 || wy > e.y + 0.4) continue;
       const d = Math.hypot(Math.max(e.x - w, Math.min(e.x + w, ex)) - ex, Math.max(e.y - h, Math.min(e.y, ey)) - ey);
-      if (d < SWING_REACH && d < near) { near = d; best = id; }
+      if (d < reach && d < near) { near = d; best = id; }
     }
     return best;
   }
   // Swings if a monster is there; holding the button keeps swinging.
   swing(wx, wy) {
     const id = this.targetAt(wx, wy); if (id === null) return false;
-    const now = performance.now(); if (now - this.swung < SWING_MS) return true;
-    const e = this.all.get(id), p = this.game.player; this.swung = now; this.game.net.send({ t: 'strike', mob: id });
-    const dy = e.y - e.k.h / 2 - p.eyeY(), dx = e.x - p.x; p.punch(Math.atan2(dy, dx), Math.hypot(dx, dy)); play('swing'); return true;
+    if (!this.ready(this.weapon.every)) return true;
+    const e = this.all.get(id), p = this.game.player; this.game.net.send({ t: 'strike', mob: id });
+    const dy = e.y - e.k.h / 2 - p.eyeY(), dx = e.x - p.x; p.swing(Math.atan2(dy, dx), Math.hypot(dx, dy)); play('swing'); return true;
   }
 
   draw(ctx, cam, time, res) {
@@ -84,4 +92,4 @@ export class Mobs {
     ctx.textAlign = 'left';
   }
 }
-function bar(ctx, x, y, w, h, k, color) { ctx.fillStyle = '#0c2430'; ctx.beginPath(); ctx.roundRect(x - 2, y - 2, w + 4, h + 4, h / 2 + 2); ctx.fill(); if (k <= 0) return; ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(x, y, Math.max(h, w * k), h, h / 2); ctx.fill(); }
+export function bar(ctx, x, y, w, h, k, color) { ctx.fillStyle = '#0c2430'; ctx.beginPath(); ctx.roundRect(x - 2, y - 2, w + 4, h + 4, h / 2 + 2); ctx.fill(); if (k <= 0) return; ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(x, y, Math.max(h, w * k), h, h / 2); ctx.fill(); }

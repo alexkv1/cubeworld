@@ -50,7 +50,7 @@ export function makeGames(g) {
     const room = ws.roomRef, b = room.battle, inside = !!b && b.fighters.has(ws);
     if (b && b.on) return g.say(ws, 'A battle is going on. Wait for the next one.');
     g.dialogs.open(ws, { title: 'Battle', icon: 'battle', rows: [
-      { t: 'text', text: `Everyone starts with ${HEARTS} hearts. Punch the other fighters. The last one standing wins.` },
+      { t: 'text', text: `Everyone starts with ${HEARTS} hearts. Punch or shoot the other fighters. The last one standing wins.` },
       { t: 'heading', text: 'Ready to fight' }, ...(b && b.fighters.size ? names(b).map((name) => ({ t: 'player', name, btns: [] })) : [{ t: 'note', text: 'Nobody yet. The battle starts when two players have joined.' }]),
     ], ok: inside ? 'Leave' : 'Join the battle', cancel: 'Close' }, (a) => { if (a === 'ok' && ws.roomRef === room) { if (inside) leaveBattle(ws); else join(ws, room); } });
   }
@@ -80,11 +80,15 @@ export function makeGames(g) {
     for (const [c, f] of b.fighters) {
       if (c.player.id !== id || c === ws || c.player.ghost || now < f.safe) continue;
       if (Math.hypot(c.player.pos[0] - ws.player.pos[0], c.player.pos[1] - ws.player.pos[1]) > HIT_RANGE) return;
-      f.hearts--; f.safe = now + SAFE_MS; g.broadcast(room, { t: 'struck', id, by: ws.player.id });
-      if (f.hearts <= 0) { b.fighters.delete(c); g.tellRoom(room, `${ws.profile.name} knocked out ${c.profile.name}.`); }
-      if (b.fighters.size > 1) show(room); else settle(room);
-      return;
+      return hurt(ws, c);
     }
+  }
+  // One heart less, whether from a swing or a shot. Both are fighters in a battle that is on.
+  function hurt(ws, c) {
+    const room = ws.roomRef, b = room.battle, f = b.fighters.get(c), now = Date.now(); if (now < f.safe) return;
+    f.hearts--; f.safe = now + SAFE_MS; g.broadcast(room, { t: 'struck', id: c.player.id, by: ws.player.id });
+    if (f.hearts <= 0) { b.fighters.delete(c); g.tellRoom(room, `${ws.profile.name} knocked out ${c.profile.name}.`); }
+    if (b.fighters.size > 1) show(room); else settle(room);
   }
   function tick(now) {
     for (const room of g.rooms.values()) {
@@ -93,5 +97,5 @@ export function makeGames(g) {
       else if (!b.on && b.fighters.size > 1 && now >= b.at) { b.on = true; b.at = now; g.tellRoom(room, '⚔ Fight!'); show(room); }
     }
   }
-  return { moved, stopRace, raceBoard, battleDialog, strike, tick, leave: (ws) => { stopRace(ws); leaveBattle(ws); } };
+  return { moved, stopRace, raceBoard, battleDialog, strike, hurt, tick, leave: (ws) => { stopRace(ws); leaveBattle(ws); } };
 }

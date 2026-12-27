@@ -32,6 +32,7 @@ const RATES = {
   hit: [6, 7],
   build: [12, 20],     // place, plant, harvest
   use: [4, 8],         // doors, wrench
+  fight: [6, 10],      // swings and shots; how often they count depends on the weapon
   trade: [8, 20],      // store, crafting, recycling, equipping, dropping
   chat: [0.8, 6],
   travel: [0.7, 6],    // entering worlds
@@ -40,7 +41,7 @@ const KIND = {
   hit: 'hit', place: 'build', plant: 'build', harvest: 'build',
   break: 'use', interact: 'use',
   buy: 'trade', take: 'trade', drop: 'trade', convert: 'trade', recycle: 'trade', craft: 'trade', equip: 'trade',
-  dialog: 'trade', use: 'build', wrench: 'use', menu: 'use', worldlist: 'use', like: 'use', worldcheck: 'use', strike: 'use',
+  dialog: 'trade', use: 'build', wrench: 'use', menu: 'use', worldlist: 'use', like: 'use', worldcheck: 'use', strike: 'fight', shoot: 'fight',
   chat: 'chat', claim: 'travel', enter: 'travel', respawn: 'travel',
 };
 

@@ -4,6 +4,7 @@ import { inside } from '/shared/access.js';
 import { isSolid, blockSpecial, getBlockDef, isPain, isDeadly } from '/shared/blocks.js';
 import { getItem } from '/shared/items.js';
 import { drawCharacterCached } from '/js/avatar.js';
+import { SWING } from '/shared/weapons.js';
 import { drawEnchanted } from '/js/art/wands.js';
 import { SNAIL_PACE } from '/shared/wands.js';
 
@@ -74,6 +75,8 @@ export class LocalPlayer {
   // buffered: the actual jump is resolved in update() (coyote time + buffering)
   onJump() { this.jumpBuffer = JUMP_BUFFER; }
   punch(angle, dist) { this.punchT = 1; this.punchPulse = true; if (angle !== undefined && angle !== null) this.punchAngle = angle; if (dist !== undefined && dist !== null) this.punchDist = dist; }
+  // With a weapon in hand, that is what you see; without one, the fist flies out as far as `dist`.
+  swing(angle, dist) { this.punch(angle, getItem(this.equipped?.hand)?.damage ? SWING : dist); }
   consumePunch() { const p = this.punchPulse; this.punchPulse = false; return p; }
 
   // Physics runs in equal steps whatever the screen's refresh rate, so a jump is
