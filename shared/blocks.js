@@ -327,6 +327,14 @@ export const LAMP = 14, SANDSTONE = 21, MOSSY_STONE = 20, MUD = 108;
 export const ORE = { coal: 98, iron: 99, gold: 100, diamond: 101, ruby: 102, emerald: 103, lapis: 104, amethyst: 105, sapphire: SAPPHIRE, opal: BLACK_OPAL, pinkDiamond: PINK_DIAMOND };
 const ORE_IDS = new Set(Object.values(ORE));
 export const isOre = (id) => ORE_IDS.has(id);
+// What a pickaxe is for: ore and the ground itself. Everything else takes as many
+// punches as with the bare Fist, so that nobody breaks a Dice Block by rolling it.
+// Worlds of your own have Iron, Gold and Diamond Blocks (23, 13, 24) for veins.
+const DIGGABLE = new Set([...Object.values(ORE), 13, 23, 24, 37,
+  1, 2, 8, 12, 18, 22, 106, 107, MUD, 109, 110, 112,                      // grass, dirt, sand, snow, ice, gravel, clay, terracotta, podzol, red sand, coarse dirt
+  3, 4, 19, MOSSY_STONE, SANDSTONE, 111, 85, 86, 87, 88, 89, 132, 133,    // stone, cobblestone, obsidian, sandstones, granite to basalt, crystal, glowstone
+  FROST_ROCK, VIOLET_ROCK, SCORCHED_ROCK, MAGMA_ROCK]);
+export const isDiggable = (id) => DIGGABLE.has(id);
 export const WEATHER_KIND = {
   [WEATHER_NIGHT]: 'night', [WEATHER_RAIN]: 'rain', [WEATHER_SNOW]: 'snow', [WEATHER_SUNSET]: 'sunset', [WEATHER_SPACE]: 'space',
 };

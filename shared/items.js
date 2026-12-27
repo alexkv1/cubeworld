@@ -1,6 +1,6 @@
 // Unified item registry: every block is an item (id == block id), plus seeds,
 // tools and cosmetics. Shared by server and browser.
-import { BLOCKS, getBlockDef, blockHardness, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, DIAMOND_LOCK, SAPPHIRE, BLACK_OPAL, PINK_DIAMOND, SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, PORTAL, GATE,
+import { BLOCKS, getBlockDef, blockHardness, isDiggable, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, DIAMOND_LOCK, SAPPHIRE, BLACK_OPAL, PINK_DIAMOND, SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, PORTAL, GATE,
   VENDING, DISPLAY, STORAGE, DONATION, MAILBOX, BULLETIN, DICE, MUSIC, JAMMER, PASSDOOR, CHICKEN, COW, GEMMACHINE,
   WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE, FURNACE } from './blocks.js';
 export { DIAMOND_LOCK };
@@ -49,10 +49,10 @@ export const FIST = 700;
 reg({ id: FIST, name: 'Fist', kind: 'fist', stack: 1, tile: 'fist' });
 
 // --- tools: increase mining damage per hit -------------------------------
-// Fist (no item) deals 1 dmg. Pickaxes deal more, so blocks break in fewer hits.
+// Fist (no item) deals 1 dmg. Pickaxes deal more to ore and ground (hitPower), so those break in fewer hits.
 reg({ id: 501, name: 'Wood Pickaxe',    kind: 'tool', power: 2, stack: 1, tile: 'tool_wood' });
 reg({ id: 502, name: 'Stone Pickaxe',   kind: 'tool', power: 3, stack: 1, tile: 'tool_stone' });
-reg({ id: 503, name: 'Iron Pickaxe',    kind: 'tool', power: 5, stack: 1, tile: 'tool_iron' });
+reg({ id: 503, name: 'Iron Pickaxe',    kind: 'tool', power: 3.5, stack: 1, tile: 'tool_iron' });
 reg({ id: 504, name: 'Diamond Pickaxe', kind: 'tool', power: 8, stack: 1, tile: 'tool_diamond' });
 reg({ id: 505, name: 'Wrench',          kind: 'tool', power: 1, stack: 1, tile: 'tool_wrench', util: 'wrench' });
 
@@ -262,9 +262,14 @@ export function getItem(id) { return ITEMS[id] || null; }
 export function itemName(id) { const i = getItem(id); return i ? i.name : `#${id}`; }
 export function maxStack(id) { const i = getItem(id); return i ? (i.stack || 999) : 999; }
 
+// What one hit with a tool takes off `blockId`: pickaxes only help with ore and ground,
+// and never break anything in one hit. needed, fist: what the block can take, and what a
+// bare hit does to it (walls are weaker).
+export const hitPower = (blockId, toolPower = 1, needed = blockHardness(blockId), fist = 1) =>
+  (isDiggable(blockId) ? Math.max(fist, Math.min(fist * toolPower, needed / 2)) : fist);
 // Hits needed to break `blockId` with a given tool power.
 export function hitsToBreak(blockId, toolPower = 1) {
-  return Math.max(1, Math.ceil(blockHardness(blockId) / Math.max(1, toolPower)));
+  return Math.max(1, Math.ceil(blockHardness(blockId) / hitPower(blockId, toolPower)));
 }
 
 // Seconds for a seed to grow into a harvestable tree — rarer = longer.

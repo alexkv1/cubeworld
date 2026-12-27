@@ -19,7 +19,7 @@ export const GOALS = [
   { icon: 650, title: 'Leave the lobby', text: 'Nothing can be broken or built around the Main Door. Walk left or right until you are out.', gems: 10, outside: true, done: (p, out) => out },
   { icon: WOOD, title: 'Chop some wood', text: 'Hold your Fist on tree trunks. Then walk or jump into the logs that drop.', gems: 20, outside: true,
     have: (p) => [own(p, WOOD), NEED.wood], done: (p) => own(p, WOOD) >= NEED.wood },
-  { icon: 501, title: 'Make a pickaxe', text: 'Open Craft and make a Wood Pickaxe. It breaks blocks twice as fast.', open: 'craft', gems: 20, done: pickaxe },
+  { icon: 501, title: 'Make a pickaxe', text: 'Open Craft and make a Wood Pickaxe. It digs stone and ore twice as fast.', open: 'craft', gems: 20, done: pickaxe },
   { icon: ORE.coal, title: 'Mine stone and coal', text: `Dig down. You need ${NEED.stone} Stone and ${NEED.coal} Coal Ore, the grey blocks with black lumps.`, gems: 30, outside: true,
     have: (p) => [Math.min(NEED.stone, own(p, STONE)) + Math.min(NEED.coal, own(p, ORE.coal)), NEED.stone + NEED.coal],
     done: (p) => (own(p, STONE) >= NEED.stone && own(p, ORE.coal) >= NEED.coal) || own(p, FURNACE) > 0 || stat(p, 'smelt') > 0 },
