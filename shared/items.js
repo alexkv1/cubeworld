@@ -1,6 +1,6 @@
 // Unified item registry: every block is an item (id == block id), plus seeds,
 // tools and cosmetics. Shared by server and browser.
-import { BLOCKS, getBlockDef, blockHardness, isDiggable, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, DIAMOND_LOCK, SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, PORTAL, GATE,
+import { BLOCKS, getBlockDef, blockHardness, isDiggable, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, DIAMOND_LOCK, SAPPHIRE, BLACK_OPAL, PINK_DIAMOND, SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, PORTAL, GATE,
   VENDING, DISPLAY, STORAGE, DONATION, MAILBOX, BULLETIN, DICE, MUSIC, JAMMER, PASSDOOR, CHICKEN, COW, GEMMACHINE,
   WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE, FURNACE } from './blocks.js';
 export { DIAMOND_LOCK };
@@ -202,7 +202,7 @@ cos(666, 'Cyber Suit',     'body', 'spacesuit',{ color: '#19b9ff', rarity: 5 });
 cos(BONE_SWORD, 'Bone Sword',        'hand', 'sword', { color: '#efe6d0', rarity: 3 });
 cos(ROYAL_SWORD, 'Royal Slime Sword', 'hand', 'sword', { color: '#6fe07a', rarity: 6 });
 // Forged at a Furnace
-export const IRON_SWORD = 870, RUBY_SWORD = 871, DIAMOND_SWORD = 872, STAR_SWORD = 873, IRON_ARMOR = 874, EMERALD_ARMOR = 875, DIAMOND_ARMOR = 876, MOON_SWORD = 877;
+export const IRON_SWORD = 870, RUBY_SWORD = 871, DIAMOND_SWORD = 872, STAR_SWORD = 873, IRON_ARMOR = 874, EMERALD_ARMOR = 875, DIAMOND_ARMOR = 876, MOON_SWORD = 877, OPAL_CROWN = 878, PINK_CROWN = 879;
 cos(IRON_SWORD, 'Iron Sword',       'hand', 'sword', { color: '#c6ccd8', rarity: 2 });
 cos(RUBY_SWORD, 'Ruby Sword',       'hand', 'sword', { color: '#f0506a', rarity: 4 });
 cos(MOON_SWORD, 'Moonblade',        'hand', 'sword', { color: '#8f7bff', rarity: 5 });
@@ -211,7 +211,9 @@ cos(STAR_SWORD, 'Starfall Blade',   'hand', 'sword', { color: '#ffe06a', rarity:
 cos(IRON_ARMOR, 'Iron Armor',       'body', 'armor', { color: '#a4acbc', rarity: 2 });
 cos(EMERALD_ARMOR, 'Emerald Armor', 'body', 'armor', { color: '#3fc46e', rarity: 5 });
 cos(DIAMOND_ARMOR, 'Diamond Armor', 'body', 'armor', { color: '#6fdcea', rarity: 6 });
-for (const id of [BONE_SWORD, ROYAL_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, MOON_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR]) ITEMS[id].event = true; // made or won, never in packs
+cos(OPAL_CROWN, 'Black Opal Crown',   'hat',  'crown', { color: '#4a3f78', rarity: 7 });
+cos(PINK_CROWN, 'Pink Diamond Crown', 'hat',  'crown', { color: '#ff8fd2', rarity: 7 });
+for (const id of [BONE_SWORD, ROYAL_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, MOON_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, OPAL_CROWN, PINK_CROWN]) ITEMS[id].event = true; // made or won, never in packs
 for (const [id, damage] of [[640, 11], [IRON_SWORD, 14], [BONE_SWORD, 16], [646, 21], [RUBY_SWORD, 23], [ROYAL_SWORD, 26], [MOON_SWORD, 27], [DIAMOND_SWORD, 29], [647, 32], [STAR_SWORD, 36]]) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. Hits monsters for about ${damage}.` });
 for (const [id, armor] of [[IRON_ARMOR, 0.15], [661, 0.25], [666, 0.3], [EMERALD_ARMOR, 0.32], [DIAMOND_ARMOR, 0.38], [665, 0.4]]) Object.assign(ITEMS[id], { armor, info: `Worn on your body. Monsters hurt you ${armor * 100}% less.` });
 
@@ -251,6 +253,7 @@ for (const p of PACKS) { PACK_BY_ID[p.id] = p; reg({ id: p.id, name: p.name, kin
 
 // Diamond Lock is Mythic and worth 100 World Locks (Growtopia lock currency).
 if (ITEMS[DIAMOND_LOCK]) ITEMS[DIAMOND_LOCK].rarity = 6;
+for (const [id, use] of [[SAPPHIRE, 'Iron and Diamond Pickaxes can’t be made without them'], [BLACK_OPAL, 'A Furnace turns it into a crown'], [PINK_DIAMOND, 'A Furnace turns it into a crown']]) Object.assign(ITEMS[id], { rarity: 7, info: `Lies alone, deep in the wilderness, and hardly anyone ever finds one. ${use}.` });
 ITEMS[BIG_LOCK].rarity = 2; ITEMS[HUGE_LOCK].rarity = 3; ITEMS[WORLD_LOCK].rarity = 4;
 export const LOCK_UPGRADE = { [WORLD_LOCK]: { to: DIAMOND_LOCK, ratio: 100 } };     // 100 WL -> 1 DL
 export const LOCK_DOWNGRADE = { [DIAMOND_LOCK]: { to: WORLD_LOCK, ratio: 100 } };    // 1 DL -> 100 WL
@@ -298,9 +301,8 @@ export const SHOP = [
   { id: seedIdFor(17), price: 15, cat: 'seeds' }, { id: seedIdFor(8), price: 6, cat: 'seeds' },
   { id: seedIdFor(10), price: 10, cat: 'seeds' }, { id: seedIdFor(5), price: 8, cat: 'seeds' },
   { id: seedIdFor(1), price: 5, cat: 'seeds' }, { id: seedIdFor(7), price: 6, cat: 'seeds' },
-  // tools
-  { id: 501, price: 50, cat: 'tools' }, { id: 502, price: 200, cat: 'tools' }, { id: 503, price: 800, cat: 'tools' },
-  { id: 504, price: 3000, cat: 'tools' }, { id: ROD, price: 300, cat: 'tools' },
+  // tools; pickaxes are not for sale, they have to be made, and aren't in chests either
+  { id: ROD, price: 300, cat: 'tools' },
   { id: WORM, price: 4, cat: 'tools' }, { id: LURE, price: 20, cat: 'tools' },
   { id: SPRAY, price: 30, cat: 'tools' }, { id: SUPER_SPRAY, price: 250, cat: 'tools' }, { id: DOOR_MOVER, price: 1500, cat: 'tools' },
   { id: MEGAPHONE, price: 200, cat: 'tools' }, { id: FIREWORK, price: 25, cat: 'tools' }, { id: CONFETTI, price: 15, cat: 'tools' },

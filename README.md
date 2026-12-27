@@ -86,6 +86,8 @@ world name.
   discover the result (e.g. Red + Blue Wool → Purple; Stone + Lava → Obsidian).
 - **Crafting** — logs into planks, pickaxes, a Furnace and more. The Furnace smelts ore into
   bars and bars into gear. A better tool or piece of gear goes into use by itself.
+  Pickaxes are never sold or found. Iron and Diamond Pickaxes take 3 and 10 sapphires: sapphires, black opals and pink diamonds lie
+  alone, 84 blocks down or deeper (`GEMS` in `server/openworld.js`).
 - **Economy** — a **Gems** currency earned from breaking/harvesting, a **Store** with
   blocks, seeds, tools, wearables, and **randomized packs** (Clothes Pack, Rare Seed
   Pack, Pixel Pack, Gem Pack…), plus `/pay` player-to-player transfers.

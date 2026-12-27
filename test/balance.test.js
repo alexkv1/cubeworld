@@ -2,7 +2,7 @@
 // fails after a change of numbers, run that and look at the whole picture.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mining, farming, hunting, fishing, simulate, sources, uses } from '../tools/balance.js';
+import { mining, farming, hunting, fishing, simulate, sources, uses, tunnelPerGem } from '../tools/balance.js';
 import { ITEMS, SHOP, PACKS, hitsToBreak } from '../shared/items.js';
 import { SMELTING } from '../shared/recipes.js';
 import { recycleValue } from '../shared/economy.js';
@@ -21,12 +21,24 @@ test('a first hour buys a World Lock or nearly, and the best gear takes days', (
   const { log } = simulate(840, 7), at = (what) => log.find((l) => l.what === what)?.t ?? Infinity;
   assert.ok(at('World Lock') > 30 && at('World Lock') < 90, `${at('World Lock')}`);
   assert.ok(at('Iron Sword') < 60); assert.ok(at('Diamond Sword') > 240 && at('Diamond Armor') < 840);
+  assert.ok(at('Stone Pickaxe') > 15 && at('Stone Pickaxe') < 60 && at('Iron Pickaxe') > at('Diamond Armor'));
+  const long = simulate(7200, 60).log, pick = (what) => long.find((l) => l.what === what)?.t / 60; // hours
+  assert.ok(pick('Iron Pickaxe') > 10 && pick('Iron Pickaxe') < 30 && pick('Diamond Pickaxe') > 40 && pick('Diamond Pickaxe') < 100, `${pick('Iron Pickaxe')} ${pick('Diamond Pickaxe')}`);
 });
 
 test('every item can be had and is good for something', () => {
   const from = sources(), never = new Set(['Bedrock', 'Main Door', 'Treasure Chest', 'Diamond Lock']); // the last is made of 100 World Locks
   for (const d of Object.values(ITEMS)) { if (!never.has(d.name)) assert.ok(from.has(d.id), `no way to get ${d.name}`); if (!never.has(d.name)) assert.ok(uses(d.id).length, `${d.name} has no use`); }
   for (const id of Object.values(ORE)) assert.deepEqual([...from.get(id)], ['wilderness'], 'ore only comes from the ground');
+});
+
+test('sapphires are extremely rare, and no pickaxe is for sale', () => {
+  const near = tunnelPerGem(ORE.sapphire), far = tunnelPerGem(ORE.sapphire, 4);
+  assert.ok(near > 4000 && far < near && far > 3000, `${near} ${far}`);
+  for (const id of [ORE.opal, ORE.pinkDiamond]) assert.ok(tunnelPerGem(id) > near, ITEMS[id].name);
+  for (const d of Object.values(ITEMS)) if (d.kind === 'tool' && d.power > 1) assert.ok(!SHOP.some((s) => s.id === d.id), d.name);
+  const from = sources(); for (const id of [501, 502, 503, 504]) assert.deepEqual([...from.get(id)], [id < 503 ? 'crafting' : 'furnace'], 'pickaxes are only made');
+  assert.deepEqual([503, 504].map((id) => SMELTING.find((r) => r.output[0] === id).inputs.find(([i]) => i === ORE.sapphire)[1]), [3, 10]);
 });
 
 test('buying to recycle never pays', () => {
