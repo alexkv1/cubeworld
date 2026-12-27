@@ -5,7 +5,7 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 process.env.WORLDS_DIR ||= process.env.DATA_DIR ||= fs.mkdtempSync(path.join(os.tmpdir(), 'cw-balance-'));
 process.env.WORLD_SECRET ||= 'none'; // the same ore every time, or one tunnel says something else on every run
-const { ITEMS, SHOP, PACKS, FISH, TOKEN_SHOP, STARTER_INVENTORY, seedIdFor, seedGrowSeconds, EGG, MILK, OMELETTE, CAKE, POTION, MEDKIT, WORLD_LOCK, WORM, FIST, WRENCH } = await import('../shared/items.js');
+const { ITEMS, SHOP, PACKS, FISH, TOKEN_SHOP, STARTER_INVENTORY, seedIdFor, seedGrowSeconds, EGG, MILK, OMELETTE, CAKE, POTION, MEDKIT, WORLD_LOCK, WORM, FIST, WRENCH, hitsToBreak } = await import('../shared/items.js');
 const { getBlockDef, isOre, ORE, blockSpecial, isUnbreakable, CHICKEN, VENDING, WEATHER_NIGHT, COLLECTOR, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } = await import('../shared/blocks.js');
 const { CRAFTING, SMELTING, SPLICE_LIST } = await import('../shared/recipes.js');
 const { MOBS, stronger, attackPower, SWING_MS } = await import('../shared/mobs.js');
@@ -23,7 +23,7 @@ export function mining(depth, x0, power) { // digging a tunnel at one depth, eve
   const w = new OpenWorld(); let gems = 0, secs = 0, ore = 0, n = 0; const kinds = {};
   for (let x = x0; x < x0 + 1600; x++) { w.load(x >> 5, () => {}); for (const dy of [0, 1]) {
     const id = w.get(x, surfaceAt(x) + depth + dy); if (!id || isUnbreakable(id) || id === 15 || id === 17 || blockSpecial(id)) continue;
-    const d = getBlockDef(id); n++; secs += Math.ceil(d.hardness / power) * PACE.hit + PACE.step;
+    const d = getBlockDef(id); n++; secs += hitsToBreak(id, power) * PACE.hit + PACE.step;
     if (isOre(id)) { ore++; kinds[id] = (kinds[id] || 0) + 1; }
     gems += R.dropChance(id) * worth(id) + (d.growable ? R.SEED_CHANCE * worth(seedIdFor(id)) : 0) + (d.gems ? d.gems * 1.5 : R.GEM_CHANCE * 1.5);
   } }
