@@ -12,6 +12,7 @@
 #   5. if it doesn't come up healthy: puts the backup and the old version back
 main() {
   set -eu
+  umask 022 # the game runs as another user, and must be able to read its files
   cd "$(dirname "$0")/.."
   exec 9> .deploying; flock -n 9 || { [ "$auto" ] || echo "Another update is running." >&2; exit 0; }
   # Docker starts a game that ended, but not one that hangs.
@@ -31,7 +32,7 @@ main() {
   echo "New version: $(git log -1 --format='%h %s' "$new")"
 
   back() { git checkout -q --detach "$old"; docker tag cubicworld-game:previous cubicworld-game; version "$old"; }
-  version() { grep -v '^VERSION=' .env > .env.new || true; echo "VERSION=$(git rev-parse --short "$1")" >> .env.new; chmod 600 .env.new; mv .env.new .env; }
+  version() { rm -f .env.new; (umask 077; grep -v '^VERSION=' .env > .env.new) || true; echo "VERSION=$(git rev-parse --short "$1")" >> .env.new; chmod 600 .env.new; mv .env.new .env; }
   failed() { echo "$new" > .failed; echo "$1" >&2; exit 1; }
   git checkout -q --detach "$new" || failed "Files were changed on this server, so the new version can't be put in place. See: git status"
   if git diff --quiet "$old" "$new" -- server shared public deploy/Caddyfile Dockerfile package.json package-lock.json docker-compose.yml; then
