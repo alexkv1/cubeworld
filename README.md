@@ -128,6 +128,7 @@ world name.
 - **Chat, roles & moderation** — `player` / `mod` / `admin` with coloured name tags.
   Commands: `/help /who /gems /pay /warp /me /access` and staff tools
   `/kick /mute /ban /tp /bring /ghost /give /grant /setrole /resetpw /broadcast`.
+- **Teleport by distance** — admins can type `/tp right 100` (or `left`, `up`, `down`) to move that many blocks.
 - **Anti-cheat** — the server checks speed, jumps, walls and reach against the client's
   own physics, limits how fast anyone can act, and allows one session per account.
 
