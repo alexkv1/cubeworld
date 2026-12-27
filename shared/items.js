@@ -3,6 +3,7 @@
 import { BLOCKS, getBlockDef, blockHardness, isDiggable, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, DIAMOND_LOCK, SAPPHIRE, BLACK_OPAL, PINK_DIAMOND, SPIKES, DEATH_SPIKES, CHECKPOINT, PLATFORM, PORTAL, GATE,
   VENDING, DISPLAY, STORAGE, DONATION, MAILBOX, BULLETIN, DICE, MUSIC, JAMMER, PASSDOOR, CHICKEN, COW, GEMMACHINE,
   WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE, FURNACE } from './blocks.js';
+import { WANDS } from './wands.js';
 export { DIAMOND_LOCK };
 export const WORLD_LOCK = 38;
 
@@ -96,6 +97,9 @@ for (const [id, name, tile, rarity, info] of [
 reg({ id: MEDKIT, name: 'Medical Kit', kind: 'material', stack: 200, tile: 'mat_kit', rarity: 1, info: 'Used at a Clinic Bed, one per patient.' });
 use(POTION, 'Healing Potion', 'use_potion', 'heal', { hp: 50, rarity: 2, info: 'Drink it to get 50 health back.' });
 use(SLIME_CROWN, 'Slime Crown', 'use_crown', 'boss', { rarity: 4, info: 'Wakes the Slime King. Bring friends and a good sword!' });
+
+// --- event wands: handed out by mods and admins, and tied to whoever got them ---
+for (const { id, name, k, rarity, info, color } of WANDS) use(id, name, 'wand_' + k, 'wand', { rarity, color, bound: true, info: `${info} Hold it and click a player.` });
 
 // --- fishing: hold the rod, click water, click again when it bites ----------
 export const WORM = 811, LURE = 812;
@@ -344,7 +348,7 @@ export const SHOP_CAT = {};
 for (const s of SHOP) SHOP_CAT[s.id] = s.cat;
 
 // --- what may change hands -------------------------------------------------
-export function isTradeable(id) { const d = getItem(id); return !!d && d.kind !== 'fist' && d.kind !== 'pack' && id !== WRENCH; }
+export function isTradeable(id) { const d = getItem(id); return !!d && d.kind !== 'fist' && d.kind !== 'pack' && !d.bound && id !== WRENCH; }
 
 // --- token store: tokens come from daily quests and achievements ------------
 export const TOKEN_SHOP = [

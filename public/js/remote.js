@@ -2,6 +2,7 @@
 // each player is shown slightly in the past, gliding between two known
 // positions at the speed they really moved.
 import { drawCharacterCached } from '/js/avatar.js';
+import { drawEnchanted } from '/js/art/wands.js';
 
 const DELAY = 0.12;     // seconds behind the newest position; covers uneven arrival
 const GAP = 0.2;        // a longer silence means the player stood still
@@ -69,12 +70,13 @@ export class RemotePlayers {
     for (const e of seen) {
       const sx = (e.x - cam.x) * cam.TILE + cam.w / 2;
       const sy = (e.y - cam.y) * cam.TILE + cam.h / 2;
-      drawCharacterCached(ctx, sx, sy, cam.TILE, {
+      const draw = () => drawCharacterCached(ctx, sx, sy, cam.TILE, {
         facing: e.facing, walkPhase: e.walkPhase, moving: e.moving, punchT: e.punchT,
         cosmetics: e.cosmetics, ghost: e.ghost,
         punchAngle: e.punchAngle, punchDist: e.punchDist, air: e.airborne,
         fps: Math.min(pace, e.moving || e.airborne || e.punchT > 0 ? 15 : 8),
       }, e);
+      if (e.spell && !e.ghost) drawEnchanted(ctx, sx, sy, cam.TILE, e.spell, { facing: e.facing, air: e.airborne, moving: e.moving, res: Math.max(1, ctx.getTransform().a) }, draw); else draw();
     }
   }
 }

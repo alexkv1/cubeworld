@@ -61,6 +61,8 @@ const SOUNDS = {
   forge: () => { hiss(2400, 0.35, 0.4); tone('triangle', 1240, 1235, 0.4, 0.3, 0.1); tone('sine', 1870, 1865, 0.3, 0.14, 0.1); },
   coins: () => [1320, 1660, 1980].forEach((f, i) => tone('sine', f, f * 1.01, 0.1, 0.28, i * 0.05)),
   lock: () => { tone('square', 150, 110, 0.05, 0.3); tone('triangle', 520, 500, 0.12, 0.45, 0.07); },
+  zap: () => { tone('sine', 420, 1680, 0.18, 0.34); tone('triangle', 1260, 620, 0.2, 0.2, 0.05); },
+  freeze: () => { hiss(3600, 0.22, 0.5); [1980, 2640, 3300].forEach((f, i) => tone('sine', f, f * 0.98, 0.14, 0.14, i * 0.04)); },
   goal: () => [587, 740, 880].forEach((f, i) => tone('triangle', f, f * 1.005, 0.24, 0.35, i * 0.1)),
 };
 // Evens the sounds out, from measuring how loud each one is to the ear: quiet
@@ -68,7 +70,7 @@ const SOUNDS = {
 const LEVEL = {
   jump: 1.2, swing: 1.94, flap: 0.93, thud: 0.82, hit: 1.2, smack: 1.59, dice: 1.08, hurt: 1.88, place: 1.16,
   item: 1.11, gem: 1.0, pop: 1.06, splash: 1.02, bounce: 0.68, launch: 1.28, message: 1.27, bite: 1.63, lock: 1.18,
-  coins: 0.94, craft: 1.08, forge: 0.87, die: 1.29, goal: 0.99, level: 1.35, boom: 0.7, break: 0.87,
+  coins: 0.94, craft: 1.08, forge: 0.87, die: 1.29, goal: 0.99, level: 1.35, boom: 0.7, break: 0.87, zap: 0.95, freeze: 1,
 };
 const NOTE_LEVEL = [0.79, 2.22, 0.42, 0.84, 0.87];
 const NOTES = [ // one voice per instrument of a Music Note block

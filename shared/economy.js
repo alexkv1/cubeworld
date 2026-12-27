@@ -31,7 +31,7 @@ function worth(id, def) {
 
 export function recycleValue(id) {
   const def = getItem(id);
-  if (!def || def.kind === 'fist' || blockSpecial(id) === 'worldlock') return 0;
+  if (!def || def.kind === 'fist' || def.bound || blockSpecial(id) === 'worldlock') return 0;
   if (def.kind === 'fish') return def.gems; // fish can't be bought
   return Math.min(worth(id, def), Math.floor((cost[id] ?? Infinity) + 1e-9));
 }

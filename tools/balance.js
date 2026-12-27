@@ -97,7 +97,7 @@ export function sources() {
   for (const k in MOBS) for (const [id] of MOBS[k].loot) add(id, 'monsters');
   for (const id of [EGG, MILK]) add(id, 'animals'); for (const id of [POTION, OMELETTE, CAKE]) add(id, 'jobs');
   for (const [, list] of R.LOOT) for (const [id] of list) add(id, 'chests');
-  for (const d of Object.values(ITEMS)) if (d.use === 'gift' || (d.event && d.kind === 'cosmetic' && ![...SMELTING, ...CRAFTING].some((r) => r.output[0] === d.id))) add(d.id, 'events');
+  for (const d of Object.values(ITEMS)) if (d.use === 'gift' || d.use === 'wand' || (d.event && d.kind === 'cosmetic' && ![...SMELTING, ...CRAFTING].some((r) => r.output[0] === d.id))) add(d.id, 'events');
   const w = new OpenWorld(), seen = new Set();
   for (const x0 of [-9000, -4000, -1600, -600, 0, 600, 1600, 4000, 9000]) for (let x = x0; x < x0 + 1500; x += 32) { w.load(x >> 5, () => {}); for (let i = 0; i < 32; i++) for (let y = 0; y < 158; y++) for (const l of ['fg', 'bg']) seen.add(w.get((x & ~31) + i, y, l)); }
   for (let cx = 0; cx < 3000; cx++) for (const [x, y] of gemsIn(cx)) { w.load(cx, () => {}); seen.add(w.get(x, y)); } // too rare to lie in those few places

@@ -75,6 +75,10 @@ function launchFrom(mv, y, lift, airJump = true) {
 
 // A monster's hit throws a player up a little, even in mid-air.
 export function knock(mv, pos) { launchFrom(mv, pos[1], JUMP * 0.6, false); }
+// A Wind Wand throws them as high as a jump, and they can still use their wings.
+export function blow(mv, pos) { launchFrom(mv, pos[1], JUMP); }
+// Time passes for a frozen player, but nothing they report counts.
+export function idle(mv, ts, now) { mv.seen = now; if (Number.isFinite(ts)) mv.ts = ts; }
 
 // Same rule as LocalPlayer.solidAt.
 function blocked(world, x, y, rules) {
@@ -172,7 +176,8 @@ function noteCheckpoints(mv, world, pos) {
 
 // Decide whether `to` is a legal next position. `now` is a monotonic time in
 // seconds. Returns { ok: true } or { ok: false, why }.
-export function checkMove(mv, { world, from, to, ts, now, ghost, equipped, canPass, walls = [] }) {
+export function checkMove(mv, { world, from, to, ts, now, ghost, equipped, canPass, walls = [], pace = 1 }) {
+  // pace: how fast they may walk, 1 is normal
   // walls: areas this player is kept out of
   const rules = { canPass, walls };
   if (!Number.isFinite(to[0]) || !Number.isFinite(to[1])) return { ok: false, why: 'invalid' };
@@ -203,7 +208,7 @@ export function checkMove(mv, { world, from, to, ts, now, ghost, equipped, canPa
     return { ok: true };
   }
 
-  const leftX = mv.slackX + WALK * dt - dx;
+  const leftX = mv.slackX + WALK * pace * dt - dx;
   const leftDown = mv.slackDown + FALL * dt - Math.max(0, dy);
   const leftUp = mv.slackUp + RISE * dt - Math.max(0, -dy);
   if (leftX < 0 || leftDown < 0 || leftUp < 0) return { ok: false, why: 'speed' };
