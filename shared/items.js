@@ -99,8 +99,8 @@ reg({ id: MEDKIT, name: 'Medical Kit', kind: 'material', stack: 200, tile: 'mat_
 use(POTION, 'Healing Potion', 'use_potion', 'heal', { hp: 50, rarity: 2, info: 'Drink it to get 50 health back.' });
 use(SLIME_CROWN, 'Slime Crown', 'use_crown', 'boss', { rarity: 4, info: 'Wakes the Slime King. Bring friends and a good sword!' });
 
-// --- event wands: handed out by mods and admins, and tied to whoever got them ---
-for (const { id, name, k, rarity, info, color } of WANDS) use(id, name, 'wand_' + k, 'wand', { rarity, color, bound: true, info: `${info} Hold it and click a player.` });
+// --- wands: mods and admins hand them out, and players can pass them on ---
+for (const { id, name, k, rarity, info, color, area } of WANDS) use(id, name, 'wand_' + k, 'wand', { rarity, color, info: `${info} Hold it and click ${area ? 'the place' : 'a player'}. Each use takes one.` });
 
 // --- fishing: hold the rod, click water, click again when it bites ----------
 export const WORM = 811, LURE = 812;
@@ -352,7 +352,7 @@ export const SHOP_CAT = {};
 for (const s of SHOP) SHOP_CAT[s.id] = s.cat;
 
 // --- what may change hands -------------------------------------------------
-export function isTradeable(id) { const d = getItem(id); return !!d && d.kind !== 'fist' && d.kind !== 'pack' && !d.bound && id !== WRENCH; }
+export function isTradeable(id) { const d = getItem(id); return !!d && d.kind !== 'fist' && d.kind !== 'pack' && id !== WRENCH; }
 
 // What admins can take from their item menu: all but the Fist and the Wrench, which everyone always has.
 export function canTake(id) { const d = getItem(id); return !!d && d.kind !== 'fist' && id !== WRENCH; }

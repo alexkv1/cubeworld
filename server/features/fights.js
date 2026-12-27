@@ -46,6 +46,13 @@ export function makeFights(g) {
     if (news) g.say(ws, '⚔ You joined the fighting, so other players can hit you too now.');
   }
 
+  // For shots and lightning: does it hurt `to`? Tells the attacker why not, and makes them one if so.
+  function mayHit(by, to, now) {
+    const no = refuse(by, to, now); if (no === '') return false;
+    if (peace(by) || peace(to)) { tell(by, no); return false; }
+    attacks(by, now); if (no) tell(by, no); return !no;
+  }
+
   // Is it time for the next swing or shot? Counts it if so. A slow weapon can't be
   // swapped for a quick one to get around its wait.
   function ready(ws, every, now) {
@@ -114,9 +121,7 @@ export function makeFights(g) {
       for (const c of people) {
         const [px, py] = c.player.pos; if (c === s.by || Math.abs(px - s.x) > HALF_W + size || s.y > py + size || s.y < py - BODY_H - size) continue;
         if (battling(s.by) && battling(c)) { end(room, s, 2); return g.games.hurt(s.by, c); }
-        const no = refuse(s.by, c, now); if (no === '') continue;     // passes through
-        if (peace(s.by) || peace(c)) { tell(s.by, no); continue; }
-        attacks(s.by, now); if (no) { tell(s.by, no); continue; }
+        if (!mayHit(s.by, c, now)) continue;     // passes through
         end(room, s, 2); return hurt(s.by, c, s.weapon, s.weapon.damage, push, now, s.x - Math.sign(s.vx));
       }
     }
@@ -124,5 +129,5 @@ export function makeFights(g) {
   function tick(now) {
     for (const room of g.rooms.values()) if (room.shots) for (const s of [...room.shots.values()]) if (room.shots.has(s.id)) advance(room, s, now, room.nearby(s.x));
   }
-  return { strike, shoot, tick, ready, peace };
+  return { strike, shoot, tick, ready, peace, refuse, attacks, mayHit, hurt };
 }
