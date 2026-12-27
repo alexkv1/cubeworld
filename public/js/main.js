@@ -22,6 +22,7 @@ import { Net, savedSession } from '/js/net.js';
 import { HUD } from '/js/ui.js';
 import { Features } from '/js/features.js';
 import { isGuest } from '/shared/guests.js';
+import { STOPS } from '/shared/wands.js';
 import { hitsToBreak, getItem, isSeedId, FIST, WRENCH } from '/shared/items.js';
 import { getBlockDef, isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
 import { allowedAt, barredFrom, wallsFor, inside, lockArea, lockInWay, nearDoor } from '/shared/access.js';
@@ -392,8 +393,12 @@ class Game {
     return null;
   }
 
+  // Where the pointer is, in tiles.
+  pointed() { const cam = this.cam; return [cam.x + (this.mouse.x - cam.w / 2) / TILE, cam.y + (this.mouse.y - cam.h / 2) / TILE]; }
+  // Is this kind of message pointless now, because of a spell? The server refuses it.
+  spellStops(type) { return !this.player.ghost && !!STOPS[this.player.spell]?.has(type); }
   onPrimary() {
-    if (!this.aim) return;
+    if (!this.aim || this.spellStops('break')) return; // frozen
     // Wrench: set up the block or player you're pointing at
     const heldDef = getItem(this.hud.getHeld());
     if (heldDef && heldDef.util === 'wrench') {
@@ -406,6 +411,11 @@ class Game {
     const mode = this.downMode = this.heldMode();
     if (mode === 'fist' && this.aim.inReach && !this.player.ghost && blockSpecial(this.world.get(this.aim.tx, this.aim.ty, 'fg')) === 'maindoor') {
       this.net.send({ t: 'break', x: this.aim.tx, y: this.aim.ty, layer: 'fg' }); this.leaveWorld(); return;
+    }
+    if (this.spellStops('hit')) return;
+    if (heldDef && heldDef.use === 'wand') {
+      const at = this.pointed(), id = this.features.spells.target(...at, heldDef.id);
+      this.net.send({ t: 'use', item: heldDef.id, player: id }); this.player.punch(Math.atan2(at[1] - this.player.eyeY(), at[0] - this.player.x), 0.9); return;
     }
     if (mode === 'fist') {
       if (this.swingAtMonster()) { this.leftDown = true; return; } // hold to keep swinging
@@ -427,6 +437,7 @@ class Game {
   updatePrimary(dt) {
     if (this.tap && performance.now() - this.tap.at > TAP_KEPT) this.tap = null;
     if (!this.leftDown && !this.tap) return;
+    if (this.spellStops('hit')) { this.stopPrimary(); return; }
     const mode = this.heldMode();
     if (mode !== this.downMode) { this.stopPrimary(); return; } // placed the last one: don't start punching it
     if (mode === 'fist') { if (this.leftDown && this.swingAtMonster()) this.breakKey = null; else this.updateBreaking(dt); return; }
@@ -538,7 +549,7 @@ class Game {
         this.player.onInteract = (x, y) => this.net.send({ t: 'interact', x, y });
         this.player.onCheckpoint = () => this.hud.addSystem('Checkpoint set.');
         this.remotes.setOwner(m.world.owner);
-        this.features.enter(m.world);
+        this.features.enter(m.world); for (const p of m.players) this.features.spells.met(p);
         this.hud.enterGame(m.fresh);
         this.inGame = true;
         if (m.resumed) this.hud.toast('Welcome back! You’re where you left off.');
@@ -549,7 +560,7 @@ class Game {
         this.world.addColumn(m); this.locks.push(...m.locks);
         for (const d of m.drops) this.entities.addDrop(d);
         for (const tr of m.trees) this.entities.addTree(tr);
-        for (const p of m.players) this.remotes.add(p);
+        for (const p of m.players) { this.remotes.add(p); this.features.spells.met(p); }
         for (const k in m.tiles) { const [x, y] = k.split(',').map(Number); this.features.setTile(x, y, m.tiles[k]); }
         for (const mob of m.mobs) this.features.onMessage({ t: 'mob', ...mob });
         break;
@@ -562,7 +573,7 @@ class Game {
         break;
       }
       case 'pop': this.population = m.n; this.hud.setPopulation(m.n); break;
-      case 'join': if (this.world.columns) { this.remotes.add(m); break; } if (m.id !== this.myId) { this.remotes.add(m); this.population++; this.hud.setPopulation(this.population); } break;
+      case 'join': if (this.world.columns) { this.remotes.add(m); this.features.spells.met(m); break; } if (m.id !== this.myId) { this.remotes.add(m); this.features.spells.met(m); this.population++; this.hud.setPopulation(this.population); } break;
       case 'leave': this.remotes.remove(m.id); if (this.world.columns) break; this.population = Math.max(1, this.population - 1); this.hud.setPopulation(this.population); break;
       case 'moves':
         for (const [id, x, y, facing, punch, pa, pd] of m.p) if (id !== this.myId) this.remotes.move(id, [x, y], facing, punch ? { punch, pa, pd } : null);
@@ -848,6 +859,7 @@ class Game {
   }
   drawAim(ctx, cam) {
     if (!this.aim || this.mouse.x < 0 || (document.body.classList.contains('touch') && this.pointer === undefined)) return; // a lifted finger aims at nothing
+    if (getItem(this.hud.getHeld())?.use === 'wand' && this.features.spells.drawTarget(ctx, cam, ...this.pointed(), this.hud.getHeld())) return;
     const sx = (this.aim.tx - cam.x) * TILE + cam.w / 2;
     const sy = (this.aim.ty - cam.y) * TILE + cam.h / 2;
     let ok = this.aim.inReach && !(this.isSafe(this.aim.tx, this.aim.ty) && blockSpecial(this.world.get(this.aim.tx, this.aim.ty)) !== 'maindoor' && this.heldMode() !== 'use');

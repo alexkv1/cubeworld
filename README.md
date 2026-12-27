@@ -123,11 +123,15 @@ world name.
 - **Pets** — ten companions that follow you, each with a small perk. The Pet Egg holds one.
 - **Seasonal events** — five a year (`shared/events.js`). Gifts land near active players;
   opening enough of them earns tokens, a hat and a pet. `/event` shows your progress.
+- **Event wands** — ten wands that work on other players, one charge at a time: freeze, fire, curse, snail,
+  slime, shrink, wind, swap, lightning and heart (`shared/wands.js`). Only mods and admins hand them out, with
+  `/wand`, the Event menu or a player's card, and can collect them again (`/wand take all`). They can't be bought,
+  traded, dropped or sold, and don't work in the lobby. The server decides every effect and keeps players to it.
 - **More blocks and items** — mannequins, the Item Magnet and world makeovers.
 - **Coloured chat** — a backtick and a digit, such as `` `4 `` for red. `` `0 `` goes back.
 - **Chat, roles & moderation** — `player` / `mod` / `admin` with coloured name tags.
   Commands: `/help /who /gems /pay /warp /me /access` and staff tools
-  `/kick /mute /ban /tp /bring /ghost /give /grant /setrole /resetpw /broadcast`.
+  `/kick /mute /ban /tp /bring /ghost /wand /give /grant /setrole /resetpw /broadcast`.
 - **Teleport by distance** — admins can type `/tp right 100` (or `left`, `up`, `down`) to move that many blocks.
 - **Anti-cheat** — the server checks speed, jumps, walls and reach against the client's
   own physics, limits how fast anyone can act, and allows one session per account.
