@@ -1,9 +1,10 @@
 // Things to read in the world: the big boards of the lobby, painted over the
 // wall, and the text of a sign, which pops up over it while you stand there.
-import { itemIconCanvas } from '/js/textures.js';
+import { itemIconCanvas, drawDrop } from '/js/textures.js';
 import { calm } from '/js/settings.js';
 import { eventOn } from '/shared/events.js';
 import { rarityInfo } from '/shared/items.js';
+import { drawCharacterCached, drawOwner } from '/js/avatar.js';
 
 const FONT = 'Nunito, system-ui, sans-serif';
 // rim, its light and dark side, face from top to bottom, title bar, title, text
@@ -55,19 +56,41 @@ function paint(b, T, res, fill) {
   return c;
 }
 
-// A display case: the item behind glass under a lamp, how rare it is, and how to get it.
-// The item itself is drawn by Boards.draw, so that it can float.
-const ITEM = 2.1; // its size in tiles
+// A display case: the item lies in it as it does when somebody drops it, behind glass
+// that shows the wall. Below that, how rare it is and how to get it.
+// Boards.draw adds the item, which floats, and then the front of the glass.
+const ITEM = 1.42; // its size in tiles
 function cabinet(q, b, c, { w, h, k, e, T, L, top, down }) {
   const x = e + 5 * k, y = top + 5 * k, gw = w - 2 * x, gh = 2.2 * T, { name, color } = rarityInfo(b.rarity || 1);
-  q.save(); q.beginPath(); q.roundRect(x, y, gw, gh, 6 * k); q.fillStyle = down(y, y + gh, ['#23344e', '#0e1626']); q.fill(); q.clip();
-  const g = q.createRadialGradient(w / 2, y + gh * 0.5, 2, w / 2, y + gh * 0.5, gw * 0.55); g.addColorStop(0, `${color}b0`); g.addColorStop(1, `${color}00`); q.fillStyle = g; q.fillRect(x, y, gw, gh);
-  q.fillStyle = 'rgba(255,244,200,0.2)'; q.beginPath(); q.moveTo(w / 2 - 9 * k, y); q.lineTo(w / 2 + 9 * k, y); q.lineTo(w / 2 + gw * 0.4, y + gh); q.lineTo(w / 2 - gw * 0.4, y + gh); q.fill();
-  q.fillStyle = L.lo; q.beginPath(); q.ellipse(w / 2, y + gh, gw * 0.34, 9 * k, 0, 0, 7); q.fill(); q.fillStyle = L.rim; q.beginPath(); q.ellipse(w / 2, y + gh + 1.5 * k, gw * 0.31, 7.5 * k, 0, 0, 7); q.fill();
-  q.restore(); q.beginPath(); q.roundRect(x, y, gw, gh, 6 * k); q.strokeStyle = L.lo; q.lineWidth = 3 * k; q.stroke(); q.strokeStyle = L.hi; q.lineWidth = 1.2 * k; q.stroke();
-  c.item = [w / 2, y + gh * 0.5]; c.glass = [x, y, gw, gh];
+  q.save(); q.beginPath(); q.roundRect(x, y, gw, gh, 6 * k); q.clip(); q.globalCompositeOperation = 'destination-out'; q.fillStyle = '#000'; q.fillRect(x, y, gw, gh); q.globalCompositeOperation = 'source-over';
+  q.fillStyle = down(y, y + gh, ['rgba(150,215,255,0.3)', 'rgba(70,130,190,0.42)']); q.fillRect(x, y, gw, gh);
+  const g = q.createRadialGradient(w / 2, y + gh * 0.45, 2, w / 2, y + gh * 0.45, gw * 0.5); g.addColorStop(0, 'rgba(255,250,220,0.85)'); g.addColorStop(1, 'rgba(255,250,220,0)'); q.fillStyle = g; q.fillRect(x, y, gw, gh);
+  q.fillStyle = L.lo; q.beginPath(); q.ellipse(w / 2, y + gh, gw * 0.4, 11 * k, 0, 0, 7); q.fill(); q.fillStyle = L.arrow[0]; q.beginPath(); q.ellipse(w / 2, y + gh + 1.5 * k, gw * 0.375, 9.5 * k, 0, 0, 7); q.fill(); // a velvet cushion
+  q.restore(); q.beginPath(); q.roundRect(x, y, gw, gh, 6 * k); q.strokeStyle = L.lo; q.lineWidth = 3 * k; q.stroke(); q.strokeStyle = '#d8f2ff'; q.lineWidth = 1.4 * k; q.stroke();
+  c.item = [w / 2, y + gh * 0.45]; c.glass = [x, y, gw, gh]; c.accent = color;
   const py = y + gh + 6 * k, ph = 17 * k; q.font = `900 ${12 * k}px ${FONT}`; const pw = q.measureText(name).width + 20 * k; q.beginPath(); q.roundRect((w - pw) / 2, py, pw, ph, ph / 2); q.fillStyle = '#1b2438'; q.fill(); q.fillStyle = color; q.fillText(name, w / 2, py + ph * 0.74);
   const ty = py + ph + 3 * k, th = h - e - ty - 3 * k; q.fillStyle = L.text; write(q, fit(q, b.how, w - 2 * e - 10 * k, th, 15.5 * k, 10), w / 2, ty, th); return c;
+}
+
+// What a lock does, played over the real blocks of a small base: you build inside its
+// square, and somebody else tries to break it. x, y: the top left corner on the screen.
+const PLAY = 9, looks = [{}, {}];
+function playLock(ctx, b, x, y, T, res) {
+  const t = calm.matches ? 5 : (performance.now() / 1000) % PLAY, w = b.w * T, h = b.h * T, floor = y + h, hitting = t > 4 && t < 7, punchT = hitting ? 1 - ((t - 4) * 2) % 1 : 0;
+  ctx.save(); const rgb = hitting ? '255,96,80' : '88,226,120';
+  ctx.fillStyle = `rgba(${rgb},0.12)`; ctx.fillRect(x, y, w, h); ctx.strokeStyle = `rgba(${rgb},0.75)`; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let i = 1; i < b.w; i++) { ctx.moveTo(x + i * T, y); ctx.lineTo(x + i * T, floor); ctx.moveTo(x, y + i * T); ctx.lineTo(x + w, y + i * T); } ctx.stroke();
+  ctx.strokeStyle = `rgb(${rgb})`; ctx.lineWidth = 3; ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+  const built = Math.max(0, Math.min(1, (t - 1.2) * 5)) * Math.max(0, Math.min(1, (PLAY - t) * 4)), s = T * built; // your new block
+  if (built) ctx.drawImage(itemIconCanvas(9, Math.round(T * res)), x + 4.5 * T - s / 2, floor - T / 2 - s / 2, s, s);
+  const person = (i, name, px, facing, moving, punch, cosmetics) => drawCharacterCached(ctx, x + px * T, floor, T, { name, facing, moving, walkPhase: t * 3, punchT: punch, punchAngle: punch ? (facing < 0 ? Math.PI : 0) : null, punchDist: 1, cosmetics, res }, looks[i]);
+  person(0, 'Mia', 3, 1, false, t > 0.8 && t < 1.3 ? (1.3 - t) * 2 : 0, { hat: 601 });
+  const far = t < 3 ? 8 : t < 4 ? 8 - (t - 3) * 2.3 : t < 7.2 ? 5.7 : Math.min(8, 5.7 + (t - 7.2) * 2.3), seen = Math.max(0, Math.min(1, (8 - far) * 2));
+  if (seen) { ctx.globalAlpha = seen; person(1, 'Rex', far, t < 7.2 ? -1 : 1, (t > 3 && t < 4) || t > 7.2, punchT, { hat: 607 }); ctx.globalAlpha = 1; }
+  const say = (text, cx, cy, color) => { ctx.font = `800 13px ${FONT}`; ctx.textAlign = 'center'; const tw = ctx.measureText(text).width + 18; ctx.beginPath(); ctx.roundRect(cx - tw / 2, cy - 12, tw, 23, 9); ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = 'rgba(12,20,40,0.7)'; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillText(text, cx, cy + 4.5); };
+  if (t > 1.2 && t < 3.6) say('You can build', x + 3.2 * T, floor - 1.75 * T, '#2f9a4a');
+  if (hitting) { ctx.strokeStyle = `rgba(255,255,255,${punchT})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x + w, floor - T * 1.2); ctx.lineTo(x + w, floor); ctx.stroke(); say('Others can’t', x + 6.4 * T, floor - 2.1 * T, '#c8323c'); }
+  ctx.restore(); drawOwner(ctx, x, y, b.title, '#7CFC6B', false);
 }
 
 // The text of a sign on a small plank, with a tip that points down at it.
@@ -86,13 +109,16 @@ export class Boards {
     const T = cam.TILE, event = eventOn(Date.now()), fonts = document.fonts?.status === 'loaded' || !document.fonts;
     const fill = (t) => t.replace('{online}', online === 1 ? 'You are the first one here' : `${online} players are here`).replace('{event}', event ? `${event.name} is on: open the gifts that land near you` : 'No event today. Five come every year');
     for (const b of world.boards) {
-      const x = Math.round(((b.x - cam.x) * T + cam.w / 2) * res) / res, y = Math.round(((b.y - cam.y) * T + cam.h / 2) * res) / res; if (x > cam.w || y > cam.h || x + b.w * T < 0 || y + b.h * T < 0) continue;
+      const x = Math.round(((b.x - cam.x) * T + cam.w / 2) * res) / res, y = Math.round(((b.y - cam.y) * T + cam.h / 2) * res) / res; if (x > cam.w || y > cam.h || x + (b.w + (b.kind === 'lock' ? 4 : 0)) * T < 0 || y + b.h * T < 0) continue;
+      if (b.kind === 'lock') { playLock(ctx, b, x, y, T, res); continue; }
       const key = `${T}|${res}|${fonts}|${b.lines ? b.lines.map((l) => fill(l[1])).join() : ''}`; let m = this.made.get(b); if (!m || m.key !== key) this.made.set(b, m = { key, canvas: paint(b, T, res, fill) });
       ctx.drawImage(m.canvas, x, y, b.w * T, b.h * T);
-      if (b.item && m.canvas.item) {
-        const s = ITEM * T, [ix, iy] = m.canvas.item, [gx, gy, gw, gh] = m.canvas.glass, bob = calm.matches ? 0 : Math.sin(performance.now() / 900 + b.x) * T * 0.05; m.icon ||= itemIconCanvas(b.item, Math.round(s * res));
-        ctx.drawImage(m.icon, x + ix - s / 2, y + iy - s / 2 + bob, s, s);
-        ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = T * 0.09; ctx.beginPath(); ctx.moveTo(x + gx + gw * 0.06, y + gy + gh * 0.5); ctx.lineTo(x + gx + gw * 0.2, y + gy + gh * 0.12); ctx.moveTo(x + gx + gw * 0.07, y + gy + gh * 0.72); ctx.lineTo(x + gx + gw * 0.28, y + gy + gh * 0.12); ctx.stroke(); // light on the glass
+      if (m.canvas.item) {
+        const [ix, iy] = m.canvas.item, [gx, gy, gw, gh] = m.canvas.glass, bob = calm.matches ? 0 : Math.sin(performance.now() / 1000 * 3 + b.x) * 0.07 * T; // like a drop on the ground
+        drawDrop(ctx, x + ix, y + iy + bob, Math.round(ITEM * T), b.item, m.canvas.accent);
+        ctx.save(); ctx.beginPath(); ctx.roundRect(x + gx, y + gy, gw, gh, T * 0.13); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,0.26)'; // light on the glass, in front of it
+        for (const [from, wide] of [[0.1, 0.13], [0.29, 0.05], [0.82, 0.08]]) { const l = x + gx + gw * from; ctx.beginPath(); ctx.moveTo(l + gh * 0.4, y + gy); ctx.lineTo(l + gh * 0.4 + gw * wide, y + gy); ctx.lineTo(l + gw * wide - gh * 0.1, y + gy + gh); ctx.lineTo(l - gh * 0.1, y + gy + gh); ctx.fill(); }
+        ctx.restore();
       }
     }
   }

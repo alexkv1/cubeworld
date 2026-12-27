@@ -1,7 +1,7 @@
 // What the lobby tells people: its boards, and the signs and arrows to walk on.
 // Icons are item ids. The browser fills in {online} and {event} (public/js/boards.js).
 import { ORE, FURNACE, SMALL_LOCK, BIG_LOCK, HUGE_LOCK, VENDING, TREASURE, PORTAL, MAIN_DOOR, DOOR, GLOW_SHROOM } from '../../shared/blocks.js';
-import { FIST, WRENCH, WORLD_LOCK } from '../../shared/items.js';
+import { FIST, WRENCH, WORLD_LOCK, SHOP_PRICE } from '../../shared/items.js';
 
 export const WELCOME = { kind: 'way', title: 'Welcome to CubicWorld!', left: 'Walk left', right: 'Walk right', text: 'You can’t build in the lobby. Walk 60 blocks left or right, then dig and build!' };
 // Upstairs, and in the cellar.
@@ -15,7 +15,7 @@ export const RIGHT = [
   { title: 'Craft and smelt', lines: [[5, '1 Wood Log makes 4 Planks'], [501, '4 Planks make a Wood Pickaxe'], [FURNACE, '20 Stone and 5 Coal Ore make a Furnace']],
     sign: 'Make a Wood Pickaxe first. It breaks blocks twice as fast as your Fist.' },
   { title: 'Lock your base', lines: [[SMALL_LOCK, 'Small Lock: 5 × 5 blocks'], [BIG_LOCK, 'Big Lock: 11 × 11 blocks'], [HUGE_LOCK, 'Huge Lock: 21 × 21 blocks']],
-    sign: 'A lock keeps others from changing your base. It has to stand at least 10 blocks outside the lobby.' },
+    sign: 'A lock keeps others from changing your base. Upstairs, beside the lounge, you can see one at work.', plainSign: 'A lock keeps others from changing your base. It has to stand at least 10 blocks outside the lobby.' },
   { title: 'Explore', lines: [[TREASURE, 'Ruins and caves hide chests'], [ORE.ruby, 'Further out, ore gets better'], [GLOW_SHROOM, 'Monsters live in the caves']],
     sign: 'Slimes come out at night. A room with a wall built behind it is safe.' },
 ];
@@ -31,6 +31,10 @@ export const LEFT = [
 ];
 export const toGo = (left) => `${left} ${left === 1 ? 'block' : 'blocks'} to go. Then you can dig and build!`;
 export const NEAR_DOOR = ['New here? Follow the arrows. The boards on the way tell you how everything works.', 'This is the lobby. It stays as it is, so everyone finds the way out.'];
+// Beside the lounge: how a lock works, with one to look at.
+export const LOCK_HOW = { title: 'How a lock works', lines: [[SMALL_LOCK, 'Place it in the middle of your base'], [6, 'Only you can build and break in the square around it'], [WRENCH, 'Use the Wrench on it to add friends or keep monsters out']] };
+export const LOCK_SIZES = { title: 'Pick your lock', lines: [[SMALL_LOCK, '5 × 5'], [BIG_LOCK, '11 × 11'], [HUGE_LOCK, '21 × 21']].map(([id, size]) => [id, `${size} blocks, ${SHOP_PRICE[id]} gems`]) };
+export const TO_LOCK = 'This way: see how a lock protects your base.', LOCK_WHERE = 'Buy a lock in the Store. You need an account, and it has to stand at least 10 blocks outside the lobby.', DROP = 'Drop down here to go on to the wilderness.';
 export const floorAbove = (name) => `One floor up: ${name}. Jump up through the planks.`;
 export const TOP = 'This is the top floor. Hold down on the planks to go back down.';
 export const UP = 'Up here: what is going on right now, and floors full of rare items.', DOWN = 'Down here: the ore museum. Hold down on the hatch to drop in.', MUSEUM = 'You are walking on real ore. The best of it lies deep.';

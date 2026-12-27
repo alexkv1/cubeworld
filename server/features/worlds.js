@@ -134,7 +134,7 @@ export function makeWorlds(g) {
   }
   function areaLock(ws, x, y) {
     const room = ws.roomRef, L = room.world.locks.find((l) => l.x === x && l.y === y), me = ws.profile.name;
-    if (!L) return;
+    if (!L) return g.say(ws, 'This lock is only here to look at. Yours is set up right here, with the Wrench.');
     if (L.owner !== me && !g.isStaff(ws.profile)) return lockInfo(ws, 'Area lock', L.owner, !!L.isPublic, (L.access || []).includes(me));
     L.access ||= [];
     g.dialogs.open(ws, { key: 'arealock', title: 'Edit area lock', icon: 'lock', rows: [

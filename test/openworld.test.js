@@ -106,6 +106,15 @@ test('the lobby, 60 blocks around the Main Door in every direction, can’t be c
   for (const [x, ok] of [[72, false], [73, true]]) { const q = await settler(`Edge${x}`, x - 2, { [SMALL_LOCK]: 1 }); assert.equal(placed(await place(q, x, g(x) - 1, SMALL_LOCK), SMALL_LOCK), ok, String(x)); await q.close(); }
 });
 
+test('the example lock in the lobby can’t be broken or used, and has no owner', async () => {
+  const p = await settler('Curious', 22); await p.close();
+  const f = profileFile('Curious'), saved = JSON.parse(fs.readFileSync(f)); saved.openAt = [21.5, 42.999]; fs.writeFileSync(f, JSON.stringify(saved));
+  const c = await Player.join(server, 'Curious', 'OPENWORLD'); assert.equal(c.at(22, 40), SMALL_LOCK);
+  const from = c.log.length; for (let i = 0; i < 12; i++) { c.send({ t: 'hit', x: 22, y: 40, layer: 'fg' }); await sleep(150); }
+  await system(c, from, /lobby can’t be changed/); assert.equal(c.at(22, 40), SMALL_LOCK); assert.ok(!c.log.slice(from).some((m) => m.t === 'crack'));
+  const at = c.log.length; c.send({ t: 'wrench', x: 22, y: 40 }); await system(c, at, /only here to look at/); await c.close();
+});
+
 test('staff own the lobby: they build it, set it up and close its doors', async () => {
   const GATE = 144, y = groundAt(10) - 1, s = await settler('Mason', 10, { 6: 5, [STORAGE]: 1, 40: 1, [GATE]: 1, [SMALL_LOCK]: 1 });
   await s.chat(`/admin ${ADMIN}`); await s.quiet(100);
@@ -157,15 +166,16 @@ test('every look of the lobby is complete: signs to walk on, boards that fit, an
   const { lobby, LOOKS, roadAt, REACH, floorRow } = await import('../server/lobby/index.js'), { FLOORS } = await import('../server/lobby/exhibits.js'), { getItem } = await import('../shared/items.js'), { LocalPlayer } = await import('../public/js/player.js'), { blockSpecial, isOneWay } = await import('../shared/blocks.js');
   for (const name of Object.keys(LOOKS)) {
     const { tiles, signs, boards } = lobby(name), get = (x, y, l = 'fg') => tiles.get(`${x},${y}`)?.[l === 'bg' ? 1 : 0] ?? (y >= roadAt(Math.max(-REACH, Math.min(REACH, x))) ? 3 : 0);
-    const shown = boards.filter((b) => b.kind === 'case'); assert.equal(boards.length - shown.length, 12); assert.equal(shown.length, LOOKS[name].floors ? 12 : 0);
+    const shown = boards.filter((b) => b.kind === 'case'); assert.equal(boards.length - shown.length, LOOKS[name].floors ? 15 : 12); assert.equal(shown.length, LOOKS[name].floors ? 12 : 0);
     for (const c of shown) assert.ok(getItem(c.item) && c.rarity >= 5 && c.how.length <= 110 && !/undefined|NaN|Infinity/.test(c.how), `${c.title}: ${c.how}`);
     for (const [k, text] of Object.entries(signs)) { const [x, y] = k.split(',').map(Number); assert.equal(blockSpecial(get(x, y)), 'sign', `${name} ${k}`); assert.ok(text && text.length <= 140); assert.ok(isSolid(get(x, y + 1)) || isOneWay(get(x, y + 1)), `${name} ${k} floats`); }
-    for (const b of boards) for (let x = b.x; x < b.x + b.w; x++) for (let y = Math.floor(b.y); y < b.y + b.h; y++) assert.ok(!get(x, y), `${name}: something stands before ${b.title}`);
+    for (const b of boards) if (b.kind !== 'lock') for (let x = b.x; x < b.x + b.w; x++) for (let y = Math.floor(b.y); y < b.y + b.h; y++) assert.ok(!get(x, y), `${name}: something stands before ${b.title}`);
     const world = { w: 1e6, minX: -1e6, maxX: 1e6, h: 160, has: () => true, get, doorAt: () => null }, p = new LocalPlayer(world), run = (n, keys, until) => { for (let i = 0; i < n * 120; i++) { if (i % 20 === 0 && keys.jumpHeld) p.onJump(); p.update(1 / 120, keys); if (p.onGround && until()) return true; } return false; };
     p.canPass = () => false;
     for (const way of [1, -1]) { p.teleport([0.5, 51.999]); assert.ok(run(25, { left: way < 0, right: way > 0, jumpHeld: true }, () => Math.abs(p.x) > 60), `${name}: stuck at ${p.x}`); }
     p.teleport([9, 51.999]); assert.ok(run(6, { jumpHeld: true }, () => p.y < 43.1), `${name}: no way up`);
     if (LOOKS[name].floors) for (const [i] of FLOORS.entries()) { const y = floorRow(i); assert.ok(run(6, { jumpHeld: true }, () => p.y < y + 0.1), `${name}: no way up to floor ${i}`); }
+    if (LOOKS[name].floors) { p.teleport([9, 42.999]); assert.ok(run(20, { right: true, jumpHeld: false }, () => p.x > 34 && p.y > 48.9), `${name}: no way past the lock and down to the road: ${p.x} ${p.y}`); p.teleport([9, floorRow(2) - 0.001]); }
     if (LOOKS[name].floors) assert.ok(run(20, { down: true, jumpHeld: false }, () => p.y > 51.9), `${name}: no way down from the top floor`);
     p.teleport([-8, 51.999]); assert.ok(run(4, { down: true, jumpHeld: false }, () => p.y > 57.9), `${name}: no way down`); assert.ok(run(6, { jumpHeld: true }, () => p.y < 52.1), `${name}: no way back up`);
   }

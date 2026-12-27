@@ -468,7 +468,7 @@ function canBreakAt(ws, x, y, layer, cur) {
     if (L && L.owner !== ws.profile.name && !isStaff(ws.profile)) return { ok: false, msg: `Only ${L.owner} can remove this lock.` };
     const full = w.open && L && features.bases.full(w, L);
     if (full) return { ok: false, msg: full };
-    return { ok: true };
+    if (L) return { ok: true }; // one without an owner, such as the example in the lobby, is a block like any other
   }
   if (!canBuildAt(ws, x, y) && !(ownInLobby(ws, x, y) && w.isBuilt(x, y, layer))) return { ok: false, msg: lockedText(ws, x, y) };
   const full = layer === 'fg' && features.holds(w, x, y);
