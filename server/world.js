@@ -49,6 +49,8 @@ export class World {
     this.spawn = this.findSpawn();
   }
 
+  signText(k) { return this.signs[k] || ''; }
+
   generate() {
     const seed = hashStringToSeed(this.name);
     const rng = mulberry32(seed ^ 0x9e3779b9);

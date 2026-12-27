@@ -299,8 +299,12 @@ export class Features {
     const c = this._glow ||= document.createElement('canvas'), W = Math.ceil(cam.w / DIM), H = Math.ceil(cam.h / DIM); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
     const ctx = c.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H); ctx.setTransform(1 / DIM, 0, 0, 1 / DIM, 0, 0); ctx.globalCompositeOperation = 'lighter';
     const T = cam.TILE, { world, player, remotes } = this.game, spot = (x, y, r, color = '#ffcb78') => { const sx = (x - cam.x) * T + cam.w / 2, sy = (y - cam.y) * T + cam.h / 2; r *= T; if (sx > -r && sy > -r && sx < cam.w + r && sy < cam.h + r) { ctx.drawImage(this.lightOf(color), sx - r, sy - r, r * 2, r * 2); any = true; } };
-    let n = 0, any = false;
-    for (const [x, y] of world.lights()) { if (n++ > 90) break; const fg = world.get(x, y), id = getBlockDef(fg)?.light ? fg : world.get(x, y, 'bg'); spot(x + 0.5, y + 0.5, 3.4, WARM.has(getBlockDef(id)?.name) ? undefined : BLOCK_COLOR[id]); }
+    let n = 0, any = false; const lit = new Set(), lobby = world.lobby;
+    for (const [x, y] of world.lights()) {
+      if (lobby && x >= lobby.x0 && x <= lobby.x1) { const patch = `${Math.floor(x / 4)},${Math.floor(y / 4)}`; if (lit.has(patch)) continue; lit.add(patch); ctx.globalAlpha = 0.5; } else ctx.globalAlpha = 1; // so much shines there that it would turn white
+      if (n++ > 90) break; const fg = world.get(x, y), id = getBlockDef(fg)?.light ? fg : world.get(x, y, 'bg'); spot(x + 0.5, y + 0.5, 3.4, WARM.has(getBlockDef(id)?.name) ? undefined : BLOCK_COLOR[id]);
+    }
+    ctx.globalAlpha = 1;
     if (player.equipped.hand === TORCH) spot(player.rx, player.ry - 0.5, 5);
     for (const e of remotes.players.values()) if (e.cosmetics && e.cosmetics.hand === TORCH) spot(e.x, e.y - 0.5, 5);
     if (!any) return;

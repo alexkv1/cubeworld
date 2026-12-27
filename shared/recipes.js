@@ -3,7 +3,7 @@
 import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE, GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, SLIME_CROWN, BONE_SWORD,
   IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, MOON_DUST, MOON_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, FIREWORK, SPRAY, SUPER_SPRAY } from './items.js';
 import * as B from './blocks.js';
-const { ORE, FURNACE, BIRCH_LOG } = B;
+const { ORE, FURNACE, BIRCH_LOG, ARROW } = B;
 
 // --- splicing ------------------------------------------------------------
 // Combine two different seeds to discover a new seed. Keyed by the sorted
@@ -123,6 +123,7 @@ export const CRAFTING = [
   { inputs: [[3, 20], [ORE.coal, 5]], output: [FURNACE, 1] }, // stone + coal -> furnace
   { inputs: [[6, 4]], output: [39, 1] },                // 4 planks -> door
   { inputs: [[6, 6]], output: [40, 1] },                // 6 planks -> sign
+  ...Object.values(ARROW).map((id) => ({ inputs: [[6, 4], [29, 1]], output: [id, 1] })), // planks + yellow wool -> arrow sign
   { inputs: [[4, 4]], output: [11, 4] },                // 4 cobble -> 4 stone bricks
   { inputs: [[3, 8], [17, 1]], output: [19, 2] },       // stone+lava -> obsidian
   // what the ground gives, as blocks to build with
