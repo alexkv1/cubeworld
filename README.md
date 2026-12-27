@@ -56,7 +56,8 @@ world name.
   whatever you dig; walls can be built over it. Trees are solid and drops float, as in every world; one cut at the trunk fells a tree, and it grows back. The further from the Main Door, the richer the ores and chests (`shared/wild.js`).
   Around the Main Door stands the lobby, with boards that explain the game and arrows that lead out (`server/lobby/`;
   `LOBBY=hotel`, `royal`, `village` or `skyport` picks its look). It covers 60 blocks in every direction: only mods and admins
-  can change anything in it, and no lock may reach closer than 10 blocks to its edge.
+  can change anything in it, and only in ghost mode (`/ghost`), so nobody breaks it by accident. To put it back as it was
+  designed, raise `RESET` in `server/openworld.js`. No lock may reach closer than 10 blocks to its edge.
   Anyone can build and break in the rest. World Locks don't work in it; up to five Small, Big or
   Huge Locks per player protect a base (`/base` takes you to the last one). You come back to
   where you left, until you use `/respawn` or die, which takes you to the Main Door.

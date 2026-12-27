@@ -86,7 +86,9 @@ class Game {
     this.cam = { x: 0, y: 0, w: 0, h: 0, TILE };
     this.locks = [];
     const staff = () => this.player.role === 'mod' || this.player.role === 'admin';
-    this.player.staff = staff; this.player.canPass = (x, y) => staff() || allowedAt(this.world, this.locks, this.myName, x, y);
+    this.player.staff = staff; // the same as staffAt() on the server: in the lobby, staff have their powers only as a ghost
+    this.staffAt = (x, y) => staff() && (this.player.ghost || !this.world.lobby || !inside(this.world.lobby, x, y));
+    this.player.canPass = (x, y) => this.staffAt(x, y) || allowedAt(this.world, this.locks, this.myName, x, y);
     this.player.wallsAt = (pos) => (staff() ? [] : wallsFor(this.locks, this.myName, pos)); // areas I'm kept out of
     this.aim = null; // { tx, ty, layer, inReach, tree }
     this.breakKey = null; this.breakAcc = 0; this.breakTimer = 0;
@@ -314,7 +316,7 @@ class Game {
   }
 
   // The part around a shared world's door that nobody can change.
-  isSafe(x, y) { const a = this.safe; return !!a && !this.player.staff() && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1; }
+  isSafe(x, y) { const a = this.safe; return !!a && !this.staffAt(x, y) && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1; }
   // Is this tile free for the held block? A solid block can't go where you stand.
   canPlace(tx, ty, d) {
     const layer = this.layerMod(), p = this.player;

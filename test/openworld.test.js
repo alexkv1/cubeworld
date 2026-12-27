@@ -106,6 +106,24 @@ test('the lobby, 60 blocks around the Main Door in every direction, can’t be c
   for (const [x, ok] of [[72, false], [73, true]]) { const q = await settler(`Edge${x}`, x - 2, { [SMALL_LOCK]: 1 }); assert.equal(placed(await place(q, x, g(x) - 1, SMALL_LOCK), SMALL_LOCK), ok, String(x)); await q.close(); }
 });
 
+test('without ghost mode, admins can’t change the lobby, but still can outside', async () => {
+  const s = await settler('Boss', 58, { 6: 5 }), g = (x) => groundAt(x) - 1; await s.chat(`/admin ${ADMIN}`); await s.quiet(100);
+  let from = s.log.length; s.send({ t: 'place', x: 60, y: g(60) - 1, item: 6, layer: 'fg' }); await system(s, from, /only be changed in ghost mode/); assert.equal(s.at(60, g(60) - 1), 0);
+  assert.ok(placed(await place(s, 61, g(61) - 2, 6), 6)); await sleep(1600);
+  from = s.log.length; s.send({ t: 'hit', x: 59, y: 43, layer: 'fg' }); await system(s, from, /only be changed in ghost mode/); assert.ok(!s.log.slice(from).some((m) => m.t === 'crack' || m.t === 'block'));
+  await s.chat('/ghost'); await s.quiet(100); assert.ok(placed(await place(s, 60, g(60) - 1, 6), 6)); s.send({ t: 'hit', x: 60, y: g(60) - 1, layer: 'fg' }); await s.quiet(200); assert.equal(s.at(60, g(60) - 1), 0); await s.close();
+});
+
+test('a damaged lobby is put back once, also what staff wrote on its signs, but not what a lock protects', () => {
+  const dir = path.join(process.env.WORLDS_DIR, 'open'), file = path.join(dir, '0.json'), w = new OpenWorld(), c = w.load(0), whole = new OpenWorld(); whole.load(0); fs.mkdirSync(dir, { recursive: true });
+  for (let x = 1; x < 32; x++) for (let y = 30; y < 70; y++) if (w.get(x, y) !== MAIN_DOOR) { w.set(x, y, x % 3 ? 0 : 6); w.set(x, y, 0, 'bg'); }
+  const [fg, bg] = w.packed(c), lock = { x: 5, y: 40, x0: 4, x1: 6, y0: 39, y1: 41, owner: 'A', type: 'small' };
+  const load = (lobby) => { fs.writeFileSync(file, JSON.stringify({ v: 4, lobby, fg, bg, extras: { locks: [lock], signs: { '2,51': 'rude' } } })); const n = new OpenWorld(); n.load(0); return n; };
+  const was = load('hotel'), now = load('hotel/2'); fs.rmSync(file);
+  for (let x = 1; x < 32; x++) for (let y = 0; y < 58; y++) if (x < 4 || x > 6 || y < 39 || y > 41) { assert.equal(was.get(x, y, 'bg'), whole.get(x, y, 'bg'), `${x},${y}`); if (y < 53) assert.equal(was.get(x, y), whole.get(x, y), `${x},${y}`); }
+  assert.equal(was.signText('2,51'), whole.signText('2,51')); assert.equal(was.get(5, 40), 0, 'inside a lock'); assert.equal(now.get(10, 43), 0, 'done once'); assert.ok(was.columns.get(0).changed);
+});
+
 test('the example lock in the lobby can’t be broken or used, and has no owner', async () => {
   const p = await settler('Curious', 22); await p.close();
   const f = profileFile('Curious'), saved = JSON.parse(fs.readFileSync(f)); saved.openAt = [21.5, 42.999]; fs.writeFileSync(f, JSON.stringify(saved));
@@ -117,7 +135,7 @@ test('the example lock in the lobby can’t be broken or used, and has no owner'
 
 test('staff own the lobby: they build it, set it up and close its doors', async () => {
   const GATE = 144, y = groundAt(10) - 1, s = await settler('Mason', 10, { 6: 5, [STORAGE]: 1, 40: 1, [GATE]: 1, [SMALL_LOCK]: 1 });
-  await s.chat(`/admin ${ADMIN}`); await s.quiet(100);
+  await s.chat(`/admin ${ADMIN}`); await s.quiet(100); s.chat('/ghost'); await s.quiet(100);
   for (const [dx, id] of [[1, 6], [2, STORAGE], [-1, 40], [-2, GATE]]) assert.ok(placed(await place(s, 10 + dx, y - 1, id), id), String(id));
   await s.opens({ t: 'wrench', x: 9, y: y - 1 }); await s.pressed('ok', { text: 'Welcome' }); await s.quiet(100);
   const v = await settler('Visitor', 10, { 6: 1 });
@@ -131,7 +149,7 @@ test('staff own the lobby: they build it, set it up and close its doors', async 
 
 test('a base that already reaches into the lobby stays, and its owner can take it down', async () => {
   const x = 62, y = groundAt(x) - 1, W = 6, s = await settler('Oldtimer', 60, { [SMALL_LOCK]: 1, [W]: 3 });
-  await s.chat(`/admin ${ADMIN}`); await s.quiet(100);
+  await s.chat(`/admin ${ADMIN}`); await s.quiet(100); s.chat('/ghost'); await s.quiet(100);
   assert.ok(placed(await place(s, x, y - 1, SMALL_LOCK), SMALL_LOCK)); assert.ok(placed(await place(s, 60, y - 1, W), W)); await s.close(); await sleep(60);
   const f = profileFile('Oldtimer'), p = JSON.parse(fs.readFileSync(f)); p.role = 'player'; fs.writeFileSync(f, JSON.stringify(p));
   const o = await Player.join(server, 'Oldtimer', 'OPENWORLD'), hit = async (hx, hy) => { for (let i = 0; i < 8; i++) { o.send({ t: 'hit', x: hx, y: hy, layer: 'fg' }); await sleep(150); } return o.at(hx, hy); };
@@ -144,7 +162,7 @@ test('pits from before the lobby was protected are filled once, and what was bui
   for (let y = top; y < top + 12; y++) for (const x of [20, 21, 25, 26]) w.set(x, y, 0);
   w.set(25, top + 5, 6, 'bg'); w.set(20, top - 1, 6); w.set(28, top + 3, 0);
   w.set(29, top - 1, 6); const [fg, bg] = w.packed(c), lock = { x: 30, y: top, x0: 28, x1: 31, y0: top - 2, y1: top + 4, owner: 'A', type: 'small' };
-  const load = (v) => { fs.writeFileSync(file, JSON.stringify({ v, lobby: v > 2 ? 'hotel' : undefined, fg, bg, extras: { locks: [lock] } })); const n = new OpenWorld(); n.load(0); return n; };
+  const load = (v) => { fs.writeFileSync(file, JSON.stringify({ v, lobby: v > 2 ? 'hotel/2' : undefined, fg, bg, extras: { locks: [lock] } })); const n = new OpenWorld(); n.load(0); return n; };
   const old = load(2), now = load(3); fs.rmSync(file); land.loadAround(20, 1, () => {});
   for (let y = top; y < top + 12; y++) for (const x of [20, 21]) { assert.equal(old.get(x, y), land.get(x, y)); assert.equal(now.get(x, y), 0, 'staff may dig rooms'); }
   assert.equal(old.get(25, top + 5), 0, 'a room with a wall'); assert.notEqual(old.get(20, top - 1), 6, 'the lobby is built over what stood there'); assert.equal(now.get(20, top - 1), 6, 'but only once'); assert.equal(old.get(29, top - 1), 6, 'a house inside a lock'); assert.equal(old.get(28, top + 3), 0, 'inside a lock');
