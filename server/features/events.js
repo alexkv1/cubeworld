@@ -57,13 +57,17 @@ export function makeEvents(g, now = Date.now) {
   }
   const prize = (e, what) => (what === 'tokens' ? '3 tokens' : getItem(e[what]).name);
   function open(ws) {
-    const e = current(); if (!e) return g.dialogs.notice(ws, 'Events', 'No event is running right now. Winter, hearts, spring, summer and spooky events come every year.');
+    const e = current(), staff = g.isStaff(ws.profile) ? [{ t: 'buttons', items: [['wands', 'Hand out wands']] }] : [];
+    if (!e && staff.length) return g.dialogs.open(ws, { title: 'Events', icon: 'gift', rows: [{ t: 'note', text: 'No seasonal event is running right now. You can still hold one of your own.' }, ...staff], cancel: 'Close' }, (b) => { if (b === 'wands') g.wands.open(ws); });
+    if (!e) return g.dialogs.notice(ws, 'Events', 'No event is running right now. Winter, hearts, spring, summer and spooky events come every year.');
     const p = ws.profile, s = progress(p, e), days = Math.max(1, Math.ceil((e.ends - now()) / 86400000)), rows = [{ t: 'note', text: `Ends in ${days} day${days === 1 ? '' : 's'}. A gift lands near you every few minutes while you play. Open gifts from your backpack.` }];
     for (const [n, what] of GIFT_GOALS) {
       rows.push({ t: 'bar', label: `Open ${n} gifts: ${prize(e, what)}`, value: Math.min(n, s.opened), max: n });
       if (s.opened >= n) rows.push(s[what] ? { t: 'note', text: '✔ Reward collected' } : { t: 'buttons', items: [[`get:${what}`, `Collect ${prize(e, what)}`, 'go']] });
     }
+    rows.push(...staff);
     g.dialogs.open(ws, { key: 'event', title: `${e.icon} ${e.name}`, icon: 'gift', rows, cancel: 'Close' }, (b) => {
+      if (b === 'wands') return g.wands.open(ws);
       const goal = GIFT_GOALS.find(([, w]) => b === `get:${w}`), live = current(), st = live && progress(p, live);
       if (goal && live.key === e.key && st.opened >= goal[0] && !st[goal[1]]) {
         if (goal[1] === 'tokens') p.tokens = (p.tokens || 0) + 3; else if (!canHold(p, e[goal[1]])) { g.say(ws, 'Your backpack is full.'); return open(ws); } else addItem(p, e[goal[1]], 1);

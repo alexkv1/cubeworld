@@ -29,7 +29,7 @@ import { START, safeArea, isSafe, inLobby, NO_LOCKS } from './start.js';
 import { WORLDS_DIR, DATA_DIR, readJson, isSaved, setAside, writeFileSoon, writeAllNow } from './storage.js';
 import { isGuest } from '../shared/guests.js';
 import { getBan, getMute, ban, unban, mute, unmute, closeNetwork, newAccountsBlocked } from './moderation.js';
-import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock } from './movement.js';
+import { createMotion, resetMotion, checkMove, canReach, bodyCollides, bodyOverlapsTile, REACH, HALF_W, BODY_H, knock, blow, idle } from './movement.js';
 import { ConnectionLimits, KeyedLimiter } from './limits.js';
 import { getBlockDef, isUnbreakable, blockSpecial, isSolid, isOre } from '../shared/blocks.js';
 import { recycleValue } from '../shared/economy.js';
@@ -244,7 +244,7 @@ function treeView(t) {
 }
 function playerSnapshot(ws) {
   const p = ws.player;
-  return { id: p.id, name: ws.profile.name, role: ws.profile.role, pos: p.pos, facing: p.facing, equipped: ws.profile.equipped, held: p.held, ghost: !!p.ghost };
+  return { id: p.id, name: ws.profile.name, role: ws.profile.role, pos: p.pos, facing: p.facing, equipped: ws.profile.equipped, held: p.held, ghost: !!p.ghost, spell: features.spell(ws) };
 }
 function sendMe(ws) {
   const p = ws.profile, goal = features.goal(ws); // first: a finished goal pays gems
@@ -851,6 +851,7 @@ function handleConvert(ws, item) {
 function handleDrop(ws, item, count) {
   const room = ws.roomRef; if (!room) return;
   const def = getItem(item); if (!def || needsAccount(ws, 'drop items for other players')) return;
+  if (def.bound) { notice(ws, `The ${def.name} is yours alone. It can’t be dropped.`); return; }
   const have = ws.profile.inventory[item] || 0;
   count = Math.max(1, Math.min(have, count | 0 || 1));
   const x = ws.player.pos[0] + ws.player.facing * 0.6, y = ws.player.pos[1] - 0.3;
@@ -951,7 +952,7 @@ function handleCommand(ws, line) {
     case 'help': {
       let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /access /msg <name> <text> /r <text> /friends /trade <name> /guild /g <text> /home /top /respawn /base /emotes /event';
       if (room && room.world.owner && canBuildAt(ws, 0, 0)) h += ' | WORLD: /kick /pull /ban /uba <name>';
-      if (roleRank(p.role) >= ROLES.mod) h += ' | MOD: /kick /mute <name> [sec] /unmute <name> /tp <name> /bring <name> /ghost /ban <name> [hours] [reason] /unban <name>';
+      if (roleRank(p.role) >= ROLES.mod) h += ' | MOD: /kick /mute <name> [sec] /unmute <name> /tp <name> /bring <name> /ghost /ban <name> [hours] [reason] /unban <name> /wand (event wands)';
       if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /give /grant /setrole /resetpw <name> /broadcast /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
       sys(h);
       break;
@@ -1365,11 +1366,12 @@ const finite = (v, lo, hi, fallback) => (Number.isFinite(v) ? Math.max(lo, Math.
 function handleMove(ws, m) {
   const room = ws.roomRef, pl = ws.player;
   if (!room || m.n !== pl.motion.n || !Array.isArray(m.pos) || m.pos.length !== 2) return;
+  if (features.isFrozen(ws)) { idle(pl.motion, m.ts, clock()); return; }
   const to = [Number(m.pos[0]), Number(m.pos[1])];
   const w = room.world;
   const res = checkMove(pl.motion, {
     world: w, from: pl.pos, to, ts: m.ts, now: clock(), ghost: pl.ghost, equipped: ws.profile.equipped,
-    canPass: (x, y) => hasAccess(ws, x, y), walls: isStaff(ws.profile) ? [] : wallsFor(w.locks, ws.profile.name, pl.pos),
+    canPass: (x, y) => hasAccess(ws, x, y), walls: isStaff(ws.profile) ? [] : wallsFor(w.locks, ws.profile.name, pl.pos), pace: features.pace(ws),
   });
   if (!res.ok) { rejectMove(ws, res.why); return; }
 
@@ -1417,7 +1419,7 @@ function sendMoves() {
 
 // --- features (server/features/) -------------------------------------------
 const features = makeFeatures({
-  send, broadcast, find: findByName, findProfile, online: () => [...online.values()], rooms, enterWorld, leaveRoom, teleport, travel, knock: (ws) => knock(ws.player.motion, ws.player.pos),
+  send, broadcast, find: findByName, findProfile, online: () => [...online.values()], rooms, enterWorld, leaveRoom, teleport, travel, knock: (ws) => knock(ws.player.motion, ws.player.pos), blow: (ws) => blow(ws.player.motion, ws.player.pos),
   needsAccount, near: inReach, barredAt, canBuildAt, lockedText, staffAt, outranks: (a, b) => roleRank(a.role) > roleRank(b.role), country: (ws) => countryName(ws.ip), bulkSet, despawnDrop: removeDrop, hasAccess, bodyCollides, isStaff, isMuted: (p) => !!getMute(p.name), levelFor, gainXp, spawnDrop, treeView, sendMe, saveProfile, dataDir: DATA_DIR,
 });
 
@@ -1477,6 +1479,7 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'enter') refuseEntry(ws, 'Slow down a little, then try again.');
       return;
     }
+    const no = features.stops(ws, m.t); if (no) { notice(ws, no); return; } // under a spell
     try { HANDLERS[m.t](ws, m); }
     catch (err) {
       ws.errors = (ws.errors || 0) + 1; // someone who tries to cause them may not fill the log

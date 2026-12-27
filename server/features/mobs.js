@@ -15,7 +15,7 @@ import { addItem, addGems, removeItem, canHold } from '../profiles.js';
 
 const GRAVITY = 30, FALL = 13, OUTDOORS = 5;       // rows below the surface that still count as outdoors
 const TRY_EVERY = 2200, NEAR = 8, FAR = 19;         // how often, and how far from players, they appear
-const SIGHT = 11, FORGET = 26, SAFE_MS = 900, REST_MS = 6000, BOSS_MS = 300000;
+const SIGHT = 11, FORGET = 26, SAFE_MS = 900, SPELLS_LEAVE = 10, REST_MS = 6000, BOSS_MS = 300000;
 const cap = (players) => Math.min(14, 4 + players * 2);
 // Near the Main Door, new players meet few monsters, and none right after a knock-out.
 const NEW_LEVEL = 5, QUIET_MS = 60000;
@@ -160,8 +160,15 @@ export function makeMobs(g) {
     if (ws.hp > 0) { g.knock(ws); return g.send(ws, { t: 'vital', hp: ws.hp, from: m.x }); }
     knockOut(ws, `was knocked out by a ${m.k.name}`);
   }
+  // A spell hurts, but leaves at least a little. from: the x they are thrown away from.
+  function wound(ws, n, from) {
+    const hp = ws.hp ?? PLAYER_HP; ws.hp = Math.max(Math.min(hp, SPELLS_LEAVE), hp - n); ws.hurtAt = Date.now();
+    if (from !== undefined) g.knock(ws);
+    g.send(ws, { t: 'vital', hp: ws.hp, from });
+  }
   // Back to the last checkpoint, whatever the reason.
   function knockOut(ws, how) {
+    g.wands.lift(ws);
     ws.hp = PLAYER_HP; ws.safeUntil = Date.now() + 3000; ws.quietUntil = Date.now() + QUIET_MS; g.send(ws, { t: 'vital', hp: PLAYER_HP, died: true });
     g.games.stopRace(ws); g.items.stop(ws); g.tellRoom(ws.roomRef, `💫 ${ws.profile.name} ${how}.`, ws);
     const s = ws.roomRef.world.spawn, back = ws.player.motion.checkpoints.filter(([x, y]) => !g.barredAt(ws, Math.floor(x), y - 1)).at(-1);
@@ -242,5 +249,5 @@ export function makeMobs(g) {
     }
     return true;
   }
-  return { inColumn, add, remove, levelAt, targets, tick, strike, summon, heal, knockOut, entered, left, allowed, command };
+  return { inColumn, add, remove, levelAt, targets, tick, strike, summon, heal, wound, knockOut, entered, left, allowed, command };
 }

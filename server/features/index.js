@@ -25,6 +25,7 @@ import { makeHazards } from './hazards.js';
 import { makeWays } from './ways.js';
 import { makeLikes } from './likes.js';
 import { makeGarden } from './garden.js';
+import { makeWands } from './wands.js';
 
 export function makeFeatures(core) {
   // core: send, broadcast, find, online, rooms, enterWorld, leaveRoom, teleport, travel, needsAccount, near, barredAt, canBuildAt, outranks, country,
@@ -56,7 +57,7 @@ export function makeFeatures(core) {
   g.trade = makeTrade(g); g.social = makeSocial(g); g.worlds = makeWorlds(g); g.blocks = makeBlocks(g);
   g.items = makeItems(g); g.progress = makeProgress(g); g.guilds = makeGuilds(g, core.dataDir);
   g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.furnace = makeFurnace(g); g.goals = makeGoals(g); g.stars = makeStars(g); g.setup = makeSetup(g); g.bases = makeBases(g); g.ways = makeWays(g); g.treasure = makeTreasure(g); g.hazards = makeHazards(g);
-  g.likes = makeLikes(g, core.dataDir); g.garden = makeGarden();
+  g.likes = makeLikes(g, core.dataDir); g.garden = makeGarden(); g.wands = makeWands(g);
   g.track = (ws, stat, n = 1) => { g.progress.track(ws, stat, n); g.guilds.track(ws, stat, n); };
 
   g.menu = (ws, what) => {
@@ -77,18 +78,18 @@ export function makeFeatures(core) {
     handlers: {
       dialog: (ws, m) => g.dialogs.answer(ws, m),
       wrench,
-      use: (ws, m) => { if (!ws.trade) g.items.use(ws, m.item | 0, m.x | 0, m.y | 0); },
+      use: (ws, m) => { if (!ws.trade) g.items.use(ws, m.item | 0, m.x | 0, m.y | 0, m.player); },
       menu: (ws, m) => { if (!ws.trade) g.menu(ws, String(m.what)); },
       strike: (ws, m) => (m.mob === undefined ? g.games.strike(ws, m.id) : g.mobs.strike(ws, m.mob)),
       respawn: (ws) => { if (ws.roomRef && !ws.trade) g.worlds.command(ws, 'respawn', []); },
       like: (ws) => g.likes.like(ws),
       worldlist: (ws) => g.worlds.sendList(ws),
     },
-    command: (ws, cmd, parts, rest) => (cmd === 'event' && (g.events.open(ws), true)) || g.mobs.command(ws, cmd, parts) || g.stars.command(ws, cmd) || g.social.command(ws, cmd, parts, rest) || g.worlds.command(ws, cmd, parts) || g.guilds.command(ws, cmd, parts, rest) || g.bases.command(ws, cmd),
+    command: (ws, cmd, parts, rest) => (cmd === 'event' && (g.events.open(ws), true)) || g.mobs.command(ws, cmd, parts) || g.wands.command(ws, cmd, parts) || g.stars.command(ws, cmd) || g.social.command(ws, cmd, parts, rest) || g.worlds.command(ws, cmd, parts) || g.guilds.command(ws, cmd, parts, rest) || g.bases.command(ws, cmd),
     refuseEntry: g.worlds.refuse, claimedAccount,
     // extra fields for the 'init' message; replaces the private tile data
     initFields: (room) => ({ tiles: room.world.open ? {} : g.blocks.publicTiles(room.world.tiles), meta: g.worlds.publicMeta(room.world) }),
-    entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); g.mobs.entered(ws); g.stars.entered(ws); g.ways.entered(ws); g.likes.entered(ws); g.garden.welcome(ws, g.say); },
+    entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); g.mobs.entered(ws); g.stars.entered(ws); g.ways.entered(ws); g.likes.entered(ws); g.garden.welcome(ws, g.say); g.wands.entered(ws); },
     left: (ws) => { g.trade.leave(ws); g.items.stop(ws); g.games.leave(ws); g.mobs.left(ws); if (ws.dialog) g.dialogs.close(ws); },
     publicTiles: g.blocks.publicTiles, mobsIn: g.mobs.inColumn, bases: g.bases,
     holds: g.blocks.holds,
@@ -101,9 +102,10 @@ export function makeFeatures(core) {
     hears: g.social.hears,
     cleanChat: g.cleanChat,
     busy: (ws) => !!ws.trade,
+    spell: g.wands.view, stops: g.wands.stops, isFrozen: g.wands.isFrozen, pace: g.wands.pace,
     moved: (ws) => { g.games.moved(ws); g.progress.explored(ws); g.goals.moved(ws); }, stopRace: g.games.stopRace,
     tick: (now) => { forget(now); g.items.tick(now); g.games.tick(now); g.events.tick(now); g.blocks.tick(now); g.likes.tick(); },
-    fastTick: (now) => { g.mobs.tick(now); g.hazards.tick(now); g.stars.tick(now); g.ways.tick(now); },
+    fastTick: (now) => { g.mobs.tick(now); g.hazards.tick(now); g.stars.tick(now); g.wands.tick(now); g.ways.tick(now); },
     save: () => { g.guilds.save(); g.likes.save(); },
   };
 }

@@ -4,6 +4,8 @@ import { inside } from '/shared/access.js';
 import { isSolid, blockSpecial, getBlockDef, isPain, isDeadly } from '/shared/blocks.js';
 import { getItem } from '/shared/items.js';
 import { drawCharacterCached } from '/js/avatar.js';
+import { drawEnchanted } from '/js/art/wands.js';
+import { SNAIL_PACE } from '/shared/wands.js';
 
 // Growtopia's reverse-engineered physics (from the app, via Ghidra), converted
 // from px to tiles at 32 px/tile. Hitbox 20×30 px -> 0.625 × 0.94 tiles.
@@ -48,12 +50,15 @@ export class LocalPlayer {
     this.walls = [];
     this.onInteract = null;     // callback(x,y) when auto-triggered (portals)
     this._portalCd = 0;
+    this.spell = null; this.gust = 0; // from an event wand, see js/spells.js
   }
 
   emit(name, force) { if (this.onEvent) this.onEvent(name, force); } // jump, land, flap, bounce, hurt, die
   // Drawn taller (more than 0) or flatter for a moment, then springs back.
   stretch(by) { this.shape = by; this.shapeV = 0; }
   spring(dt) { const s = Math.min(dt, 0.03); this.shapeV += (-this.shape * 420 - this.shapeV * 22) * s; this.shape += this.shapeV * s; }
+  // Thrown up and to one side (way: -1 or 1) by a Wind Wand.
+  blow(way) { this.vy = -JUMP * 0.92; this.vx = way * WALK; this.gust = 0.6; this.onGround = false; this.coyote = 0; }
   setGhost(on) { this.ghost = on; this.vx = 0; this.vy = 0; }
 
   setIdentity(name, role, equipped) { this.name = name; this.role = role; this.setCosmetics(equipped); }
@@ -104,13 +109,16 @@ export class LocalPlayer {
       return;
     }
 
+    if (this.spell === 'freeze') { this.vx = this.vy = 0; this.moving = false; this.invuln = 0.6; this.jumpBuffer = 0; return; } // in a block of ice
+
     // --- horizontal: accelerate/brake toward top speed (1200 px/s²), slidey on ice ---
     let wish = 0;
     if (input.left) { wish -= 1; this.facing = -1; }
     if (input.right) { wish += 1; this.facing = 1; }
     const onIce = this.onGround && this.groundSlippery();
-    const target = wish * WALK;
-    const a = (onIce ? 8 : ACCEL) * dt;
+    const target = wish * WALK * (this.spell === 'snail' ? SNAIL_PACE : 1);
+    this.gust = Math.max(0, this.gust - dt);
+    const a = this.gust ? 0 : (onIce ? 8 : ACCEL) * dt;
     this.vx += Math.max(-a, Math.min(a, target - this.vx));
 
     // --- jump: buffered press + coyote time + wing double-jump ---
@@ -123,7 +131,7 @@ export class LocalPlayer {
     // --- gravity: symmetric 1000 px/s²; releasing jump while rising brakes it
     //     (Growtopia's variable jump); floaty descent capped at the fall cap ---
     let g = GRAVITY;
-    if (!input.jumpHeld && this.vy < 0) g += JUMP_BRAKE;
+    if (!input.jumpHeld && this.vy < 0 && !this.gust) g += JUMP_BRAKE;
     this.vy += g * dt;
     if (this.wingPower > 0 && input.jumpHeld && this.vy > GLIDE) this.vy = GLIDE; // wing glide
     this.vy = Math.min(this.vy, MAX_FALL); // fall cap -> floaty fall
@@ -272,12 +280,13 @@ export class LocalPlayer {
     const sx = (this.rx - cam.x) * cam.TILE + cam.w / 2;
     const sy = (this.ry - cam.y) * cam.TILE + cam.h / 2;
     const res = Math.max(1, ctx.getTransform().a), bent = Math.abs(this.shape) > 0.004; if (bent) { ctx.save(); ctx.translate(sx, sy); ctx.scale(1 - this.shape * 0.7, 1 + this.shape); ctx.translate(-sx, -sy); }
-    drawCharacterCached(ctx, sx, sy, cam.TILE, {
+    const draw = () => drawCharacterCached(ctx, sx, sy, cam.TILE, {
       facing: this.facing, walkPhase: this.walkPhase, moving: this.moving, punchT: this.punchT,
       cosmetics: this.equipped, ghost: this.ghost,
       punchAngle: this.punchAngle, punchDist: this.punchDist, air: !this.onGround,
       res, fps: 30,
     }, this.look ||= { phase: 0 });
+    if (this.spell && !this.ghost) drawEnchanted(ctx, sx, sy, cam.TILE, this.spell, { facing: this.facing, air: !this.onGround && this.spell !== 'freeze', moving: this.moving, res }, draw); else draw();
     if (bent) ctx.restore();
   }
 }

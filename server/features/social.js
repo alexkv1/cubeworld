@@ -25,6 +25,7 @@ export function makeSocial(g) {
     const may = g.worlds.powers(ws, other);
     if (may.area) rows.push({ t: 'heading', text: may.area.owner === ws.profile.name ? 'In your area' : `In ${may.area.owner}’s area` }, { t: 'buttons', items: [...(may.world ? [] : [['summon', 'Summon']]), ['blacklist', 'Blacklist', 'red']] });
     if (may.world) rows.push({ t: 'heading', text: 'In this world' }, { t: 'buttons', items: [['pull', 'Summon'], ...(may.kill ? [['kill', 'Kill', 'red']] : []), ['kick', 'Kick', 'red'], ['ban', 'Ban for an hour', 'red']] });
+    if (g.isStaff(ws.profile)) rows.push({ t: 'heading', text: 'Events' }, { t: 'buttons', items: [['wand', 'Give a wand']] });
     g.dialogs.open(ws, { title: o.name, icon: 'player', rows, cancel: 'Close' }, (b) => {
       if (other.readyState !== other.OPEN) return g.say(ws, 'That player left.');
       if (b === 'trade') g.trade.request(ws, other);
@@ -33,6 +34,7 @@ export function makeSocial(g) {
       else if (b === 'block') setBlocked(ws, o.name, true);
       else if (b === 'unblock') setBlocked(ws, o.name, false);
       else if (b === 'msg') compose(ws, o.name);
+      else if (b === 'wand') g.wands.open(ws, o.name);
       else if (b === 'guild') g.guilds.invite(ws, other);
       else if (['pull', 'kick', 'ban', 'kill', 'summon', 'blacklist'].includes(b)) g.worlds.moderate(ws, b, other);
     });
