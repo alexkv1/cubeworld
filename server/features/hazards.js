@@ -33,7 +33,7 @@ export function makeHazards(g) {
     for (const room of g.rooms.values()) for (const ws of [...room.members]) {
       const { motion, pos, ghost } = ws.player;
       if (motion.rested) { motion.rested = false; ws.heat = 0; ws.sparedUntil = now + SPARED_MS; }
-      if (ghost || now < ws.sparedUntil) continue;
+      if (ghost || now < ws.sparedUntil || g.wands.isFrozen(ws)) continue; // ice keeps the heat out
       const touch = touching(room.world, pos); ws.heat = heatAfter(ws.heat, touch, dt);
       if (tooHot(ws.heat)) { ws.heat = 0; g.mobs.knockOut(ws, 'was knocked out by something sharp or hot'); }
     }

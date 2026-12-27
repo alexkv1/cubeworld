@@ -8,6 +8,7 @@ import { ICONS, cutGem, crack, tree, dropFrame } from '/js/art/items.js';
 import { wearableIcon } from '/js/art/wearables.js';
 import '/js/art/extras.js'; // adds machines, hand items and dialog icons
 import '/js/art/pets.js';
+import '/js/art/wands.js'; // event wands
 import '/js/art/wild.js'; // adds what the wilderness is made of
 import '/js/art/grown.js'; // and what only splicing gives
 

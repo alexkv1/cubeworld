@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
 import { getBlockDef, SMALL_LOCK, FURNACE, ORE } from '../shared/blocks.js';
-import { getItem, IRON_BAR, IRON_SWORD, STAR_SHARD, STAR_SWORD, DIAMOND_SWORD, SUPER_SPRAY } from '../shared/items.js';
+import { getItem, IRON_BAR, GOLD_BAR, IRON_SWORD, STAR_SHARD, STAR_SWORD, DIAMOND_SWORD, SUPER_SPRAY } from '../shared/items.js';
 import { MOBS, attackPower } from '../shared/mobs.js';
 import { DAY_MS } from '../shared/wild.js';
 import { makeMobs } from '../server/features/mobs.js';
@@ -51,6 +51,18 @@ test('the Furnace takes ore and gives bars, and nothing for free', async () => {
   await press(p, old, 'make:0'); assert.equal(p.me.inventory[IRON_BAR], 5, 'an old dialog does nothing');
   d = await wrench(p, x + 1, y); for (const bad of ['make:4', 'make:99', 'make:-1', 'make:x', 'times:1000', 'tab:none']) { await press(p, d, bad); d = await wrench(p, x + 1, y); }
   assert.equal(p.me.inventory[IRON_BAR], 5); assert.ok(!p.me.inventory[IRON_SWORD]); assert.equal(p.me.stats?.smelt ?? 5, 5);
+  await p.close();
+});
+
+test('a Diamond Pickaxe takes 10 sapphires, and gems can’t buy one', async () => {
+  const x = flatNear(500), y = surfaceAt(x) - 1, p = await settler('Jeweller', x, { [FURNACE]: 1, [GOLD_BAR]: 24, [ORE.diamond]: 60 }), make = `make:${SMELTING.findIndex((r) => r.output[0] === 504)}`;
+  await p.chat(`/admin ${ADMIN}`); await p.chat('/grant Jeweller 9000');
+  assert.ok(p.me.gems >= 9000); for (const item of [501, 502, 503, 504]) { p.send({ t: 'buy', item, qty: 1 }); await p.quiet(); assert.equal(p.has(item), 0); }
+  const forge = async () => press(p, await press(p, await wrench(p, x + 1, y), 'tab:gear'), make);
+  await put(p, x + 1, y, FURNACE); await forge(); assert.equal(p.has(504), 0, 'not with diamonds alone');
+  await p.chat(`/give Jeweller ${ORE.sapphire} 9`); await p.quiet(); await forge(); assert.equal(p.has(504), 0, 'nor with 9 sapphires');
+  await p.chat(`/give Jeweller ${ORE.sapphire} 1`); await p.quiet(); assert.equal(p.has(ORE.sapphire), 10);
+  await forge(); assert.equal(p.has(504), 1); assert.equal(p.has(ORE.sapphire), 0); assert.equal(p.has(ORE.diamond), 36);
   await p.close();
 });
 
@@ -140,7 +152,7 @@ test('what drops floats where it is, in the wilderness as in your own world, als
 
 test('a new player is led from the first log to a locked base, and gear goes on by itself', async () => {
   const x = flatNear(260), y = surfaceAt(x) - 1;
-  const p = await settler('Goals', x, { 5: 2, 3: 23, [ORE.coal]: 30, [ORE.iron]: 40, [SMALL_LOCK]: 1, 1027: 2, 1031: 1, [SUPER_SPRAY]: 1 });
+  const p = await settler('Goals', x, { 5: 10, 6: 130, 3: 170, [ORE.coal]: 50, [ORE.iron]: 40, [SMALL_LOCK]: 1, 1027: 2, 1031: 1, [SUPER_SPRAY]: 1 });
   const me = () => p.log.filter((m) => m.t === 'me').at(-1), craft = (id) => CRAFTING.findIndex((r) => r.output[0] === id);
   const make = async (id) => { p.send({ t: 'craft', index: craft(id) }); await p.quiet(120); };
   await make(501); assert.equal(me().goal.at, 4, 'out of the lobby, wood, a pickaxe, stone and coal are done'); assert.equal(me().profile.equipped.tool, 501);

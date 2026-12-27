@@ -20,7 +20,7 @@ for (let changed = true; changed;) {
 
 // Blocks that grow on trees are worth little, however hard they are to break;
 // ore is worth more the deeper it lies.
-const ORE_WORTH = { [ORE.coal]: 1, [ORE.iron]: 2, [ORE.lapis]: 3, [ORE.gold]: 4, [ORE.amethyst]: 5, [ORE.emerald]: 8, [ORE.ruby]: 9, [ORE.diamond]: 12 };
+const ORE_WORTH = { [ORE.coal]: 1, [ORE.iron]: 2, [ORE.lapis]: 3, [ORE.gold]: 4, [ORE.amethyst]: 5, [ORE.emerald]: 8, [ORE.ruby]: 9, [ORE.diamond]: 12, [ORE.sapphire]: 200, [ORE.opal]: 300, [ORE.pinkDiamond]: 400 };
 function worth(id, def) {
   if (ORE_WORTH[id]) return ORE_WORTH[id];
   const r = SPLICE_RARITY[def.kind === 'seed' ? def.grows : id];
@@ -31,7 +31,7 @@ function worth(id, def) {
 
 export function recycleValue(id) {
   const def = getItem(id);
-  if (!def || def.kind === 'fist' || blockSpecial(id) === 'worldlock') return 0;
+  if (!def || def.kind === 'fist' || def.bound || blockSpecial(id) === 'worldlock') return 0;
   if (def.kind === 'fish') return def.gems; // fish can't be bought
   return Math.min(worth(id, def), Math.floor((cost[id] ?? Infinity) + 1e-9));
 }

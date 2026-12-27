@@ -155,7 +155,7 @@ function itemDetail(hud, id) {
       act && h('button.cw-btn' + (act.plain ? '' : '.go'), { onclick: act.run, 'data-k': 'act' }, act.label),
       convert && h('button.cw-btn', { onclick: () => hud.cb.onConvert(id), 'data-k': 'convert' }, convert),
       h('div.halves', null,
-        h('button.cw-btn.warn', { onclick: () => hud.askDrop(id), 'data-k': 'drop' }, svg('drop', 18), 'Drop'),
+        !getItem(id).bound && h('button.cw-btn.warn', { onclick: () => hud.askDrop(id), 'data-k': 'drop' }, svg('drop', 18), 'Drop'),
         recycleValue(id) > 0 && h('button.cw-btn.recycle', { onclick: () => hud.askRecycle(id), 'data-k': 'recycle' }, svg('recycle', 18), 'Recycle'))));
 }
 
