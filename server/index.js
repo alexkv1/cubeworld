@@ -41,6 +41,7 @@ function playerPower(ws) { const t = ws.profile && ws.profile.equipped && ws.pro
 import {
   getItem, seedIdFor, blockIdOfSeed, isSeedId, SHOP_PRICE,
   PACK_BY_ID, ITEMS, ALL_COSMETICS, PETS, petWeight, seedGrowSeconds, LOCK_UPGRADE, LOCK_DOWNGRADE, hitPower,
+  canTake, maxStack, itemName,
 } from '../shared/items.js';
 import { spliceResult, CRAFTING } from '../shared/recipes.js';
 
@@ -828,6 +829,16 @@ function handleBuy(ws, item, qty) {
   sendMe(ws); saveProfile(ws.profile);
 }
 
+// The item menu of admins (/items): any item, for free. The browser only draws the menu, so the role
+// is checked here each time. Like /give, it doesn't stop at a full backpack.
+function handleTake(ws, item, count) {
+  if (roleRank(ws.profile.role) < ROLES.admin) { sys(ws, 'No permission.'); return; }
+  if (!canTake(item)) return;
+  count = Math.max(1, Math.min(maxStack(item), count));
+  addItem(ws.profile, item, count); sendMe(ws); saveProfile(ws.profile);
+  send(ws, { t: 'system', sound: 'item', text: `Added ${count > 1 ? `${count}× ` : ''}${itemName(item)} to your inventory.` });
+}
+
 // Combine/shatter locks (Growtopia: 100 World Locks <-> 1 Diamond Lock).
 function handleConvert(ws, item) {
   const up = LOCK_UPGRADE[item];
@@ -952,7 +963,7 @@ function handleCommand(ws, line) {
       let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /access /msg <name> <text> /r <text> /friends /trade <name> /guild /g <text> /home /top /respawn /base /emotes /event';
       if (room && room.world.owner && canBuildAt(ws, 0, 0)) h += ' | WORLD: /kick /pull /ban /uba <name>';
       if (roleRank(p.role) >= ROLES.mod) h += ' | MOD: /kick /mute <name> [sec] /unmute <name> /tp <name> /bring <name> /ghost /ban <name> [hours] [reason] /unban <name> /wand (event wands)';
-      if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /give /grant /setrole /resetpw <name> /broadcast /tp <left|right|up|down> <blocks> /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
+      if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /items (take any item) /give /grant /setrole /resetpw <name> /broadcast /tp <left|right|up|down> <blocks> /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
       sys(h);
       break;
     }
@@ -1088,6 +1099,11 @@ function handleCommand(ws, line) {
       break;
     }
     // --- admin ---
+    case 'items': case 'creative': {
+      if (roleRank(p.role) < ROLES.admin) { sys('No permission.'); break; }
+      if (room) send(ws, { t: 'items' });
+      break;
+    }
     case 'give': {
       if (roleRank(p.role) < ROLES.admin) { sys('No permission.'); break; }
       const target = findByName(parts[1]); const id = parseInt(parts[2], 10); const n = parseInt(parts[3], 10) || 1;
@@ -1471,6 +1487,7 @@ const HANDLERS = {
   plant: (ws, m) => handlePlant(ws, m.x | 0, m.y | 0, m.seed | 0),
   harvest: (ws, m) => handleHarvest(ws, m.id | 0),
   buy: (ws, m) => handleBuy(ws, m.item | 0, m.qty | 0),
+  take: (ws, m) => handleTake(ws, m.item | 0, m.count | 0),
   drop: (ws, m) => handleDrop(ws, m.item | 0, m.count | 0),
   convert: (ws, m) => handleConvert(ws, m.item | 0),
   recycle: (ws, m) => handleRecycle(ws, m.item | 0, m.count | 0),
