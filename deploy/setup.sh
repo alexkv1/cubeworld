@@ -3,7 +3,7 @@
 #   sudo deploy/setup.sh play.example.com    with a domain name that points here
 #   sudo deploy/setup.sh                     without one: the address is made from the VM's IP
 set -eu
-umask 077
+umask 022 # the game runs as another user, and must be able to read its files
 cd "$(dirname "$0")/.."
 stop() { echo "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || stop "Run this with sudo."
@@ -11,7 +11,7 @@ stop() { echo "$*" >&2; exit 1; }
 # Building needs more memory than playing. Small VMs have no swap space of their own.
 if [ "$(awk '/^MemTotal/{print $2}' /proc/meminfo)" -lt 2500000 ] && [ "$(wc -l < /proc/swaps)" -lt 2 ] && [ ! -e /swapfile ]; then
   echo "Adding 2 GB of swap space..."
-  if fallocate -l 2G /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile; then
+  if fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile; then
     echo "/swapfile none swap sw 0 0" >> /etc/fstab
   else rm -f /swapfile; echo "That did not work here; going on without it."; fi
 fi
@@ -34,9 +34,9 @@ if git fetch -q origin "+refs/heads/production:refs/remotes/origin/production" 2
   git checkout -q --detach origin/production; exec deploy/setup.sh "$@"
 fi
 
-touch .env; chmod 600 .env
+(umask 077; touch .env); chmod 600 .env
 setting() { sed -n "s/^$1=//p" .env | tail -n 1; }
-set_to() { { grep -v "^$1=" .env || true; echo "$1=$2"; } > .env.new; chmod 600 .env.new; mv .env.new .env; }
+set_to() { rm -f .env.new; (umask 077; { grep -v "^$1=" .env || true; echo "$1=$2"; } > .env.new); chmod 600 .env.new; mv .env.new .env; }
 domain=${1:-$(setting DOMAIN)}
 if [ -z "$domain" ]; then
   # sslip.io turns 1-2-3-4.sslip.io into 1.2.3.4, so HTTPS works without a domain.
