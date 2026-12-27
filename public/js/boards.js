@@ -3,6 +3,7 @@
 import { itemIconCanvas } from '/js/textures.js';
 import { calm } from '/js/settings.js';
 import { eventOn } from '/shared/events.js';
+import { rarityInfo } from '/shared/items.js';
 
 const FONT = 'Nunito, system-ui, sans-serif';
 // rim, its light and dark side, face from top to bottom, title bar, title, text
@@ -35,6 +36,7 @@ function paint(b, T, res, fill) {
   const bar = (b.kind === 'way' ? 40 : 31) * k; q.save(); q.beginPath(); q.roundRect(e, e, w - 2 * e, h - 2 * e, R * 0.6); q.clip(); q.fillStyle = down(e, e + bar, L.bar); q.fillRect(e, e, w - 2 * e, bar); q.fillStyle = 'rgba(255,255,255,0.28)'; q.fillRect(e, e, w - 2 * e, 1.5 * k); q.fillStyle = L.rim; q.fillRect(e, e + bar, w - 2 * e, 2 * k); q.restore();
   for (const [x, y] of [[e, e], [w - e, e], [e, h - e], [w - e, h - e]]) { q.beginPath(); q.arc(x, y, 3.6 * k, 0, 7); q.fillStyle = L.lo; q.fill(); q.beginPath(); q.arc(x - 0.4 * k, y - 0.6 * k, 2.6 * k, 0, 7); q.fillStyle = L.hi; q.fill(); }
   q.textAlign = 'center'; q.fillStyle = L.title; q.shadowColor = 'rgba(0,0,0,0.35)'; q.shadowOffsetY = 1.5 * k * res; write(q, fit(q, b.title, w - 4 * e, bar, (b.kind === 'way' ? 25 : 20) * k, 10, 900, L.font), w / 2, e, bar, 900, L.font); q.shadowColor = 'transparent'; q.shadowOffsetY = 0;
+  if (b.kind === 'case') return cabinet(q, b, c, { w, h, k, e, T, L, top: e + bar + 2 * k, down });
   const top = e + bar + 6 * k, room = h - e - top - 4 * k; q.fillStyle = L.text;
   if (b.kind === 'way') {
     const ah = 62 * k, half = w / 2 - e - 9 * k;
@@ -51,6 +53,21 @@ function paint(b, T, res, fill) {
     q.fillStyle = L.text; write(q, fit(q, fill(t), w - 2 * e - s - 25 * k, row - 3 * k, size, 9), x + s + 11 * k, y, row - 1 * k);
   });
   return c;
+}
+
+// A display case: the item behind glass under a lamp, how rare it is, and how to get it.
+// The item itself is drawn by Boards.draw, so that it can float.
+const ITEM = 2.1; // its size in tiles
+function cabinet(q, b, c, { w, h, k, e, T, L, top, down }) {
+  const x = e + 5 * k, y = top + 5 * k, gw = w - 2 * x, gh = 2.2 * T, { name, color } = rarityInfo(b.rarity || 1);
+  q.save(); q.beginPath(); q.roundRect(x, y, gw, gh, 6 * k); q.fillStyle = down(y, y + gh, ['#23344e', '#0e1626']); q.fill(); q.clip();
+  const g = q.createRadialGradient(w / 2, y + gh * 0.5, 2, w / 2, y + gh * 0.5, gw * 0.55); g.addColorStop(0, `${color}b0`); g.addColorStop(1, `${color}00`); q.fillStyle = g; q.fillRect(x, y, gw, gh);
+  q.fillStyle = 'rgba(255,244,200,0.2)'; q.beginPath(); q.moveTo(w / 2 - 9 * k, y); q.lineTo(w / 2 + 9 * k, y); q.lineTo(w / 2 + gw * 0.4, y + gh); q.lineTo(w / 2 - gw * 0.4, y + gh); q.fill();
+  q.fillStyle = L.lo; q.beginPath(); q.ellipse(w / 2, y + gh, gw * 0.34, 9 * k, 0, 0, 7); q.fill(); q.fillStyle = L.rim; q.beginPath(); q.ellipse(w / 2, y + gh + 1.5 * k, gw * 0.31, 7.5 * k, 0, 0, 7); q.fill();
+  q.restore(); q.beginPath(); q.roundRect(x, y, gw, gh, 6 * k); q.strokeStyle = L.lo; q.lineWidth = 3 * k; q.stroke(); q.strokeStyle = L.hi; q.lineWidth = 1.2 * k; q.stroke();
+  c.item = [w / 2, y + gh * 0.5]; c.glass = [x, y, gw, gh];
+  const py = y + gh + 6 * k, ph = 17 * k; q.font = `900 ${12 * k}px ${FONT}`; const pw = q.measureText(name).width + 20 * k; q.beginPath(); q.roundRect((w - pw) / 2, py, pw, ph, ph / 2); q.fillStyle = '#1b2438'; q.fill(); q.fillStyle = color; q.fillText(name, w / 2, py + ph * 0.74);
+  const ty = py + ph + 3 * k, th = h - e - ty - 3 * k; q.fillStyle = L.text; write(q, fit(q, b.how, w - 2 * e - 10 * k, th, 15.5 * k, 10), w / 2, ty, th); return c;
 }
 
 // The text of a sign on a small plank, with a tip that points down at it.
@@ -72,6 +89,11 @@ export class Boards {
       const x = Math.round(((b.x - cam.x) * T + cam.w / 2) * res) / res, y = Math.round(((b.y - cam.y) * T + cam.h / 2) * res) / res; if (x > cam.w || y > cam.h || x + b.w * T < 0 || y + b.h * T < 0) continue;
       const key = `${T}|${res}|${fonts}|${b.lines ? b.lines.map((l) => fill(l[1])).join() : ''}`; let m = this.made.get(b); if (!m || m.key !== key) this.made.set(b, m = { key, canvas: paint(b, T, res, fill) });
       ctx.drawImage(m.canvas, x, y, b.w * T, b.h * T);
+      if (b.item && m.canvas.item) {
+        const s = ITEM * T, [ix, iy] = m.canvas.item, [gx, gy, gw, gh] = m.canvas.glass, bob = calm.matches ? 0 : Math.sin(performance.now() / 900 + b.x) * T * 0.05; m.icon ||= itemIconCanvas(b.item, Math.round(s * res));
+        ctx.drawImage(m.icon, x + ix - s / 2, y + iy - s / 2 + bob, s, s);
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = T * 0.09; ctx.beginPath(); ctx.moveTo(x + gx + gw * 0.06, y + gy + gh * 0.5); ctx.lineTo(x + gx + gw * 0.2, y + gy + gh * 0.12); ctx.moveTo(x + gx + gw * 0.07, y + gy + gh * 0.72); ctx.lineTo(x + gx + gw * 0.28, y + gy + gh * 0.12); ctx.stroke(); // light on the glass
+      }
     }
   }
   clear() { this.made.clear(); this.sign = null; }

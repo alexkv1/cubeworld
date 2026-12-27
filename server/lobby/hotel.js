@@ -23,7 +23,7 @@ function storey(p, x0, x1, y, every = 3) {
   p.box('fg', x0, y - 4, x1, y - 4, b.quartz);
 }
 export default {
-  name: 'hotel', board: 'hotel',
+  name: 'hotel', board: 'hotel', floors: true,
   road: (x) => (Math.abs(x) === 12 || Math.abs(x) === 60 ? GOLDEN_BRICKS : CARPET),
   under: (x) => (x % 4 ? blocks().marble : blocks().black),
   cellar: (x, y) => (x % 5 === 0 ? blocks().quartz : y > 55 ? PANELING : DAMASK),
@@ -36,16 +36,20 @@ export default {
     p.box('fg', -12, g, 12, g, CHECKER); for (const x of [-9, -5, 5]) p.fg(x, g + 1, CHANDELIER);
     for (const [x, id] of [[-10, POTTED_PALM], [-6, SOFA], [-5, SOFA], [5, SOFA], [6, SOFA], [10, POTTED_PALM]]) p.fg(x, floor - 1, id);
     // the lounge upstairs
-    p.box('bg', -12, g - 7, 12, g - 3, IVORY_DAMASK); p.box('bg', -12, g - 2, 12, g - 1, PANELING); for (const x of [-12, 12]) p.box('bg', x, g - 7, x, g - 1, b.quartz);
-    p.box('bg', 9, g - 5, 10, g - 3, GLASS); p.box('bg', -11, g - 5, -10, g - 3, GLASS); p.fg(-1, g - 7, CHANDELIER);
+    p.box('bg', -12, g - 8, 12, g - 3, IVORY_DAMASK); p.box('bg', -12, g - 2, 12, g - 1, PANELING); for (const x of [-12, 12]) p.box('bg', x, g - 8, x, g - 1, b.quartz);
+    p.box('bg', 9, g - 5, 10, g - 3, GLASS); p.box('bg', -11, g - 5, -10, g - 3, GLASS); for (const x of [-1, -11, 6]) p.fg(x, g - 8, CHANDELIER);
     for (const [x, id] of [[-11, POTTED_PALM], [-8, SOFA], [-7, SOFA], [-5, TABLE], [-3, FIREPLACE], [-1, CHAIR], [1, TABLE], [2, TABLE], [4, SOFA], [5, SOFA], [6, POTTED_PALM], [11, POTTED_PALM]]) p.fg(x, g - 1, id);
     for (const x of [-5, 1]) p.fg(x, g - 2, CANDLE);
     p.bg(-9, g - 1, BOOKS); p.bg(-9, g - 2, BOOKS);
-    // the house above: three storeys, each set back from the one below
-    const top = g - 8; p.box('fg', -13, top, 13, top, b.quartz); p.box('fg', -13, top - 1, 13, top - 1, GOLDEN_BRICKS);
-    storey(p, -12, 12, top - 2); storey(p, -12, 12, top - 7); p.box('fg', -13, top - 12, 13, top - 12, GOLDEN_BRICKS);
-    storey(p, -7, 7, top - 13, 4); p.box('fg', -8, top - 18, 8, top - 18, GOLDEN_BRICKS); p.box('fg', -3, top - 19, 3, top - 19, b.quartz); p.box('fg', -1, top - 20, 1, top - 20, GOLD); p.box('fg', 0, top - 23, 0, top - 21, GOLD); p.fg(0, top - 24, LAMP);
-    for (const x of [-11, -9, 9, 11]) p.fg(x, top - 13, POTTED_PALM);
+    // the floors with the rare items, and the roof
+    p.floors.forEach((y, i) => {
+      const paper = i % 2 ? IVORY_DAMASK : DAMASK; p.box('bg', -12, y - 8, 12, y - 3, paper); p.box('bg', -12, y - 2, 12, y, PANELING);
+      for (const x of [-12, 12]) { p.box('bg', x, y - 8, x, y - 1, b.quartz); p.bg(x, y - 8, GOLD); p.bg(x, y - 1, GOLD); } p.box('bg', 10, y - 6, 11, y - 3, GLASS);
+      p.box('fg', -12, y, 12, y, CARPET); for (const x of [-13, 13]) p.fg(x, y, GOLDEN_BRICKS); for (const x of [-7, -2, 3, 9]) p.fg(x, y - 8, CHANDELIER); p.fg(11, y - 1, POTTED_PALM);
+    });
+    const top = p.floors.at(-1) - 9; p.box('fg', -13, top, 13, top, b.quartz); p.box('fg', -13, top - 1, 13, top - 1, GOLDEN_BRICKS);
+    p.box('fg', -3, top - 2, 3, top - 2, b.quartz); p.box('fg', -1, top - 3, 1, top - 3, GOLD); p.fg(0, top - 4, GOLD); p.fg(0, top - 5, LAMP);
+    for (const x of [-12, -9, -6, 6, 9, 12]) p.fg(x, top - 2, POTTED_PALM);
   },
   stop(p, x0, x1, y, i, way) {
     const top = y - 8, paper = i % 2 ? DAMASK : IVORY_DAMASK, from = way > 0 ? x0 : x1;

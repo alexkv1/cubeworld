@@ -31,4 +31,6 @@ export const LEFT = [
 ];
 export const toGo = (left) => `${left} ${left === 1 ? 'block' : 'blocks'} to go. Then you can dig and build!`;
 export const NEAR_DOOR = ['New here? Follow the arrows. The boards on the way tell you how everything works.', 'This is the lobby. It stays as it is, so everyone finds the way out.'];
-export const UP = 'Up here: what is going on right now.', DOWN = 'Down here: the ore museum. Hold down on the hatch to drop in.', MUSEUM = 'You are walking on real ore. The best of it lies deep.';
+export const floorAbove = (name) => `One floor up: ${name}. Jump up through the planks.`;
+export const TOP = 'This is the top floor. Hold down on the planks to go back down.';
+export const UP = 'Up here: what is going on right now, and floors full of rare items.', DOWN = 'Down here: the ore museum. Hold down on the hatch to drop in.', MUSEUM = 'You are walking on real ore. The best of it lies deep.';

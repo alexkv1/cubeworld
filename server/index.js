@@ -40,7 +40,7 @@ const CRACK_TTL = 2000; // a crack resets if nobody hits the block for 2s (Growt
 function playerPower(ws) { const t = ws.profile && ws.profile.equipped && ws.profile.equipped.tool; const d = t && getItem(t); return d && d.power ? d.power : 1; }
 import {
   getItem, seedIdFor, blockIdOfSeed, isSeedId, SHOP_PRICE,
-  PACK_BY_ID, ITEMS, ALL_COSMETICS, PETS, seedGrowSeconds, LOCK_UPGRADE, LOCK_DOWNGRADE,
+  PACK_BY_ID, ITEMS, ALL_COSMETICS, PETS, petWeight, seedGrowSeconds, LOCK_UPGRADE, LOCK_DOWNGRADE,
 } from '../shared/items.js';
 import { spliceResult, CRAFTING } from '../shared/recipes.js';
 
@@ -878,7 +878,7 @@ function buyPack(ws, packId, price) {
     const pool = ALL_COSMETICS.filter(rarityOk);
     for (let i = 0; i < (r.count || 1); i++) { const c = pick(pool); if (c) give(c.id, 1); }
   } else if (r.type === 'pet') { // rarer pets hatch less often
-    give(pick(PETS.flatMap((d) => Array(6 - d.rarity).fill(d))).id, 1);
+    give(pick(PETS.flatMap((d) => Array(petWeight(d)).fill(d))).id, 1);
   } else if (r.type === 'seed') {
     const pool = Object.values(ITEMS).filter((d) => d.kind === 'seed' && rarityOk(d));
     for (let i = 0; i < (r.count || 1); i++) { const c = pick(pool); if (c) give(c.id, 1); }
