@@ -9,7 +9,7 @@
 import { withoutOreTrees, oldSeedsInTiles, oldSeedsOnGround } from './oldseeds.js';
 import path from 'path';
 import { getBlockDef, blockSpecial, isSolid, isUnbreakable, MAIN_DOOR, BIRCH_LOG, PINE_LEAVES, GOLDEN_LEAVES, BLOSSOM_LEAVES, POPPY, BLUEBELL, DAISY, TALL_GRASS, BERRY_BUSH, DEAD_BUSH,
-  VINES, GLOW_SHROOM, LILY_PAD, KELP, ICICLE, FROST_ROCK, VIOLET_ROCK, SCORCHED_ROCK } from '../shared/blocks.js';
+  VINES, GLOW_SHROOM, LILY_PAD, KELP, ICICLE, FROST_ROCK, VIOLET_ROCK, SCORCHED_ROCK, SAPPHIRE, BLACK_OPAL, PINK_DIAMOND } from '../shared/blocks.js';
 import { SEED, SEA, PLAIN, hash2, noise1D, noise2D, surfaceAt, biomeAt, regionAt, earthAt, wallOf, hasRegion } from '../shared/terrain.js';
 import { tierAt } from '../shared/wild.js';
 import { lockAt } from '../shared/access.js';
@@ -62,6 +62,20 @@ function oreAt(x, y, depth, tier) {
   let at = 0;
   for (const [id, from, to, share, rare] of ORES) if (depth >= from * (1 - tier * 0.13 * rare) && depth <= to && r < (at += share * (1 + tier * 0.25 * rare))) return id;
   return 0;
+}
+// The rarest gems lie alone, one tile each, and up to twice as many further out:
+// [block, shallowest, deepest, chance for a column].
+export const GEMS = [[SAPPHIRE, 84, 106, 0.009], [BLACK_OPAL, 88, 106, 0.0055], [PINK_DIAMOND, 92, 106, 0.0035]];
+export const moreGems = (tier) => 1 + tier * 0.25;
+// Those of a column, as [x, y, block]. One that falls on a cave or a building isn't there.
+export function gemsIn(cx) {
+  const seed = hiddenSeed('gem', cx) ^ 611, tier = tierAt(cx * COL + COL / 2), out = [];
+  GEMS.forEach(([id, from, to, chance], k) => {
+    if (hash2(cx, k * 3, seed) >= chance * moreGems(tier)) return;
+    const x = cx * COL + Math.floor(hash2(cx, k * 3 + 1, seed) * COL), top = surfaceAt(x) + from, rows = Math.min(surfaceAt(x) + to, H - 4) - top + 1;
+    if (rows > 0) out.push([x, top + Math.floor(hash2(cx, k * 3 + 2, seed) * rows), id]);
+  });
+  return out;
 }
 // Winding tunnels everywhere, wide halls further down, and here and there a way in.
 function isCave(x, y, depth) {
@@ -122,7 +136,7 @@ function generate(cx, old = false) {
   const fg = new Uint8Array(AREA), bg = new Uint8Array(AREA), grown = new Uint8Array(AREA), x0 = cx * COL;
   const grow = (x, y, id) => { if (x >= x0 && x < x0 + COL && y >= 0) { const i = x - x0 + y * COL; if (!bg[i] && !fg[i]) fg[i] = grown[i] = id; } };
   const put = (x, y, id, layer = fg) => { if (x >= x0 && x < x0 + COL && y >= 0) { const i = x - x0 + y * COL; if (!layer[i] && !fg[i]) layer[i] = id; } };
-  const tier = tierAt(x0 + COL / 2), caves = [], rocks = hiddenSeed('rock', cx) ^ 401; // gems are among them
+  const tier = tierAt(x0 + COL / 2), caves = [], rocks = hiddenSeed('rock', cx) ^ 401, gems = gemsIn(cx); // rocks: Gem Rock is among them
   for (let x = x0; x < x0 + COL; x++) {
     const surf = surfaceAt(x), here = biomeAt(x), lake = surf > SEA, col = x - x0, edge = biomeAt(x - 6) !== here || biomeAt(x + 6) !== here;
     let biome = here;
@@ -142,7 +156,8 @@ function generate(cx, old = false) {
       }
       if (biome === 'badlands' && depth <= soil + 14) { const band = (y + Math.floor(noise1D(x / 24, SEED ^ 405) * 4)) % 7; fg[i] = band < 3 ? RED_SANDSTONE : band < 5 ? TERRACOTTA : band < 6 ? ORANGE : SANDSTONE; continue; }
       const deep = depth + (noise1D(x / 9, SEED ^ 403) - 0.5) * 10;
-      fg[i] = oreAt(x, y, depth, tier) || (r < 0.005 + tier * 0.0015 ? GEM_ROCK : rockAt(region, x, y, r, deep));
+      const gem = gems.length && gems.find(([gx, gy]) => gx === x && gy === y);
+      fg[i] = gem ? gem[2] : oreAt(x, y, depth, tier) || (r < 0.005 + tier * 0.0015 ? GEM_ROCK : rockAt(region, x, y, r, deep));
     }
   }
   furnish(fg, x0, caves);

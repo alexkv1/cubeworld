@@ -360,6 +360,16 @@ test('a door in another world leads only to doors that allow it', async () => {
   await save({}); assert.equal(await enter(), false); await save({ outside: true, locked: true }); assert.equal(await enter(), false); await save({ outside: true }); assert.equal(await enter(), true); await o.close(); await t.close();
 });
 
+test('a pickaxe digs ore and ground fast, and leaves the strength of other blocks alone', async () => {
+  const p = await rich('Roller', 'CASINO', { [DICE]: 1, 101: 1, 504: 1 }); p.send({ t: 'equip', item: 504 }); await p.quiet(); assert.equal(p.log.findLast((m) => m.t === 'me').profile.equipped.tool, 504);
+  const hit = async ([x, y]) => { const from = p.log.length; p.send({ t: 'hit', x, y, layer: 'fg' }); await p.quiet(); return p.log.slice(from); };
+  const dice = await place(p, DICE), ore = await place(p, 101), wood = await place(p, PLANKS), dirt = await place(p, DIRT);
+  const rolled = await hit(dice); assert.ok(rolled.some((m) => m.t === 'dice')); assert.ok(!rolled.some((m) => m.t === 'block'), 'the dice stays'); assert.equal(rolled.find((m) => m.t === 'crack').hits, 1);
+  await sleep(200); assert.equal((await hit(wood)).find((m) => m.t === 'crack').hits, 1);
+  for (const at of [ore, dirt]) for (const gone of [false, true]) { await sleep(200); assert.equal((await hit(at)).some((m) => m.t === 'block' && m.type === 0), gone, 'two hits, never one'); }
+  await p.close();
+});
+
 test('machines are switched and shared with the wrench', async () => {
   const o = await rich('Mechanic', 'WORKSHOP', { [WORLD_LOCK]: 1, [WEATHER_RAIN]: 1, [JAMMER]: 1, [DICE]: 1, [BULLETIN]: 1, [CHICKEN]: 1 }), t = await join('Tinker', 'WORKSHOP'); await place(o, WORLD_LOCK);
   const meta = () => o.log.findLast((m) => m.t === 'worldmeta').meta, set = async ([x, y], f, b = 'ok') => { await o.opens({ t: 'wrench', x, y }); await o.pressed(b, f); await sleep(300); };

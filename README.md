@@ -35,7 +35,7 @@ world name.
 | **Space** | Jump — equip **Wings** for a mid-air double-jump + glide |
 | **Mouse** | Aim at a tile |
 | **Left click (hold)** | With the Fist: break the targeted block. With a block or seed: place, plant or splice |
-| **Touch** | On-screen buttons to move, jump and switch to the background layer; tap the world to act |
+| **Touch** | On-screen buttons to move, jump and switch to the background layer; tap the world to act, pinch it with two fingers to zoom |
 | **Shift** (held) | Target the **background** layer for break/place |
 | **1–8** / scroll | Select a hotbar slot. 1 is always the Fist and 2 the Wrench; fill the other six from the backpack (**Put in hotbar**, or press 3–8 with an item selected) |
 | **B / P / C / G** | Backpack / Store / Craft & Splice / Wardrobe |
@@ -77,8 +77,8 @@ world name.
 - **More than 150 blocks** — grass/stone/wood/glass/wool, ores, gems, 16 concretes, stained
   glass, neon/glow blocks, stone & brick & plank variants, special blocks
   (World Lock, Bounce Pad, Lava, Ice, Gem Rock, Door, Sign…).
-- **Breaking & drops** — blocks take multiple hits based on hardness (faster with
-  better **pickaxes**), show a crack animation + particle burst, and drop floating,
+- **Breaking & drops** — blocks take multiple hits based on hardness (better
+  **pickaxes** dig ore and stone faster, in two hits at best; other blocks always break as by hand), show a crack animation + particle burst, and drop floating,
   collectible items you grab by walking over them.
 - **Farming** — plant **seeds** on soil; they grow through visible stages into
   harvestable trees that yield blocks, seeds and gems.
@@ -86,6 +86,8 @@ world name.
   discover the result (e.g. Red + Blue Wool → Purple; Stone + Lava → Obsidian).
 - **Crafting** — logs into planks, pickaxes, a Furnace and more. The Furnace smelts ore into
   bars and bars into gear. A better tool or piece of gear goes into use by itself.
+  Pickaxes are never sold or found. Iron and Diamond Pickaxes take 3 and 10 sapphires: sapphires, black opals and pink diamonds lie
+  alone, 84 blocks down or deeper (`GEMS` in `server/openworld.js`).
 - **Economy** — a **Gems** currency earned from breaking/harvesting, a **Store** with
   blocks, seeds, tools, wearables, and **randomized packs** (Clothes Pack, Rare Seed
   Pack, Pixel Pack, Gem Pack…), plus `/pay` player-to-player transfers.

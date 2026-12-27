@@ -1,7 +1,7 @@
 // Splicing (Growtopia-style: two seeds -> a new seed) and crafting
 // (Cubic-Castles-style: materials -> item). Shared by server and browser.
 import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE, GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, SLIME_CROWN, BONE_SWORD,
-  IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, MOON_DUST, MOON_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, FIREWORK, SPRAY, SUPER_SPRAY } from './items.js';
+  IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, MOON_DUST, MOON_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, OPAL_CROWN, PINK_CROWN, FIREWORK, SPRAY, SUPER_SPRAY } from './items.js';
 import * as B from './blocks.js';
 const { ORE, FURNACE, BIRCH_LOG, ARROW } = B;
 
@@ -118,8 +118,9 @@ export const SPLICE_LIST = SPLICE_DEFS.map(([a, b, out]) => ({
 // inputs consumed -> output produced (optionally also costs gems).
 export const CRAFTING = [
   { inputs: [[5, 1]], output: [6, 4] },                 // 1 log -> 4 planks
-  { inputs: [[6, 4]], output: [501, 1] },               // planks -> wood pickaxe
-  { inputs: [[3, 3], [6, 2]], output: [502, 1] },       // stone pickaxe
+  // pickaxes are hard to make, each much harder than the last; the better two take sapphires (SMELTING)
+  { inputs: [[6, 40]], output: [501, 1] },              // wood pickaxe
+  { inputs: [[3, 150], [ORE.coal, 20], [6, 40]], output: [502, 1] }, // stone pickaxe
   { inputs: [[3, 20], [ORE.coal, 5]], output: [FURNACE, 1] }, // stone + coal -> furnace
   { inputs: [[6, 4]], output: [39, 1] },                // 4 planks -> door
   { inputs: [[6, 6]], output: [40, 1] },                // 6 planks -> sign
@@ -155,14 +156,16 @@ export const SMELTING = [
   { tab: 'smelt', inputs: [[106, 4], [ORE.coal, 1]], output: [9, 6], xp: 1 },     // clay -> brick
   { tab: 'gear', inputs: [[IRON_BAR, 8], [6, 4]], output: [IRON_SWORD, 1], xp: 20 },
   { tab: 'gear', inputs: [[IRON_BAR, 14]], output: [IRON_ARMOR, 1], xp: 25 },
-  { tab: 'gear', inputs: [[IRON_BAR, 12], [6, 4]], output: [503, 1], xp: 25 },
+  { tab: 'gear', inputs: [[IRON_BAR, 40], [6, 40], [ORE.sapphire, 3]], output: [503, 1], xp: 100 },
   { tab: 'gear', inputs: [[GOLD_BAR, 10], [ORE.ruby, 18], [STINGER, 6]], output: [RUBY_SWORD, 1], xp: 60 },
   { tab: 'gear', inputs: [[GOLD_BAR, 14], [ORE.emerald, 28]], output: [EMERALD_ARMOR, 1], xp: 70 },
-  { tab: 'gear', inputs: [[GOLD_BAR, 12], [ORE.diamond, 24]], output: [504, 1], xp: 80 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 12], [ORE.diamond, 24], [ORE.sapphire, 10]], output: [504, 1], xp: 300 },
   { tab: 'gear', inputs: [[GOLD_BAR, 14], [ORE.amethyst, 24], [MOON_DUST, 16]], output: [MOON_SWORD, 1], xp: 90 },
   { tab: 'gear', inputs: [[GOLD_BAR, 20], [ORE.diamond, 40], [MAGMA_CORE, 10]], output: [DIAMOND_SWORD, 1], xp: 120 },
   { tab: 'gear', inputs: [[GOLD_BAR, 30], [ORE.diamond, 60], [FROST_SHARD, 16]], output: [DIAMOND_ARMOR, 1], xp: 140 },
   { tab: 'gear', inputs: [[DIAMOND_SWORD, 1], [STAR_SHARD, 30], [MAGMA_CORE, 20]], output: [STAR_SWORD, 1], xp: 300 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 20], [ORE.opal, 1]], output: [OPAL_CROWN, 1], xp: 200 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 20], [ORE.pinkDiamond, 1]], output: [PINK_CROWN, 1], xp: 200 },
   { tab: 'other', inputs: [[ORE.amethyst, 3], [GLOW_CAP, 1]], output: [POTION, 2], xp: 5 },
   { tab: 'other', inputs: [[ORE.lapis, 2], [ORE.coal, 1]], output: [FIREWORK, 3], xp: 2 },
   { tab: 'other', inputs: [[ORE.lapis, 6], [2, 10]], output: [SPRAY, 2], xp: 4 },

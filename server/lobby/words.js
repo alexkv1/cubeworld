@@ -7,13 +7,13 @@ export const WELCOME = { kind: 'way', title: 'Welcome to CubicWorld!', left: 'Wa
 // Upstairs, and in the cellar.
 export const TODAY = { title: 'Right now', lines: [[MAIN_DOOR, '{online}'], [840, '{event}'], [WRENCH, 'New things to do every day: see Quests in the menu']] };
 export const CONTROLS = { title: 'Get around', lines: [[PORTAL, 'Up takes you through doors'], [WRENCH, 'The Wrench sets up locks, signs and doors'], [FIST, 'Lost? Choose Respawn in the menu']] };
-export const DEEP = { title: 'How deep to dig', lines: [[ORE.coal, 'Coal from 4 blocks, iron from 8'], [ORE.gold, 'Gold from 32, emerald from 52'], [ORE.diamond, 'Diamond from 72 blocks']] };
+export const DEEP = { title: 'How deep to dig', lines: [[ORE.coal, 'Coal from 4 blocks, iron from 8'], [ORE.gold, 'Gold from 32, emerald from 52'], [ORE.diamond, 'Diamond from 72, sapphires deeper still']] };
 // The eight stops along the road, from the door outwards.
 export const RIGHT = [
   { title: 'Dig and build', lines: [[FIST, 'Fist: hold it on a block to break it'], [6, 'Pick a block, then an empty spot'], [11, 'Wall mode builds behind you']],
     sign: 'Whatever you break drops as a block. Walk over it to pick it up.' },
-  { title: 'Craft and smelt', lines: [[5, '1 Wood Log makes 4 Planks'], [501, '4 Planks make a Wood Pickaxe'], [FURNACE, '20 Stone and 5 Coal Ore make a Furnace']],
-    sign: 'Make a Wood Pickaxe first. It breaks blocks twice as fast as your Fist.' },
+  { title: 'Craft and smelt', lines: [[5, '1 Wood Log makes 4 Planks'], [501, '40 Planks make a Wood Pickaxe'], [FURNACE, '20 Stone and 5 Coal Ore make a Furnace']],
+    sign: 'Make a Wood Pickaxe first. It digs stone and ore twice as fast as your Fist.' },
   { title: 'Lock your base', lines: [[SMALL_LOCK, 'Small Lock: 5 × 5 blocks'], [BIG_LOCK, 'Big Lock: 11 × 11 blocks'], [HUGE_LOCK, 'Huge Lock: 21 × 21 blocks']],
     sign: 'A lock keeps others from changing your base. Upstairs, beside the lounge, you can see one at work.', plainSign: 'A lock keeps others from changing your base. It has to stand at least 10 blocks outside the lobby.' },
   { title: 'Explore', lines: [[TREASURE, 'Ruins and caves hide chests'], [ORE.ruby, 'Further out, ore gets better'], [GLOW_SHROOM, 'Monsters live in the caves']],

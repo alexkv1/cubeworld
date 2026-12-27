@@ -20,7 +20,7 @@ for (let changed = true; changed;) {
 
 // Blocks that grow on trees are worth little, however hard they are to break;
 // ore is worth more the deeper it lies.
-const ORE_WORTH = { [ORE.coal]: 1, [ORE.iron]: 2, [ORE.lapis]: 3, [ORE.gold]: 4, [ORE.amethyst]: 5, [ORE.emerald]: 8, [ORE.ruby]: 9, [ORE.diamond]: 12 };
+const ORE_WORTH = { [ORE.coal]: 1, [ORE.iron]: 2, [ORE.lapis]: 3, [ORE.gold]: 4, [ORE.amethyst]: 5, [ORE.emerald]: 8, [ORE.ruby]: 9, [ORE.diamond]: 12, [ORE.sapphire]: 200, [ORE.opal]: 300, [ORE.pinkDiamond]: 400 };
 function worth(id, def) {
   if (ORE_WORTH[id]) return ORE_WORTH[id];
   const r = SPLICE_RARITY[def.kind === 'seed' ? def.grows : id];
