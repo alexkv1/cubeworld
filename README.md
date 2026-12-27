@@ -114,6 +114,12 @@ world name.
   store, fishing, growth sprays, food, fireworks and backpack upgrades.
 - **Minigames** — race flags with a best-times list, and a Battle Block where fighters have
   three hearts. The server keeps the clock and decides every hit.
+- **Fights between players** — swords, a spear and a hammer to swing; bows, a pistol, a blunderbuss, a rifle, a
+  Star Blaster and a Slime Launcher that shoot (`shared/weapons.js`). Wear one, pick the Fist, and click a player, or
+  the way to shoot. There is no ammunition. Everyone sees the shots, and the server flies them and decides every hit
+  (`server/features/fights.js`). A knock-out takes you back to the Main Door or your checkpoint; you lose nothing. The
+  lobby is peaceful, and in the wilderness players below level 5 are safe until they attack someone. Owners can turn
+  fighting off in the World Lock of a world, or in the lock of an area.
 - **Monsters** — slimes, bats, shroomlings and rattlebones appear in caves, and slimes under
   a night sky. A room with a built wall is safe. Swords, armor and potions help. The Slime
   Crown wakes a boss. The server moves monsters and decides every hit. Owned worlds start

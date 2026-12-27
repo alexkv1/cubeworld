@@ -4,6 +4,7 @@ import { BLOCKS, getBlockDef, blockHardness, isDiggable, SMALL_LOCK, BIG_LOCK, H
   VENDING, DISPLAY, STORAGE, DONATION, MAILBOX, BULLETIN, DICE, MUSIC, JAMMER, PASSDOOR, CHICKEN, COW, GEMMACHINE,
   WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE, FURNACE } from './blocks.js';
 import { WANDS } from './wands.js';
+import { WEAPONS } from './weapons.js';
 export { DIAMOND_LOCK };
 export const WORLD_LOCK = 38;
 
@@ -217,9 +218,12 @@ cos(EMERALD_ARMOR, 'Emerald Armor', 'body', 'armor', { color: '#3fc46e', rarity:
 cos(DIAMOND_ARMOR, 'Diamond Armor', 'body', 'armor', { color: '#6fdcea', rarity: 6 });
 cos(OPAL_CROWN, 'Black Opal Crown',   'hat',  'crown', { color: '#4a3f78', rarity: 7 });
 cos(PINK_CROWN, 'Pink Diamond Crown', 'hat',  'crown', { color: '#ff8fd2', rarity: 7 });
-for (const id of [BONE_SWORD, ROYAL_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, MOON_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, OPAL_CROWN, PINK_CROWN]) ITEMS[id].event = true; // made or won, never in packs
-for (const [id, damage] of [[640, 11], [IRON_SWORD, 14], [BONE_SWORD, 16], [646, 21], [RUBY_SWORD, 23], [ROYAL_SWORD, 26], [MOON_SWORD, 27], [DIAMOND_SWORD, 29], [647, 32], [STAR_SWORD, 36]]) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. Hits monsters for about ${damage}.` });
-for (const [id, armor] of [[IRON_ARMOR, 0.15], [661, 0.25], [666, 0.3], [EMERALD_ARMOR, 0.32], [DIAMOND_ARMOR, 0.38], [665, 0.4]]) Object.assign(ITEMS[id], { armor, info: `Worn on your body. Monsters hurt you ${armor * 100}% less.` });
+// Weapons that aren't swords, and the first sword (weapons.js)
+for (const w of WEAPONS) cos(w.id, w.name, 'hand', w.style, { color: w.color, rarity: w.rarity });
+for (const id of [...WEAPONS.map((w) => w.id), BONE_SWORD, ROYAL_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, MOON_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, OPAL_CROWN, PINK_CROWN]) ITEMS[id].event = true; // made or won, never in packs
+for (const [id, damage] of [[640, 11], [IRON_SWORD, 14], [BONE_SWORD, 16], [646, 21], [RUBY_SWORD, 23], [ROYAL_SWORD, 26], [MOON_SWORD, 27], [DIAMOND_SWORD, 29], [647, 32], [STAR_SWORD, 36]]) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. Hits monsters for about ${damage}, and works on players too.` });
+for (const { id, damage, info = '', shot, n } of WEAPONS) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. ${shot ? 'Pick the Fist, then click where to shoot. ' : ''}${info ? info + ' ' : ''}Hits monsters for about ${damage}${n ? ` with each of ${n} pellets` : ''}, and works on players too.`, ...(shot ? { shoots: true } : {}) });
+for (const [id, armor] of [[IRON_ARMOR, 0.15], [661, 0.25], [666, 0.3], [EMERALD_ARMOR, 0.32], [DIAMOND_ARMOR, 0.38], [665, 0.4]]) Object.assign(ITEMS[id], { armor, info: `Worn on your body. Monsters and players hurt you ${armor * 100}% less.` });
 
 export const COSMETIC_SLOTS = ['hat', 'face', 'back', 'hand', 'feet', 'body', 'pet'];
 export const ALL_COSMETICS = Object.values(ITEMS).filter((i) => i.kind === 'cosmetic' && i.slot !== 'pet' && !i.event); // what packs hold

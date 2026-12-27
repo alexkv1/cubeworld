@@ -5,7 +5,8 @@
 // with a wall is safe. World owners can switch monsters off and on.
 import { isSolid, getBlockDef } from '../../shared/blocks.js';
 import { getItem, GEL } from '../../shared/items.js';
-import { MOBS, PLAYER_HP, SWING_MS, SWING_REACH, NATURAL_WALLS, MAX_LEVEL, stronger, attackPower } from '../../shared/mobs.js';
+import { MOBS, PLAYER_HP, NATURAL_WALLS, MAX_LEVEL, stronger, attackPower } from '../../shared/mobs.js';
+import { weaponOf, FIST_KIND } from '../../shared/weapons.js';
 import { lockAt } from '../../shared/access.js';
 import { inLobby } from '../start.js';
 import { tierAt, isNight as nightAt } from '../../shared/wild.js';
@@ -178,16 +179,23 @@ export function makeMobs(g) {
   function heal(ws, n) { ws.hp = Math.min(PLAYER_HP, (ws.hp ?? PLAYER_HP) + n); g.send(ws, { t: 'vital', hp: ws.hp }); }
   function strike(ws, id) {
     const room = ws.roomRef, m = room && room.mobs && room.mobs.get(id), now = Date.now();
-    if (!m || ws.player.ghost || ws.trade || ws.dialog || now - (ws.swungAt || 0) < SWING_MS - 40) return;
+    if (!m || ws.player.ghost || ws.trade || ws.dialog) return;
+    const worn = weaponOf(ws.profile.equipped.hand), weapon = worn.shot ? FIST_KIND : worn;
     const [px, py] = ws.player.pos, ex = px, ey = py - 0.5, tx = Math.max(m.x - m.k.w, Math.min(m.x + m.k.w, ex)), ty = Math.max(m.y - m.k.h, Math.min(m.y, ey));
-    if (Math.hypot(tx - ex, ty - ey) > SWING_REACH || !(clearLine(room.world, ex, ey, tx, ty) || clearLine(room.world, ex, ey - 0.35, tx, ty))) return;
-    ws.swungAt = now;
-    const crit = Math.random() < 0.1, n = Math.max(1, Math.round(attackPower(ws.profile.equipped, getItem) * rnd(0.85, 1.15) * (crit ? 2 : 1))), before = m.hp;
+    if (Math.hypot(tx - ex, ty - ey) > weapon.reach || !(clearLine(room.world, ex, ey, tx, ty) || clearLine(room.world, ex, ey - 0.35, tx, ty))) return;
+    if (g.fights.ready(ws, weapon.every, now)) wallop(room, m, ws, attackPower(ws.profile.equipped, getItem), m.x - px, weapon.push[0]);
+  }
+  // The monster a shot at x, y runs into, or undefined.
+  function at(room, x, y, size) { if (room.mobs) for (const m of room.mobs.values()) if (Math.abs(m.x - x) < m.k.w + size && y < m.y + size && y > m.y - m.k.h - size) return m; }
+  // A hit on a monster by a swing or a shot. way: more than 0 throws it to the right.
+  function wallop(room, m, ws, power, way, push = 5) {
+    const now = Date.now(), id = m.id;
+    const crit = Math.random() < 0.1, n = Math.max(1, Math.round(power * rnd(0.85, 1.15) * (crit ? 2 : 1))), before = m.hp;
     m.hp = Math.max(0, m.hp - n); m.seen = now; m.hitBy.set(ws.profile.name, (m.hitBy.get(ws.profile.name) || 0) + n);
     g.broadcast(room, { t: 'mobhit', id, hp: m.hp, n, crit }, null, m.column * 32);
     if (m.hp <= 0) return defeat(room, m, ws);
     if (m.k.move === 'none') return;
-    if (!m.k.boss) { m.vx = m.push = (m.x < px ? -1 : 1) * 5; m.vy = -4.5; if (m.k.move === 'fly') m.wait = 0.5; }
+    if (!m.k.boss) { m.vx = m.push = (way < 0 ? -1 : 1) * push; m.vy = -4.5; if (m.k.move === 'fly') m.wait = 0.5; }
     else if (Math.floor(before / 120) !== Math.floor(m.hp / 120)) for (const s of [-1, 1]) if (!hits(room.world, m.x + s, m.y - 0.5, MOBS.slime)) { const c = add(room, 'slime', m.x + s, m.y - 0.5); c.vx = c.push = s * 4; c.vy = -7; }
   }
   function defeat(room, m, ws) {
@@ -229,10 +237,10 @@ export function makeMobs(g) {
     }
   }
   // Leaving and coming back heals nobody, and protects only once a minute.
-  function left(ws) { const m = g.memo(ws); m.hp = ws.hp; m.hurtAt = ws.hurtAt || 0; m.swungAt = ws.swungAt || 0; }
+  function left(ws) { const m = g.memo(ws); m.hp = ws.hp; m.hurtAt = ws.hurtAt || 0; m.readyAt = ws.readyAt || 0; }
   function entered(ws) {
     const m = g.memo(ws), now = Date.now(), healed = Math.max(0, Math.floor((now - (m.hurtAt || 0) - REST_MS) / 1000)) * 4;
-    ws.hp = Math.min(PLAYER_HP, (m.hp ?? PLAYER_HP) + healed); ws.hurtAt = m.hurtAt || 0; ws.swungAt = m.swungAt || 0;
+    ws.hp = Math.min(PLAYER_HP, (m.hp ?? PLAYER_HP) + healed); ws.hurtAt = m.hurtAt || 0; ws.readyAt = m.readyAt || 0;
     if (now - (m.welcomed || 0) > 60000) { m.welcomed = now; ws.safeUntil = now + 3000; }
     if (ws.hp < PLAYER_HP) g.send(ws, { t: 'vital', hp: ws.hp });
     if (ws.roomRef.world.open) return; for (const o of (ws.roomRef.mobs || new Map()).values()) g.send(ws, { t: 'mob', ...view(o) });
@@ -249,5 +257,5 @@ export function makeMobs(g) {
     }
     return true;
   }
-  return { inColumn, add, remove, levelAt, targets, tick, strike, summon, heal, wound, knockOut, entered, left, allowed, command };
+  return { inColumn, add, remove, levelAt, targets, tick, strike, at, wallop, summon, heal, wound, knockOut, entered, left, allowed, command };
 }

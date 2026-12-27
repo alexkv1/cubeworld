@@ -42,7 +42,7 @@ test('the page allows no scripts written into its HTML, and has none', async () 
 });
 
 test('odd values in every kind of message change nothing and break nothing', async () => {
-  const kinds = ['enter', 'worldcheck', 'move', 'hit', 'break', 'interact', 'place', 'plant', 'harvest', 'buy', 'drop', 'convert', 'recycle', 'craft', 'equip', 'chat', 'password', 'dialog', 'wrench', 'use', 'menu', 'strike', 'worldlist', 'respawn'];
+  const kinds = ['enter', 'worldcheck', 'move', 'hit', 'break', 'interact', 'place', 'plant', 'harvest', 'buy', 'drop', 'convert', 'recycle', 'craft', 'equip', 'chat', 'password', 'dialog', 'wrench', 'use', 'menu', 'strike', 'shoot', 'worldlist', 'respawn'];
   const fields = ['x', 'y', 'item', 'layer', 'seed', 'id', 'qty', 'count', 'index', 'text', 'name', 'world', 'what', 'mob', 'player', 'button', 'fields', 'pos', 'ts', 'n', 'facing', 'anim', 'old', 'password'];
   const commands = ['me', 'msg', 'w', 'r', 'g', 'guild', 'friend', 'unfriend', 'ignore', 'trade', 'access', 'warp', 'kick', 'ban', 'unban', 'pull', 'admin', 'give', 'constructor', '__proto__', 'shout', 'base', 'home'];
   const players = await Promise.all(['HostileA', 'HostileB', 'HostileC'].map((n, i) => Player.join(server, n, i ? 'OPENWORLD' : 'HOSTILE')));

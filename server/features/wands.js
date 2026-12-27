@@ -189,5 +189,5 @@ export function makeWands(g) {
     else if (taking) take(ws, to); else give(ws, to, WAND_BY_SPELL[k], parseInt(parts[3], 10) || 1);
     return true;
   }
-  return { cast, open, command, tick, entered, view, lift, stops, pace, isFrozen: (ws) => isUnder(ws, 'freeze') };
+  return { inPeace, openWay, shut, cast, open, command, tick, entered, view, lift, stops, pace, isFrozen: (ws) => isUnder(ws, 'freeze') };
 }

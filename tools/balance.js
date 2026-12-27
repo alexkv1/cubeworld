@@ -8,7 +8,8 @@ process.env.WORLD_SECRET ||= 'none'; // the same ore every time, or one tunnel s
 const { ITEMS, SHOP, PACKS, FISH, TOKEN_SHOP, STARTER_INVENTORY, seedIdFor, seedGrowSeconds, EGG, MILK, OMELETTE, CAKE, POTION, MEDKIT, WORLD_LOCK, WORM, FIST, WRENCH, hitsToBreak } = await import('../shared/items.js');
 const { getBlockDef, isOre, ORE, blockSpecial, isUnbreakable, CHICKEN, VENDING, WEATHER_NIGHT, COLLECTOR, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } = await import('../shared/blocks.js');
 const { CRAFTING, SMELTING, SPLICE_LIST } = await import('../shared/recipes.js');
-const { MOBS, stronger, attackPower, SWING_MS } = await import('../shared/mobs.js');
+const { MOBS, stronger, attackPower } = await import('../shared/mobs.js');
+const { weaponOf } = await import('../shared/weapons.js');
 const { tierAt } = await import('../shared/wild.js');
 const { recycleValue } = await import('../shared/economy.js');
 const { OpenWorld, surfaceAt, gemsIn, moreGems, GEMS } = await import('../server/openworld.js');
@@ -47,7 +48,7 @@ export function farming(blockId, plots = 100) { // a field of one kind of tree
 export function hunting(kind, lv, hand) {
   const k = MOBS[kind], s = stronger(k, lv), swings = Math.ceil(s.hp / attackPower({ hand }, (id) => ITEMS[id]));
   const gems = avg(...k.gems) * s.pay + sum(k.loot.map(([id, c, most]) => c * (1 + lv * 0.1) * avg(1, most) * worth(id)));
-  return gems / (swings * SWING_MS / 1000 + PACE.monster) * 60;
+  return gems / (swings * weaponOf(hand).every / 1000 + PACE.monster) * 60;
 }
 export function fishing() { const w = sum(FISH.map((f) => f.weight)); return (sum(FISH.map((f) => f.weight * f.gems)) / w - ITEMS_PRICE[WORM]) / PACE.fish * 60; }
 export const ITEMS_PRICE = Object.fromEntries(SHOP.map((s) => [s.id, s.price]));
