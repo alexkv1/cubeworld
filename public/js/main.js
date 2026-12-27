@@ -61,6 +61,7 @@ class Game {
       onPassword: (old, password) => this.net.send({ t: 'password', old, password }),
       onChat: (t) => this.net.send({ t: 'chat', text: t }),
       onBuy: (id, qty) => this.net.send({ t: 'buy', item: id, qty }),
+      onTake: (id, count) => this.net.send({ t: 'take', item: id, count }),
       onCraft: (i) => this.net.send({ t: 'craft', index: i }),
       onUse: (id) => this.net.send({ t: 'use', item: id }),
       onEquip: (id) => this.net.send({ t: 'equip', item: id }),
@@ -525,6 +526,7 @@ class Game {
         if (m.full) this.hud.showConnection('full', { world: m.world });
         if (m.kicked) this.hud.showConnection('kicked', { text: [m.by ? `${m.by} removed you from ${m.world}.` : '', m.by && /^You were kicked/.test(m.reason || '') ? '' : m.reason].filter(Boolean).join(' ') || `You were removed from ${m.world}.` });
         break;
+      case 'items': this.hud.openPanel('items'); break;
       case 'pack': this.hud.showPack(m); break;
       case 'grown': for (const id of m.ids) this.hud.grown.add(id); break;
       case 'me': {

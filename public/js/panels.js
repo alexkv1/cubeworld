@@ -2,7 +2,8 @@
 // from the player's profile whenever something it shows changes; swap() keeps
 // the scroll position and the focus.
 import { h, svg, art, gem, craftArt, price, chips, stepper, closeButton, rarityTag, rarityColor } from '/js/kit.js';
-import { getItem, itemName, blockIdOfSeed, SHOP, PACK_BY_ID, COSMETIC_SLOTS, WORLD_LOCK, DIAMOND_LOCK, rarityInfo, seedGrowSeconds, formatDuration, hitsToBreak } from '/shared/items.js';
+import { itemIconURL } from '/js/textures.js';
+import { ITEMS, canTake, maxStack, getItem, itemName, blockIdOfSeed, SHOP, PACK_BY_ID, COSMETIC_SLOTS, WORLD_LOCK, DIAMOND_LOCK, rarityInfo, seedGrowSeconds, formatDuration, hitsToBreak } from '/shared/items.js';
 import { CRAFTING, SMELTING, SPLICE_LIST } from '/shared/recipes.js';
 import { blockSpecial, isPain, DIALOG_SPECIALS, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } from '/shared/blocks.js';
 import { recycleValue } from '/shared/economy.js';
@@ -160,16 +161,18 @@ function itemDetail(hud, id) {
 
 // ---------- the window around Store, Craft and Wardrobe ----------
 const TABS = [['shop', 'Store', (size) => art(705, size)], ['craft', 'Craft', craftArt], ['wardrobe', 'Wardrobe', (size) => art(601, size)]];
-const SCREENS = { shop: store, craft, wardrobe };
+const ITEMS_TAB = ['items', 'All items', (size) => art(121, size)]; // for admins, opened with /items
+const SCREENS = { shop: store, craft, wardrobe, items: allItems };
 
 export function renderPanel(hud, root) {
-  const [, title, icon] = TABS.find(([id]) => id === hud.panel);
+  const tabs = hud.panel === 'items' ? [ITEMS_TAB, ...TABS] : TABS;
+  const [, title, icon] = tabs.find(([id]) => id === hud.panel);
   const { filter, body, look } = SCREENS[hud.panel](hud, () => renderPanel(hud, root));
   root.setAttribute('aria-label', title); root.tabIndex = -1;
   swap(root, h('div.window.' + look, null,
     h('header', null,
       h('div.plain', null, icon(30), h('h1', null, title)),
-      h('nav', { 'aria-label': 'Screens' }, TABS.map(([id, label, item]) => h('button.cw-btn.tab', { 'aria-current': id === hud.panel && 'page', 'aria-label': label, 'data-k': 'tab-' + id, onclick: () => hud.openPanel(id) }, item(30), h('span', null, label)))),
+      h('nav', { 'aria-label': 'Screens' }, tabs.map(([id, label, item]) => h('button.cw-btn.tab', { 'aria-current': id === hud.panel && 'page', 'aria-label': label, 'data-k': 'tab-' + id, onclick: () => hud.openPanel(id) }, item(30), h('span', null, label)))),
       short.matches && filter,
       h('div.gem-pill', null, gem(26), hud.profile.gems.toLocaleString('en')),
       closeButton(() => hud.closePanel())),
@@ -205,6 +208,37 @@ function store(hud, again) {
     body: (filter) => h('div.split', null,
       h('div.main', null, filter, h('div.cards', { 'data-scroll': 'store-' + hud.shopCat }, goods.map(card))),
       h('aside.detail', null, about(hud, cur.id, 96), h('p.info', null, describe(cur.id)), h('div.acts', null, amount, total, action))),
+  };
+}
+
+// ---------- All items, for admins ----------
+// The server checks again who asks (handleTake in server/index.js).
+// Drawing every icon at once would stop a phone for a second or two, so each is drawn when it scrolls into view.
+const drawn = new Set(), draw = (img) => { drawn.add(+img.dataset.id); img.src = itemIconURL(+img.dataset.id, 54); };
+const inView = new IntersectionObserver((seen) => { for (const e of seen) if (e.isIntersecting) { inView.unobserve(e.target); draw(e.target); } }, { rootMargin: '200px' });
+function lazyArt(id) { const img = h('img', { alt: '', width: 54, height: 54, draggable: false, 'data-id': id }); if (drawn.has(id)) draw(img); else inView.observe(img); return img; }
+
+function allItems(hud, again) {
+  const word = hud.takeFind.trim().toLowerCase(), fits = GROUPS.find(([id]) => id === hud.takeGroup)[2];
+  const list = Object.values(ITEMS).filter((d) => canTake(d.id) && fits(d) && d.name.toLowerCase().includes(word)).map((d) => d.id);
+  if (!list.includes(hud.takeSel)) hud.takeSel = list[0] ?? null;
+  const cur = hud.takeSel, most = cur === null ? 1 : maxStack(cur);
+
+  const find = h('input.cw-input', { type: 'search', value: hud.takeFind, placeholder: 'Search items', 'aria-label': 'Search items', maxlength: '30', 'data-k': 'take-find' });
+  find.oninput = () => { const at = find.selectionStart, now = () => document.activeElement; hud.takeFind = find.value; again(); if (now()?.dataset.k === 'take-find') now().setSelectionRange(at, at); };
+  const slot = (id) => h('button.cw-slot', { 'aria-pressed': String(id === cur), 'data-k': 'item-' + id, style: { '--rc': rarityColor(id) }, title: itemName(id), 'aria-label': itemName(id), onclick: () => { hud.takeSel = id; again(); } }, lazyArt(id));
+  const none = () => empty('No item here has that name.', hud.takeGroup !== 'all' && h('button.cw-btn', { 'data-k': 'take-all', onclick: () => { hud.takeGroup = 'all'; again(); } }, 'Search all items'));
+
+  const amount = most > 1 && stepper({ value: hud.takeQty, max: most, label: 'How many to add', onChange: (n) => { hud.takeQty = n; } });
+  const jump = (n) => h('button.cw-btn', { 'data-k': 'take-' + n, onclick: () => amount.set(n) }, String(n));
+  return {
+    look: 'store.catalog',
+    filter: chips(GROUPS.map(([id, label]) => [id, label]), hud.takeGroup, (id) => { hud.takeGroup = id; again(); }),
+    body: (filter) => h('div.split', null,
+      h('div.main', null, filter, h('div.find', null, find), h('div.bag', { 'data-scroll': `take-${hud.takeGroup}-${word}` }, list.length ? list.map(slot) : none())),
+      cur !== null && h('aside.detail', null, about(hud, cur, 96), h('p.info', null, describe(cur)), h('p.have', null, `Item number ${cur}, for /give and /drop`),
+        h('div.acts', null, amount, amount && h('div.thirds', null, jump(1), jump(10), jump(most)),
+          h('button.cw-btn.main', { 'data-k': 'take', onclick: () => hud.cb.onTake(cur, most > 1 ? hud.takeQty : 1) }, 'Add to inventory')))),
   };
 }
 

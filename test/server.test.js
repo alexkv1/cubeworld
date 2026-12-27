@@ -173,6 +173,21 @@ test('commands: no public admin code, no ghosts, ranks respected', async () => {
   assert.match((await boss.chat('/unban Nobody')).text, /Unbanned/); await again.close(); await boss.close();
 });
 
+test('the item menu: any item, but only for admins', async () => {
+  const p = await Player.join('Picker', 'ITEMS'), refused = (m) => m.t === 'system' && /No permission/.test(m.text);
+  assert.match((await p.chat('/items')).text, /No permission/);
+  await p.ask({ t: 'take', item: 38, count: 5 }, refused); assert.equal(count(p, 38), 0, 'a player gets nothing, whatever the browser sends');
+  const boss = await Player.join('Chooser', 'ITEMS'); await boss.chat(`/admin ${ADMIN}`);
+  await boss.chat('/setrole Picker mod'); await p.ask({ t: 'take', item: 38, count: 5 }, refused); assert.equal(count(p, 38), 0, 'nor does a mod');
+  await boss.ask({ t: 'chat', text: '/items' }, 'items');
+  const take = async (item, n) => { await boss.ask({ t: 'take', item, count: n }, (m) => m.t === 'system' && /^Added/.test(m.text)); return count(boss, item); };
+  assert.equal(await take(38, 5), 5); assert.equal(await take(16, 1e9), 999, 'one stack at a time'); assert.equal(await take(16, -4), 1000); assert.equal(await take(504, 50), 1);
+  for (const item of [700, 505, 99999, 'x', null]) boss.send({ t: 'take', item, count: 1 });
+  await boss.quiet(); for (const id of [0, 700, 505, 99999]) assert.equal(count(boss, id), 0);
+  await boss.chat('/setrole Chooser player'); await boss.ask({ t: 'take', item: 38, count: 5 }, refused); assert.equal(count(boss, 38), 5, 'not after losing the role');
+  await p.close(); await boss.close();
+});
+
 test('locked worlds stay locked; access lists take real names', async () => {
   const owner = await Player.join('Owner', 'LOCKED');
   await owner.chat(`/admin ${ADMIN}`); await owner.chat('/give Owner 38 1'); await owner.chat('/setrole Owner player');

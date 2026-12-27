@@ -137,7 +137,9 @@ world name.
 - **Coloured chat** — a backtick and a digit, such as `` `4 `` for red. `` `0 `` goes back.
 - **Chat, roles & moderation** — `player` / `mod` / `admin` with coloured name tags.
   Commands: `/help /who /gems /pay /warp /me /access` and staff tools
-  `/kick /mute /ban /tp /bring /ghost /wand /give /grant /setrole /resetpw /broadcast`.
+  `/kick /mute /ban /tp /bring /ghost /wand /items /give /grant /setrole /resetpw /broadcast`.
+- **Item menu for admins** — `/items` (or `/creative`) opens a menu with every item in the game, to search and
+  add to your own inventory for free. The server checks the role for each item.
 - **Anti-cheat** — the server checks speed, jumps, walls and reach against the client's
   own physics, limits how fast anyone can act, and allows one session per account.
 

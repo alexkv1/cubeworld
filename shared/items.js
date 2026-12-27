@@ -354,6 +354,9 @@ for (const s of SHOP) SHOP_CAT[s.id] = s.cat;
 // --- what may change hands -------------------------------------------------
 export function isTradeable(id) { const d = getItem(id); return !!d && d.kind !== 'fist' && d.kind !== 'pack' && !d.bound && id !== WRENCH; }
 
+// What admins can take from their item menu: all but the Fist and the Wrench, which everyone always has.
+export function canTake(id) { const d = getItem(id); return !!d && d.kind !== 'fist' && id !== WRENCH; }
+
 // --- token store: tokens come from daily quests and achievements ------------
 export const TOKEN_SHOP = [
   { id: SUPER_SPRAY, price: 1 }, { id: MEGAPHONE, price: 1 }, { id: 603, price: 5 }, { id: 614, price: 12 },
