@@ -74,6 +74,7 @@ export class ClientWorld {
     this.columns = data.open ? new Map() : null;
     this.open = !!data.open; this.noLocks = data.noLocks || 0; // no locks this close to the Main Door
     this.lobby = data.lobby || null; // only staff can change anything in here
+    this.boards = data.boards || [];
     this.h = data.h; this.minX = data.open ? data.minX : 0; this.maxX = data.open ? data.maxX : data.w; this.w = this.maxX - this.minX;
     this.owner = data.owner || null;
     this.isPublic = data.isPublic !== false;
@@ -114,6 +115,9 @@ export class ClientWorld {
     this.cracks.set(`${x},${y},${layer}`, { stage: Math.max(1, Math.min(4, Math.ceil(frac * 4))), frac });
   }
   clearCrack(x, y, layer) { this.cracks.delete(`${x},${y},${layer}`); }
+
+  // The houses of the lobby are seen from outside: their walls are only a little darker than a block.
+  wallTone(x, y) { const a = this.lobby; return a && x >= a.x0 && x <= a.x1 && y < surfaceAt(x) ? 0.16 : true; }
 
   // rounded corners show the wall behind a block that has open air beside it
   edgeOpen(x, y) { return !this.get(x - 1, y) || !this.get(x + 1, y) || !this.get(x, y - 1) || !this.get(x, y + 1); }
@@ -160,7 +164,7 @@ export class ClientWorld {
     const getFg = (x, y) => this.get(x, y, 'fg'), getBg = (x, y) => this.get(x, y, 'bg'), walls = [], blocks = [];
     for (let y = Math.max(0, y0); y <= Math.min(this.h - 1, y1); y++) for (let x = Math.max(this.minX, x0); x <= Math.min(this.maxX - 1, x1); x++) {
       const fg = getFg(x, y), bg = getBg(x, y);
-      if (bg && (!isOpaque(fg) || this.edgeOpen(x, y))) walls.push([x, y, warmTile(getBg, x, y, bg, T, true), !getBlockDef(bg).plant]);
+      if (bg && (!isOpaque(fg) || this.edgeOpen(x, y))) walls.push([x, y, warmTile(getBg, x, y, bg, T, this.wallTone(x, y)), !getBlockDef(bg).plant]);
       if (fg && !isAnimated(fg)) blocks.push([x, y, warmTile(getFg, x, y, fg, T, false)]);
     }
     const left = c.cx * CHUNK, top = c.cy * CHUNK, H = T / 2;
@@ -192,7 +196,7 @@ export class ClientWorld {
     for (; c.warm < W * W; c.warm++) {
       if (performance.now() > until) return false;
       const x = c.cx * CHUNK - 1 + c.warm % W, y = c.cy * CHUNK - 1 + Math.floor(c.warm / W), fg = getFg(x, y), bg = getBg(x, y);
-      if (bg && (!isOpaque(fg) || this.edgeOpen(x, y))) warmTile(getBg, x, y, bg, T, true);
+      if (bg && (!isOpaque(fg) || this.edgeOpen(x, y))) warmTile(getBg, x, y, bg, T, this.wallTone(x, y));
       if (fg && isAnimated(fg)) { const a = animatedTile(getFg, x, y, fg, T); for (let f = 0; f < FRAMES; f++) a.sprite(f); }
       else if (fg) warmTile(getFg, x, y, fg, T, false);
     }

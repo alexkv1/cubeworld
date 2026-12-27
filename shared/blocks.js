@@ -307,7 +307,10 @@ export const BOUNCY_SHROOM = grown('Bouncy Mushroom', 'bouncy', '#ff5a5a', { spe
 export const PRISM = grown('Prism Block', 'prism', '#d8e8ff', { ...lit, hardness: 12 });
 export const GOLDEN_BRICKS = grown('Golden Bricks', 'goldbrick', '#ffc02e', { hardness: 8 });
 export const COSMIC_CRYSTAL = grown('Cosmic Crystal', 'cosmic', '#8a5cff', { ...lit, hardness: 14 });
-export const SANDSTONE = 21, MOSSY_STONE = 20, MUD = 108;
+// Signs in the shape of an arrow, for showing the way.
+const arrow = (way) => pushB(`Arrow Sign: ${way}`, { all: `arrow_${way.toLowerCase()}` }, { special: 'sign', solid: false, opaque: false, hardness: 4, growable: false, light: true });
+export const ARROW = { left: arrow('Left'), right: arrow('Right'), up: arrow('Up'), down: arrow('Down') };
+export const LAMP = 14, SANDSTONE = 21, MOSSY_STONE = 20, MUD = 108;
 export const ORE = { coal: 98, iron: 99, gold: 100, diamond: 101, ruby: 102, emerald: 103, lapis: 104, amethyst: 105 };
 export const isOre = (id) => id >= ORE.coal && id <= ORE.amethyst;
 export const WEATHER_KIND = {

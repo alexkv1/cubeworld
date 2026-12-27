@@ -50,7 +50,7 @@ export function makeSetup(g) {
   }
 
   function sign(ws, x, y, id) {
-    const text = ws.roomRef.world.signs[key(x, y)] || '';
+    const text = ws.roomRef.world.signText(key(x, y));
     if (!g.canBuildAt(ws, x, y)) return g.send(ws, { t: 'signtext', x, y, text: text || '(blank sign)' }); // others just read it
     g.dialogs.open(ws, { title: 'Sign', icon: id, focus: 'text', rows: [
       { t: 'area', name: 'text', label: 'Message', value: text, max: SIGN_MAX, ph: 'What should this sign say?', look: 'sign' },

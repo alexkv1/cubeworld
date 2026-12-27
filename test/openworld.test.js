@@ -97,7 +97,7 @@ test('the lobby, 60 blocks around the Main Door in every direction, can’t be c
   const refused = async (what, re) => { const from = p.log.length; p.send(what); await system(p, from, re); assert.ok(!p.log.slice(from).some((m) => ['block', 'crack', 'tree_spawn', 'lock_add'].includes(m.t)), JSON.stringify(what)); await sleep(1600); };
   await refused({ t: 'hit', x: 59, y: g(59) + 1, layer: 'fg' }, /lobby can’t be changed. Walk 3 blocks right/);
   await refused({ t: 'place', x: 60, y: g(60) - 1, item: W, layer: 'fg' }, /lobby/);
-  await refused({ t: 'place', x: 60, y: g(60) - 1, item: W, layer: 'bg' }, /lobby/);
+  await refused({ t: 'place', x: 59, y: g(60) - 1, item: W, layer: 'bg' }, /lobby/);
   await refused({ t: 'plant', x: 59, y: g(59), seed: 1006 }, /lobby/);
   assert.ok(placed(await place(p, 61, g(61) - 1, W), W), 'one step further, anyone can build');
   // the strip beside it stays free of locks
@@ -133,24 +133,37 @@ test('pits from before the lobby was protected are filled once, and what was bui
   const w = new OpenWorld(), c = w.load(0), top = groundAt(20), dir = path.join(process.env.WORLDS_DIR, 'open'), file = path.join(dir, '0.json');
   for (let y = top; y < top + 12; y++) for (const x of [20, 21, 25, 26]) w.set(x, y, 0);
   w.set(25, top + 5, 6, 'bg'); w.set(20, top - 1, 6); w.set(28, top + 3, 0);
-  const [fg, bg] = w.packed(c), lock = { x: 30, y: top, x0: 28, x1: 31, y0: top - 2, y1: top + 4, owner: 'A', type: 'small' };
-  const load = (v) => { fs.writeFileSync(file, JSON.stringify({ v, fg, bg, extras: { locks: [lock] } })); const n = new OpenWorld(); n.load(0); return n; };
+  w.set(29, top - 1, 6); const [fg, bg] = w.packed(c), lock = { x: 30, y: top, x0: 28, x1: 31, y0: top - 2, y1: top + 4, owner: 'A', type: 'small' };
+  const load = (v) => { fs.writeFileSync(file, JSON.stringify({ v, lobby: v > 2 ? 'royal' : undefined, fg, bg, extras: { locks: [lock] } })); const n = new OpenWorld(); n.load(0); return n; };
   const old = load(2), now = load(3); fs.rmSync(file); land.loadAround(20, 1, () => {});
   for (let y = top; y < top + 12; y++) for (const x of [20, 21]) { assert.equal(old.get(x, y), land.get(x, y)); assert.equal(now.get(x, y), 0, 'staff may dig rooms'); }
-  assert.equal(old.get(25, top + 5), 0, 'a room with a wall'); assert.equal(old.get(20, top - 1), 6, 'a house'); assert.equal(old.get(28, top + 3), 0, 'inside a lock');
+  assert.equal(old.get(25, top + 5), 0, 'a room with a wall'); assert.notEqual(old.get(20, top - 1), 6, 'the lobby is built over what stood there'); assert.equal(now.get(20, top - 1), 6, 'but only once'); assert.equal(old.get(29, top - 1), 6, 'a house inside a lock'); assert.equal(old.get(28, top + 3), 0, 'inside a lock');
 });
 
-test('you can walk out of the lobby both ways over its low trees, and find a tall tree outside', async () => {
+test('you can walk out of the lobby both ways, and find a tall tree outside', async () => {
   const { LocalPlayer } = await import('../public/js/player.js'); land.loadAround(0, 4, () => {});
   for (const way of [1, -1]) {
-    let low = 0, tree = 0;
-    for (let x = 0; Math.abs(x) <= 75; x += way) {
-      if (Math.abs(x) <= 61) { assert.ok(isSolid(land.get(x, groundAt(x))), `hole at ${x}`); if (land.get(x, groundAt(x) - 1) === 5) low++; } else if (land.get(x, groundAt(x) - 2) === 5) tree ||= Math.abs(x);
-    }
-    assert.ok(low, 'trees in the lobby are solid too'); assert.ok(tree && tree <= 70, `first tree at ${tree}`);
+    let tree = 0;
+    for (let x = 0; Math.abs(x) <= 75; x += way) if (Math.abs(x) > 60 && land.get(x, groundAt(x) - 2) === 5) tree ||= Math.abs(x);
+    assert.ok(tree && tree <= 70, `first tree at ${tree}`);
     // hold the arrow key, and jump when something is in the way
     const p = new LocalPlayer(land); p.teleport([0.5, groundAt(0) - 0.001]); let still = 0, t = 0;
     for (; Math.abs(p.x) < 61.5; t++) { const was = p.x; if (still > 5) p.onJump(); p.update(1 / 120, { left: way < 0, right: way > 0, jumpHeld: true }); still = Math.abs(p.x - was) < 0.001 ? still + 1 : 0; assert.ok(t < 120 * 25, `stuck at ${p.x}`); }
+  }
+});
+
+test('every look of the lobby is complete: signs to walk on, boards that fit, and a way out and back up', async () => {
+  const { lobby, LOOKS, roadAt, REACH } = await import('../server/lobby/index.js'), { LocalPlayer } = await import('../public/js/player.js'), { blockSpecial, isOneWay } = await import('../shared/blocks.js');
+  for (const name of Object.keys(LOOKS)) {
+    const { tiles, signs, boards } = lobby(name), get = (x, y, l = 'fg') => tiles.get(`${x},${y}`)?.[l === 'bg' ? 1 : 0] ?? (y >= roadAt(Math.max(-REACH, Math.min(REACH, x))) ? 3 : 0);
+    assert.equal(boards.length, 12);
+    for (const [k, text] of Object.entries(signs)) { const [x, y] = k.split(',').map(Number); assert.equal(blockSpecial(get(x, y)), 'sign', `${name} ${k}`); assert.ok(text && text.length <= 140); assert.ok(isSolid(get(x, y + 1)) || isOneWay(get(x, y + 1)), `${name} ${k} floats`); }
+    for (const b of boards) for (let x = b.x; x < b.x + b.w; x++) for (let y = b.y; y < b.y + b.h; y++) assert.ok(!get(x, y), `${name}: something stands before ${b.title}`);
+    const world = { w: 1e6, minX: -1e6, maxX: 1e6, h: 160, has: () => true, get, doorAt: () => null }, p = new LocalPlayer(world), run = (n, keys, until) => { for (let i = 0; i < n * 120; i++) { if (i % 20 === 0 && keys.jumpHeld) p.onJump(); p.update(1 / 120, keys); if (p.onGround && until()) return true; } return false; };
+    p.canPass = () => false;
+    for (const way of [1, -1]) { p.teleport([0.5, 51.999]); assert.ok(run(25, { left: way < 0, right: way > 0, jumpHeld: true }, () => Math.abs(p.x) > 60), `${name}: stuck at ${p.x}`); }
+    p.teleport([9, 51.999]); assert.ok(run(6, { jumpHeld: true }, () => p.y < 43.1), `${name}: no way up`);
+    p.teleport([-8, 51.999]); assert.ok(run(4, { down: true, jumpHeld: false }, () => p.y > 57.9), `${name}: no way down`); assert.ok(run(6, { jumpHeld: true }, () => p.y < 52.1), `${name}: no way back up`);
   }
 });
 
@@ -172,9 +185,6 @@ test('trees are solid, and stored land gets solid ones where they still stand', 
   for (const up of [0, 1]) { assert.equal(old.get(owned, y(owned) - up), 0, 'inside a lock nothing changes'); assert.ok(old.get(owned, y(owned) - up, 'bg')); }
   assert.equal(old.get(plain, y(plain) - 1), FENCE); assert.equal(old.get(plain, y(plain)), 0, 'a planted tree keeps its place');
   assert.ok(old.columns.get(cx).changed); assert.ok(old.treeAbove(owned, y(owned)).every(([tx, ty, id, layer]) => old.get(tx, ty, layer) === id));
-  // the lobby had tall trees, and has low ones now
-  const l = new OpenWorld(), lc = l.load(0), [lfg, lbg] = l.packed(lc), lx = Array.from({ length: 32 }, (_, x) => x).find((x) => l.wildTree(x).tiles.length); fs.writeFileSync(path.join(dir, '0.json'), JSON.stringify({ v: 3, fg: lfg, bg: lbg })); fs.rmSync(path.join(dir, '0.json'));
-  assert.equal(l.get(lx, y(lx)), LOG); assert.equal(l.get(lx, y(lx) - 3), 0);
 });
 
 test('players far apart do not hear each other, and meet when one travels to the other', async () => {

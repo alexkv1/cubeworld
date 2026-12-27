@@ -95,9 +95,9 @@ export function fillsTile(id) { const b = getBlockDef(id); return !!(b && b.opaq
 // T is in canvas pixels: tiles are painted into chunks at screen resolution.
 export function drawTile(ctx, get, x, y, id, sx, sy, T, back) { drawSprite(ctx, warmTile(get, x, y, id, T, back), sx - T / 2, sy - T / 2); }
 // The sprite for a tile that stands still, drawn now if it is new.
-// How much darker a block is in the background: plants keep their colours.
+// How much darker a block is in the background: plants keep their colours. `back` can also be that number.
 const shadeOf = (id) => (getBlockDef(id).plant ? 0.1 : 0.52);
-export function warmTile(get, x, y, id, T, back) { return tileSprite(nameOf(id), T, edgesAt(get, x, y, id), cellHash(x, y) % VARIANTS, 0, back ? shadeOf(id) : 0); }
+export function warmTile(get, x, y, id, T, back) { return tileSprite(nameOf(id), T, edgesAt(get, x, y, id), cellHash(x, y) % VARIANTS, 0, back === true ? shadeOf(id) : back || 0); }
 // An animated tile, with its frames looked up once and then kept.
 export function animatedTile(get, x, y, id, T) {
   const name = nameOf(id), v = cellHash(x, y), e = edgesAt(get, x, y, id), frames = [];

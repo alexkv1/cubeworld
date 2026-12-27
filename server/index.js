@@ -391,7 +391,7 @@ function enterOpenWorld(ws, room) {
   room.members.add(ws);
   send(ws, {
     t: 'init', fresh: false, id: pl.id, n: pl.motion.n,
-    world: { name: w.name, open: true, lobby: w.lobby, now: Date.now(), noLocks: isStaff(ws.profile) ? 0 : NO_LOCKS, minX: w.minX, maxX: w.maxX, h: w.h, owner: null, access: [], isPublic: true, signs: {}, doors: {}, ...features.initFields(room), tiles: {} },
+    world: { name: w.name, open: true, lobby: w.lobby, boards: w.boards, now: Date.now(), noLocks: isStaff(ws.profile) ? 0 : NO_LOCKS, minX: w.minX, maxX: w.maxX, h: w.h, owner: null, access: [], isPublic: true, signs: {}, doors: {}, ...features.initFields(room), tiles: {} },
     spawn, at: pl.pos, resumed, safe: isStaff(ws.profile) ? null : safeArea(w),
     players: [], drops: [], trees: [], locks: [], population: room.members.size,
   });
@@ -742,7 +742,7 @@ function handleInteract(ws, x, y) {
   const special = blockSpecial(cur);
   if (special === 'maindoor') { leaveRoom(ws); send(ws, { t: 'exited' }); return; }
   if (special === 'sign') {
-    const text = w.signs[`${x},${y}`] || '';
+    const text = w.signText(`${x},${y}`);
     send(ws, { t: 'signtext', x, y, text: text || '(blank sign — wrench it to write a message)' });
     return;
   }

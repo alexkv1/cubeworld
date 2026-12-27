@@ -31,7 +31,7 @@ world name.
 | Input | Action |
 |---|---|
 | **A / D** (or ← →) | Move left / right |
-| **W / ↑** | Jump, or enter the door / read the sign you stand in |
+| **W / ↑** | Jump, or enter the door you stand in. Signs show their text when you walk on them |
 | **Space** | Jump — equip **Wings** for a mid-air double-jump + glide |
 | **Mouse** | Aim at a tile |
 | **Left click (hold)** | With the Fist: break the targeted block. With a block or seed: place, plant or splice |
@@ -54,7 +54,8 @@ world name.
   sunken ships and islands in the sky hide treasure chests. Signs at the edge of the screen
   lead to your base and your friends. Day and night take 20 minutes, the same for everyone. The earth stays behind
   whatever you dig; walls can be built over it. Trees are solid and drops float, as in every world; one cut at the trunk fells a tree, and it grows back. The further from the Main Door, the richer the ores and chests (`shared/wild.js`).
-  The 60 blocks around the Main Door, in every direction, are the lobby: only mods and admins
+  Around the Main Door stands the lobby, with boards that explain the game and arrows that lead out (`server/lobby/`;
+  `LOBBY=royal`, `village` or `skyport` picks its look). It covers 60 blocks in every direction: only mods and admins
   can change anything in it, and no lock may reach closer than 10 blocks to its edge.
   Anyone can build and break in the rest. World Locks don't work in it; up to five Small, Big or
   Huge Locks per player protect a base (`/base` takes you to the last one). You come back to
@@ -135,6 +136,7 @@ server/        Node game server (authoritative)
   world.js       2D fg/bg tile storage, generation, (de)serialization
   profiles.js    accounts, passwords, sessions, inventory, gems, roles
   openworld.js   the Wilderness: endless terrain, made and stored in columns 32 tiles wide
+  lobby/         what stands around the Main Door: its three looks, boards and signs
   ruins.js       the buildings that stand in it, drawn as text
   openroom.js    who sees which columns, and saving them a few at a time
   start.js       the areas around doors that nobody can change

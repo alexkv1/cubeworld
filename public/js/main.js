@@ -15,6 +15,7 @@ import { startMusic } from '/js/music.js';
 import { settings, calm } from '/js/settings.js';
 import { Ambience } from '/js/ambience.js';
 import { Effects } from '/js/fx.js';
+import { Boards } from '/js/boards.js';
 import { drawBackdrop } from '/js/backdrop.js';
 import { Net, savedSession } from '/js/net.js';
 import { HUD } from '/js/ui.js';
@@ -72,6 +73,7 @@ class Game {
     });
 
     this.features = new Features(this);
+    this.boards = new Boards();
     this.keys = new Set();
     this.mouse = { x: -1, y: -1 }; // nowhere yet
     this.leftDown = false;
@@ -330,8 +332,15 @@ class Game {
     const rows = [Math.floor(p.y - 0.9), Math.floor(p.y - 0.45), Math.floor(p.y - 0.05)];
     for (const y of rows) for (const x of cols) {
       const sp = blockSpecial(this.world.get(x, y));
-      if (sp === 'door' || sp === 'portal' || sp === 'sign' || sp === 'maindoor' || DIALOG_SPECIALS.has(sp)) return { x, y, sp };
+      if (sp === 'door' || sp === 'portal' || (sp === 'sign' && !this.world.signs[`${x},${y}`]) || sp === 'maindoor' || DIALOG_SPECIALS.has(sp)) return { x, y, sp };
     }
+    return null;
+  }
+
+  // The sign the player walks over: [x, y, its text], or null.
+  signUnderPlayer() {
+    const { x, y } = this.player, sign = (tx, ty) => (blockSpecial(this.world.get(tx, ty)) === 'sign' ? this.world.signs[`${tx},${ty}`] : '');
+    for (const ty of [Math.floor(y - 0.05), Math.floor(y - 0.9)]) for (const tx of [Math.floor(x), Math.floor(x - 0.3), Math.floor(x + 0.3)]) { const text = sign(tx, ty); if (text) return [tx, ty, text]; }
     return null;
   }
 
@@ -470,7 +479,7 @@ class Game {
         this.myId = m.id;
         this.world.load(m.world);
         this.locks = m.locks || []; this.safe = m.safe;
-        this.remotes.clear(); this.entities.clear(); this.fx.clear(); this.cam.still = false;
+        this.remotes.clear(); this.entities.clear(); this.fx.clear(); this.boards.clear(); this.cam.still = false;
         this.player.spawn(m.spawn); if (m.at) this.player.teleport(m.at); this.moveN = m.n; this.spawnPoint = [m.spawn.x, m.spawn.y];
         for (const p of m.players) this.remotes.add(p);
         for (const d of m.drops) this.entities.addDrop(d);
@@ -593,6 +602,7 @@ class Game {
       this.player.advance(dt, input);
       this.hud.showDrop(this.keys.has('KeyS') || this.player.canDrop());
       this.hud.walked(this.player.x, this.player.y, this.world.lobby || this.safe);
+      this.boards.walk(this.signUnderPlayer(), dt);
       if (this.hud.signOpen && Math.hypot(this.player.x - this.reading[0] - 0.5, this.player.y - this.reading[1] - 1) > 3) this.hud.hideSign(); // walked away
       if (this.world.columns) this.hud.showDistance(this.player.x - this.spawnPoint[0]);
       this.player.spring(dt); this.updateCamera(dt);
@@ -674,7 +684,7 @@ class Game {
     if (rows < this.vh) { ctx.fillStyle = '#10122c'; ctx.fillRect(0, rows, this.vw, this.vh - rows); }
     this.world.draw(ctx, cam, this.dpr, time);
     this.features.drawTiles(ctx, cam, this.dpr);
-    this.drawLobby(ctx, cam); this.drawLocks(ctx, cam);
+    this.boards.draw(ctx, cam, this.world, this.dpr, this.population); this.drawLobby(ctx, cam); this.drawLocks(ctx, cam);
     this.entities.drawTrees(ctx, cam);
     this.entities.drawDrops(ctx, cam);
     this.fx.drawBack(ctx, cam);
@@ -684,6 +694,7 @@ class Game {
     this.particles.draw(ctx, cam);
     this.ambience.draw(ctx, cam, this.world, time, this.features.darkness, cam.y - ground);
     this.features.drawFront(ctx, cam, time, depth, this.dpr);
+    this.boards.drawSign(ctx, cam, this.dpr);
     this.fx.drawFront(ctx, cam);
     this.drawAim(ctx, cam);
     this.drawTreeNote(ctx, cam);

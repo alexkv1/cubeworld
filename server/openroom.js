@@ -75,7 +75,7 @@ export function makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot, treeV
       send(ws, {
         t: 'col', cx: c.cx, fg, bg,
         trees: w.trees.filter(here).map(treeView), locks: w.locks.filter(here), drops: this.dropsIn([c]),
-        signs: keyed(w.signs), doors: keyed(w.doors), tiles: tilesIn(keyed(w.tiles)),
+        signs: w.signsIn(c.cx), doors: keyed(w.doors), tiles: tilesIn(keyed(w.tiles)),
         players: [...this.people.get(c.cx) || []].filter((o) => o !== ws).map(snapshot), mobs: mobsIn(this, c.cx),
       });
     }

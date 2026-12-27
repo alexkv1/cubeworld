@@ -8,13 +8,14 @@
 // `load` loads one, so no message can make the server read far-away places.
 import { withoutOreTrees, oldSeedsInTiles, oldSeedsOnGround } from './oldseeds.js';
 import path from 'path';
-import { getBlockDef, isSolid, isUnbreakable, MAIN_DOOR, BIRCH_LOG, PINE_LEAVES, GOLDEN_LEAVES, BLOSSOM_LEAVES, POPPY, BLUEBELL, DAISY, TALL_GRASS, BERRY_BUSH, DEAD_BUSH,
+import { getBlockDef, blockSpecial, isSolid, isUnbreakable, MAIN_DOOR, BIRCH_LOG, PINE_LEAVES, GOLDEN_LEAVES, BLOSSOM_LEAVES, POPPY, BLUEBELL, DAISY, TALL_GRASS, BERRY_BUSH, DEAD_BUSH,
   VINES, GLOW_SHROOM, LILY_PAD, KELP, ICICLE, FROST_ROCK, VIOLET_ROCK, SCORCHED_ROCK } from '../shared/blocks.js';
 import { SEED, SEA, PLAIN, hash2, noise1D, noise2D, surfaceAt, biomeAt, regionAt, earthAt, wallOf, hasRegion } from '../shared/terrain.js';
 import { tierAt } from '../shared/wild.js';
 import { lockAt } from '../shared/access.js';
 import { build } from './ruins.js';
 import { hiddenSeed } from './secret.js';
+import { lobby, REACH as LOBBY } from './lobby/index.js';
 import { OPEN_DIR, readJson, setAside, writeFileSoon } from './storage.js';
 
 export { surfaceAt, biomeAt };
@@ -23,9 +24,10 @@ export const COL = 32;                 // tiles per column; the browser relies o
 const H = 160;                         // height
 const LIMIT = COL * 31250;             // a million tiles each way: 36 hours of running
 const AREA = COL * H;
-const LOBBY = 60;                      // blocks around the Main Door, in every direction
+const LOOK = lobby(process.env.LOBBY || 'royal'); // what stands in the lobby, LOBBY blocks around the Main Door
 
 export const columnOf = (x) => Math.floor(x / COL);
+const inLobby = (cx) => cx * COL <= LOBBY && cx * COL + COL > -LOBBY; // does this column reach into it?
 const fileOf = (cx) => path.join(OPEN_DIR, `${cx}.json`);
 
 // --- terrain -------------------------------------------------------------------
@@ -69,7 +71,7 @@ function isCave(x, y, depth) {
 // --- plants ----------------------------------------------------------------------
 // How far the leaves reach to either side, from the top row down. The trunk
 // ends in the last row.
-const CROWNS = { bush: [0, 1, 1], small: [1, 1, 1], round: [1, 2, 2, 1], tall: [0, 1, 1, 1, 1], pine: [0, 1, 1, 2, 1, 2], willow: [1, 2, 2] };
+const CROWNS = { small: [1, 1, 1], round: [1, 2, 2, 1], tall: [0, 1, 1, 1, 1], pine: [0, 1, 1, 2, 1, 2], willow: [1, 2, 2] };
 function treeAt(x, biome) { // [trunk, leaves, crown, rows of bare trunk]
   const r = hash2(x, 5, SEED ^ 503), tall = Math.floor(hash2(x, 2, SEED ^ 502) * 3);
   if (biome === 'snow') return [LOG, PINE_LEAVES, CROWNS.pine, 1 + (tall >> 1)];
@@ -112,7 +114,7 @@ const POOL = { moss: WATER, stone: WATER, ice: ICE, ember: LAVA };
 
 // Returns the two layers, and `grown`: the tiles of fg that belong to a tree, cactus
 // or giant mushroom. old: as it was when all of those stood in the background and
-// the lobby had tall trees; `grown` then says what stood in bg.
+// the lobby was open land; `grown` then says what stood in bg.
 function generate(cx, old = false) {
   const fg = new Uint8Array(AREA), bg = new Uint8Array(AREA), grown = new Uint8Array(AREA), x0 = cx * COL;
   const grow = (x, y, id) => { if (x >= x0 && x < x0 + COL && y >= 0) { const i = x - x0 + y * COL; if (!bg[i] && !fg[i]) fg[i] = grown[i] = id; } };
@@ -142,14 +144,13 @@ function generate(cx, old = false) {
   }
   furnish(fg, x0, caves);
   // Trees are solid, as in every other world: one cut at the trunk brings a whole one
-  // down (treeAbove). Nobody can cut in the lobby, so those are low enough to jump over.
+  // down (treeAbove).
   const trees = [];
   for (let x = x0 - 2; x < x0 + COL + 2; x++) { // treetops reach over from the columns beside this one
+    if (!old && Math.abs(x) <= LOBBY + 2) continue; // the lobby has its own
     const tall = plantAt(x); if (!tall) continue;
     const y = surfaceAt(x) - 1, biome = biomeAt(x);
     if (isCave(x, y + 1, 0)) continue;
-    const low = !old && Math.abs(x) <= LOBBY + 2;
-    if (low && [-2, -1, 1, 2].some((d) => surfaceAt(x + d) !== y + 1)) continue; // on a slope it would be too high from below
     if (biome === 'mushroom' && hash2(x, 4, SEED) < 0.7) { // giant ones
       for (let i = 0; i < tall; i++) grow(x, y - i, BONE);
       for (let dx = -2; dx <= 2; dx++) grow(x + dx, y - tall, MUSHROOM);
@@ -157,7 +158,7 @@ function generate(cx, old = false) {
       continue;
     }
     if (biome === 'desert' || biome === 'badlands') { for (let i = 0; i < 1 + (tall >> 1); i++) grow(x, y - i, CACTUS); continue; }
-    const [trunk, leaves, crown, bare] = low ? [LOG, LEAVES, CROWNS.bush, 0] : treeAt(x, biome);
+    const [trunk, leaves, crown, bare] = treeAt(x, biome);
     for (let i = 0; i < bare + (crown === CROWNS.pine ? 0 : crown.length >> 1); i++) grow(x, y - i, trunk);
     trees.push([x, y - bare, leaves, crown]);
     if (tall === 5 && surfaceAt(x + 2) <= SEA && (biome === 'plains' || biome === 'swamp')) put(x + 2, surfaceAt(x + 2) - 1, biome === 'plains' ? PUMPKIN : MELON);
@@ -175,6 +176,10 @@ function generate(cx, old = false) {
   build(x0, x0 + COL, (k) => hiddenSeed('ruins', k) ^ 801, { surfaceAt, biomeAt, regionAt, tierAt, sea: SEA }, (x, y, f, b) => {
     if (y < 0 || y >= H - 2) return; const i = x - x0 + y * COL; fg[i] = f; grown[i] = 0; if (b !== undefined) bg[i] = b;
   });
+  if (!old && inLobby(cx)) for (const [k, [f, b]] of LOOK.tiles) {
+    const [x, y] = k.split(',').map(Number); if (x < x0 || x >= x0 + COL) continue;
+    const i = x - x0 + y * COL; if (f !== undefined) fg[i] = f; if (b !== undefined) bg[i] = b; grown[i] = 0;
+  }
   if (cx === 0) { const s = surfaceAt(0); fg[s * COL] = MAIN_DOOR; }
   return { fg, bg, grown };
 }
@@ -225,6 +230,10 @@ export class OpenWorld {
     this.lobby = { x0: -LOBBY, y0: Math.max(0, y - LOBBY), x1: LOBBY, y1: y + LOBBY };
   }
   surfaceAt(x) { return surfaceAt(x); }
+  // The boards of the lobby, and what a sign says: those of the lobby have a text until staff write another.
+  get boards() { return LOOK.boards; }
+  signText(k) { const [x, y] = k.split(',').map(Number); return this.signs[k] ?? (blockSpecial(this.get(x, y)) === 'sign' && LOOK.signs[k]) ?? ''; }
+  signsIn(cx) { const all = {}; for (const k of new Set([...Object.keys(LOOK.signs), ...Object.keys(this.signs)])) if (columnOf(parseInt(k, 10)) === cx) { const text = this.signText(k); if (text) all[k] = text; } return all; }
   // Did somebody put this block here, or was it always there?
   isBuilt(x, y, layer) {
     const cx = columnOf(x); if (this.untouched?.cx !== cx) this.untouched = { cx, ...generate(cx) };
@@ -301,6 +310,7 @@ export class OpenWorld {
       Object.assign(this.signs, signs); Object.assign(this.doors, doors); Object.assign(this.tiles, oldSeedsInTiles(tiles));
       if (!(saved.v >= 3)) this.fillPits(c, trees);
       if (!(saved.v >= 4)) this.raiseTrees(c, trees);
+      if (inLobby(cx) && saved.lobby !== LOOK.name) this.furnishLobby(c, trees);
       c.extras = saved.extras ? JSON.stringify(saved.extras) : EMPTY;
       this.columns.set(cx, c); onDrops(oldSeedsOnGround(drops)); return c;
     }
@@ -334,6 +344,16 @@ export class OpenWorld {
       c.fg[i] = land.fg[i]; c.changed = true;
     }
   }
+  // Stored before the lobby looked like this: build it now. Land inside a lock, planted
+  // trees, and signs, doors and machines that are in use stay as they are.
+  furnishLobby(c, trees) {
+    const now = generate(c.cx), locks = this.locksAround(c), used = (k) => k in this.signs || k in this.doors || k in this.tiles;
+    for (const k of LOOK.tiles.keys()) {
+      const [x, y] = k.split(',').map(Number); if (columnOf(x) !== c.cx || used(k) || lockAt(locks, x, y) || trees.some((t) => t.x === x && t.y === y)) continue;
+      const i = (x & 31) + y * COL; c.fg[i] = now.fg[i]; c.bg[i] = now.bg[i];
+    }
+    c.changed = true;
+  }
   loadAround(x, r, onDrops) { for (let cx = columnOf(x) - r; cx <= columnOf(x) + r; cx++) this.load(cx, onDrops); }
 
   // Everything but the tiles, sorted by column. `only`: skip the other columns.
@@ -358,7 +378,7 @@ export class OpenWorld {
   }
   store(c, extras) {
     const [fg, bg] = this.packed(c);
-    writeFileSoon(fileOf(c.cx), `{"v":4,"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
+    writeFileSoon(fileOf(c.cx), `{"v":4,${inLobby(c.cx) ? `"lobby":"${LOOK.name}",` : ''}"fg":"${fg}","bg":"${bg}"${extras ? `,"extras":${extras}` : ''}}`);
     c.changed = false; c.extras = extras;
   }
   packed(c) { return (c.packed ||= [pack(c.fg), pack(c.bg)]); }

@@ -1,0 +1,70 @@
+// The lobby: the 60 blocks to each side of the Main Door, where everyone arrives.
+// The road, stairs, rooms, boards and signs are the same in every look; a look
+// (royal.js, village.js, skyport.js) builds the houses around them.
+import { PLATFORM, SIGN, ARROW, ORE, LAMP } from '../../shared/blocks.js';
+import { surfaceAt } from '../../shared/terrain.js';
+import * as words from './words.js';
+import royal from './royal.js';
+import village from './village.js';
+import skyport from './skyport.js';
+
+export const LOOKS = { royal, village, skyport };
+export const REACH = 60;               // blocks to each side
+export const DOOR_ROW = surfaceAt(0);  // the Main Door is part of the road
+const DIRT = 2, HUB = 11, GALLERY = DOOR_ROW - 9, CELLAR = DOOR_ROW + 6;
+
+// The road. It follows the land, level under each stop and with stairs of one block between them.
+const STEPS = [[-58, 48], [-47, 49], [-46, 50], [-33, 51], [34, 52], [35, 51], [36, 50], [46, 49], [47, 48], [48, 47], [49, 46], [57, 45], [58, 44], [59, 43], [60, 42]];
+export const roadAt = (x) => STEPS.find(([to]) => x <= to)[1];
+const STOPS = [[13, 21], [24, 32], [37, 46], [50, 57]], LEFT_STOPS = [[-21, -13], [-32, -24], [-44, -35], [-57, -48]];
+
+function make(look) {
+  const tiles = new Map(), signs = {}, boards = [];
+  // fg, bg: undefined leaves that layer as it is
+  const put = (x, y, fg, bg) => { if (Math.abs(x) > REACH || y < 0) return; const k = `${x},${y}`, t = tiles.get(k) || tiles.set(k, [undefined, undefined]).get(k); if (fg !== undefined) t[0] = fg; if (bg !== undefined) t[1] = bg; };
+  const pen = {
+    put, road: roadAt, gallery: GALLERY, cellar: CELLAR, hub: HUB, door: DOOR_ROW,
+    fg: (x, y, id) => put(x, y, id), bg: (x, y, id) => put(x, y, undefined, id),
+    box(layer, x0, y0, x1, y1, id) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pen[layer](x, y, typeof id === 'function' ? id(x, y) : id); },
+    // rows from `top` down, each `by` wider on both sides than the one above it
+    gable(layer, x0, x1, y, id, by = 1, edge = id) { for (; x0 <= x1; y--, x0 += by, x1 -= by) for (let x = x0; x <= x1; x++) pen[layer](x, y, x < x0 + by || x > x1 - by ? edge : id); return y + 1; },
+    sign(x, y, text, id = SIGN) { put(x, y, id); signs[`${x},${y}`] = text; },
+    board(x, y, w, h, what) { boards.push({ x, y, w, h, look: look.board, ...what }); },
+  };
+  // the land: open air above the road, solid ground below it
+  for (let x = -REACH; x <= REACH; x++) {
+    const y = roadAt(x);
+    for (let up = 0; up < y; up++) put(x, up, 0, 0);
+    for (let down = y; down < Math.max(y + 1, surfaceAt(x)) + 1; down++) put(x, down, DIRT);
+    put(x, y, look.road(x)); put(x, y + 1, look.under(x));
+  }
+  // the cellar under the door, with a hatch to drop through and jump back out of
+  pen.box('bg', -HUB, DOOR_ROW, HUB, CELLAR, look.cellar); pen.box('fg', -HUB, DOOR_ROW + 1, HUB, CELLAR - 1, 0);
+  for (let y = DOOR_ROW + 1; y <= CELLAR; y++) for (const x of [-HUB - 1, HUB + 1]) put(x, y, look.under(x));
+  const veins = [ORE.coal, ORE.iron, ORE.lapis, ORE.gold, ORE.amethyst, ORE.emerald, ORE.ruby, ORE.diamond];
+  for (let x = -HUB; x <= HUB; x++) { put(x, CELLAR, veins[Math.min(7, Math.floor((x + HUB) / 3))]); put(x, CELLAR + 1, look.under(x)); }
+
+  look.hub(pen);
+  STOPS.forEach(([x0, x1], i) => look.stop(pen, x0, x1, roadAt(x0), i, 1)); LEFT_STOPS.forEach(([x0, x1], i) => look.stop(pen, x0, x1, roadAt(x0), i, -1));
+  look.between(pen);
+
+  for (const x of [-9, -8]) for (const y of [DOOR_ROW, DOOR_ROW + 3]) put(x, y, PLATFORM);
+  for (const x of [8, 9]) for (const y of [DOOR_ROW - 3, DOOR_ROW - 6, GALLERY]) put(x, y, PLATFORM);
+  for (const x of [-10, 10]) put(x, DOOR_ROW + 2, LAMP);
+  const on = DOOR_ROW - 1;
+  pen.board(-4, GALLERY + 1, 9, 5, words.WELCOME);
+  pen.board(-9, GALLERY - 6, 8, 4, words.TODAY); pen.board(0, GALLERY - 6, 8, 4, words.CONTROLS); pen.board(-4, DOOR_ROW + 1, 9, 3, words.DEEP);
+  pen.sign(-2, on, words.NEAR_DOOR[1]); pen.sign(2, on, words.NEAR_DOOR[0]);
+  pen.sign(7, on, words.UP, ARROW.up); pen.sign(-7, on, words.DOWN, ARROW.down); pen.sign(6, CELLAR - 1, words.MUSEUM);
+  for (const [stops, texts, way] of [[STOPS, words.RIGHT, 1], [LEFT_STOPS, words.LEFT, -1]]) {
+    stops.forEach(([x0, x1], i) => {
+      const y = roadAt(x0), first = way > 0 ? x0 : x1;
+      pen.board(x0 + 1, y - 7, x1 - x0 - 1, 4, texts[i]); pen.sign(first + way * 2, y - 1, texts[i].sign);
+    });
+    for (const x of [4, 11, 22, 34, 46, 58]) pen.sign(x * way, roadAt(x * way) - 1, words.toGo(REACH + 1 - x), way > 0 ? ARROW.right : ARROW.left);
+  }
+  return { name: look.name, tiles, signs, boards };
+}
+
+const made = new Map();
+export function lobby(name) { if (!made.has(name)) made.set(name, make(LOOKS[name])); return made.get(name); }
