@@ -52,7 +52,7 @@ reg({ id: FIST, name: 'Fist', kind: 'fist', stack: 1, tile: 'fist' });
 // Fist (no item) deals 1 dmg. Pickaxes deal more to ore and ground (hitPower), so those break in fewer hits.
 reg({ id: 501, name: 'Wood Pickaxe',    kind: 'tool', power: 2, stack: 1, tile: 'tool_wood' });
 reg({ id: 502, name: 'Stone Pickaxe',   kind: 'tool', power: 3, stack: 1, tile: 'tool_stone' });
-reg({ id: 503, name: 'Iron Pickaxe',    kind: 'tool', power: 5, stack: 1, tile: 'tool_iron' });
+reg({ id: 503, name: 'Iron Pickaxe',    kind: 'tool', power: 3.5, stack: 1, tile: 'tool_iron' });
 reg({ id: 504, name: 'Diamond Pickaxe', kind: 'tool', power: 8, stack: 1, tile: 'tool_diamond' });
 reg({ id: 505, name: 'Wrench',          kind: 'tool', power: 1, stack: 1, tile: 'tool_wrench', util: 'wrench' });
 

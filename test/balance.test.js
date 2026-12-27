@@ -50,5 +50,5 @@ test('pickaxes never break a block in one hit, and only help with ore and ground
     assert.ok(hits >= 2 && hits <= fist, `${ITEMS[id].name} on ${b.name}: ${hits}`);
     if (b.special) assert.equal(hits, fist, b.name);
   }
-  assert.deepEqual([501, 502, 503, 504].map((id) => hitsToBreak(ORE.iron, ITEMS[id].power)), [4, 3, 2, 2]);
+  assert.deepEqual([501, 502, 503, 504].map((id) => hitsToBreak(ORE.iron, ITEMS[id].power)), [4, 3, 3, 2]);
 });
