@@ -2,7 +2,7 @@
 // fails after a change of numbers, run that and look at the whole picture.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mining, farming, hunting, fishing, simulate, sources, uses } from '../tools/balance.js';
+import { mining, farming, hunting, fishing, simulate, sources, uses, tunnelPerGem } from '../tools/balance.js';
 import { ITEMS, SHOP, PACKS } from '../shared/items.js';
 import { SMELTING } from '../shared/recipes.js';
 import { recycleValue } from '../shared/economy.js';
@@ -21,12 +21,22 @@ test('a first hour buys a World Lock or nearly, and the best gear takes days', (
   const { log } = simulate(840, 7), at = (what) => log.find((l) => l.what === what)?.t ?? Infinity;
   assert.ok(at('World Lock') > 30 && at('World Lock') < 90, `${at('World Lock')}`);
   assert.ok(at('Iron Sword') < 60); assert.ok(at('Diamond Sword') > 240 && at('Diamond Armor') < 840);
+  assert.ok(at('Diamond Pickaxe') > at('Diamond Armor') && at('Diamond Pickaxe') < 840, `${at('Diamond Pickaxe')}`);
 });
 
 test('every item can be had and is good for something', () => {
   const from = sources(), never = new Set(['Bedrock', 'Main Door', 'Treasure Chest', 'Diamond Lock']); // the last is made of 100 World Locks
   for (const d of Object.values(ITEMS)) { if (!never.has(d.name)) assert.ok(from.has(d.id), `no way to get ${d.name}`); if (!never.has(d.name)) assert.ok(uses(d.id).length, `${d.name} has no use`); }
   for (const id of Object.values(ORE)) assert.deepEqual([...from.get(id)], ['wilderness'], 'ore only comes from the ground');
+});
+
+test('sapphires are extremely rare, and no pickaxe is for sale', () => {
+  const near = tunnelPerGem(ORE.sapphire), far = tunnelPerGem(ORE.sapphire, 4);
+  assert.ok(near > 4000 && far < near && far > 3000, `${near} ${far}`);
+  for (const id of [ORE.opal, ORE.pinkDiamond]) assert.ok(tunnelPerGem(id) > near, ITEMS[id].name);
+  for (const d of Object.values(ITEMS)) if (d.kind === 'tool' && d.power > 1) assert.ok(!SHOP.some((s) => s.id === d.id), d.name);
+  assert.deepEqual([...sources().get(504)], ['furnace']);
+  assert.ok(SMELTING.find((r) => r.output[0] === 504).inputs.some(([id]) => id === ORE.sapphire));
 });
 
 test('buying to recycle never pays', () => {

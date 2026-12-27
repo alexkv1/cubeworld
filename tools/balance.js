@@ -9,8 +9,9 @@ const { ITEMS, SHOP, PACKS, FISH, TOKEN_SHOP, STARTER_INVENTORY, seedIdFor, seed
 const { getBlockDef, isOre, ORE, blockSpecial, isUnbreakable, CHICKEN, VENDING, WEATHER_NIGHT, COLLECTOR, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } = await import('../shared/blocks.js');
 const { CRAFTING, SMELTING, SPLICE_LIST } = await import('../shared/recipes.js');
 const { MOBS, stronger, attackPower, SWING_MS } = await import('../shared/mobs.js');
+const { tierAt } = await import('../shared/wild.js');
 const { recycleValue } = await import('../shared/economy.js');
-const { OpenWorld, surfaceAt } = await import('../server/openworld.js');
+const { OpenWorld, surfaceAt, gemsIn, moreGems, GEMS } = await import('../server/openworld.js');
 const R = { ...await import('../shared/rewards.js'), LOOT: (await import('../server/features/treasure.js')).LOOT };
 
 // Seconds a practised player needs. Guesses, on the fast side, so that real players earn a little less.
@@ -27,7 +28,15 @@ export function mining(depth, x0, power) { // digging a tunnel at one depth, eve
     if (isOre(id)) { ore++; kinds[id] = (kinds[id] || 0) + 1; }
     gems += R.dropChance(id) * worth(id) + (d.growable ? R.SEED_CHANCE * worth(seedIdFor(id)) : 0) + (d.gems ? d.gems * 1.5 : R.GEM_CHANCE * 1.5);
   } }
-  return { perMin: gems / secs * 60, orePerMin: ore / secs * 60, blocks: n / secs * 60, kinds: Object.fromEntries(Object.entries(kinds).map(([k, c]) => [k, c / secs * 60])) };
+  return { perMin: gems / secs * 60, steps: 1600 / secs * 60, orePerMin: ore / secs * 60, blocks: n / secs * 60, kinds: Object.fromEntries(Object.entries(kinds).map(([k, c]) => [k, c / secs * 60])) };
+}
+// Blocks of tunnel, at the best depth, for each gem of this kind that comes into the light
+// around the player, in land of this tier. Some fall on a cave and aren't there.
+const IN_LIGHT = 0.6; // of the rows that gems lie in
+export function tunnelPerGem(id, tier = 0) {
+  const w = new OpenWorld(); let there = 0, all = 0;
+  for (let cx = 0; cx < 6000; cx++) for (const [x, y, gem] of gemsIn(cx)) { if (gem !== id) continue; w.load(cx, () => {}); all++; if (w.get(x, y) === id) there++; }
+  return 32 / (GEMS.find(([gem]) => gem === id)[3] * moreGems(tier) * there / all) / IN_LIGHT;
 }
 export function farming(blockId, plots = 100) { // a field of one kind of tree
   const seed = seedIdFor(blockId), grow = seedGrowSeconds(seed), y = R.harvest(blockId);
@@ -48,13 +57,14 @@ export const ITEMS_PRICE = Object.fromEntries(SHOP.map((s) => [s.id, s.price]));
 // the next gear as soon as the ore is there, and buys down a list of wishes.
 const SKILL = 0.6;
 const GEAR = [ // [item, how deep to look for the next one]; what monsters drop comes on top
-  [502, 14], [870, 20], [503, 45], [874, 66], [871, 80], [504, 85], [877, 85], [875, 85], [872, 85], [876, 85],
+  [502, 14], [870, 20], [503, 45], [874, 66], [871, 80], [877, 85], [875, 85], [872, 85], [876, 85],
 ].map(([id, depth]) => { const needs = {}, r = SMELTING.find((q) => q.output[0] === id);
   for (const [i, n] of r ? r.inputs : []) { const bar = SMELTING.find((q) => q.output[0] === i && q.tab === 'smelt'); if (isOre(i)) needs[i] = (needs[i] || 0) + n; else if (bar) for (const [o, k] of bar.inputs) needs[o] = (needs[o] || 0) + k * n; }
   return { name: ITEMS[id].name, needs, min: id === 502 ? 6 : 0, depth, power: ITEMS[id].kind === 'tool' ? ITEMS[id].power : 0, hand: ITEMS[id].damage ? id : 0 }; });
 const WISHES = [[SMALL_LOCK, 'Small Lock'], [701, 'Clothes Pack'], [510, 'Fishing Rod'], [BIG_LOCK, 'Big Lock'], [WORLD_LOCK, 'World Lock'], [709, 'Pet Egg'], [702, 'Rare Clothes Pack'], [CHICKEN, 'Chicken Coop'], [VENDING, 'Vending Machine'], [HUGE_LOCK, 'Huge Lock'], [WEATHER_NIGHT, 'Weather Machine'], [708, 'Legendary Pack'], [708, 'a second one'], [COLLECTOR, 'Item Collector'], [708, 'a third one']];
 export function simulate(minutes, days = 1) {
-  const log = [], have = {}; let gems = 100 + 75, power = 2, hand = 0, depth = 8, earned = gems, wish = 0, next = 0, dug = {};
+  const log = [], have = {}; let gems = 100 + 75, power = 2, hand = 0, depth = 8, earned = gems, wish = 0, next = 0, dug = {}, dugDeep = 0;
+  const sapphire = tunnelPerGem(ORE.sapphire), pickaxe = SMELTING.find((r) => r.output[0] === 504).inputs, stones = pickaxe.find(([id]) => id === ORE.sapphire)[1], diamonds = pickaxe.find(([id]) => id === ORE.diamond)[1];
   const cost = (w) => ITEMS_PRICE[w] ?? w, note = (t, what) => log.push({ t, what });
   for (let t = 1; t <= minutes; t++) {
     if (days > 1 && t % (minutes / days | 0) === 0) { const d = Math.min(7, t / (minutes / days | 0)); gems += 50 + d * 25 + 3 * 150 * 0.7; earned += 50 + d * 25 + 315; }
@@ -66,6 +76,9 @@ export function simulate(minutes, days = 1) {
     gems += inc; earned += inc;
     for (const k in m.kinds) have[k] = (have[k] || 0) + m.kinds[k] * 0.5 * SKILL;
     const g = GEAR[next]; if (g && t >= (g.min || 0) && Object.entries(g.needs).every(([k, n]) => (have[k] || 0) >= n)) { for (const k in g.needs) have[k] -= g.needs[k]; power = g.power || power; hand = g.hand || hand; depth = g.depth; next++; note(t, g.name); }
+    // the Diamond Pickaxe waits for a sapphire, whatever else gets made meanwhile
+    if (depth >= 80) dugDeep += m.steps * 0.5 * SKILL * moreGems(tierAt(far));
+    if (power < 8 && dugDeep >= sapphire * stones && have[ORE.diamond] >= diamonds) { have[ORE.diamond] -= diamonds; power = 8; note(t, ITEMS[504].name); }
     while (wish < WISHES.length && gems >= cost(WISHES[wish][0])) { gems -= cost(WISHES[wish][0]); note(t, WISHES[wish++][1]); }
   }
   return { log, earned, gems };
@@ -83,6 +96,7 @@ export function sources() {
   for (const d of Object.values(ITEMS)) if (d.use === 'gift' || (d.event && d.kind === 'cosmetic' && ![...SMELTING, ...CRAFTING].some((r) => r.output[0] === d.id))) add(d.id, 'events');
   const w = new OpenWorld(), seen = new Set();
   for (const x0 of [-9000, -4000, -1600, -600, 0, 600, 1600, 4000, 9000]) for (let x = x0; x < x0 + 1500; x += 32) { w.load(x >> 5, () => {}); for (let i = 0; i < 32; i++) for (let y = 0; y < 158; y++) for (const l of ['fg', 'bg']) seen.add(w.get((x & ~31) + i, y, l)); }
+  for (let cx = 0; cx < 3000; cx++) for (const [x, y] of gemsIn(cx)) { w.load(cx, () => {}); seen.add(w.get(x, y)); } // too rare to lie in those few places
   for (const id of seen) if (id && !isUnbreakable(id) && ITEMS[id] && blockSpecial(id) !== 'treasure') add(id, 'wilderness');
   const open = (p) => Object.values(ITEMS).filter((d) => { const r = d.rarity || 1, q = p.roll; return r >= (q.minRarity || 1) && r <= (q.maxRarity || 99) && (q.type === 'seed' ? d.kind === 'seed' : q.type === 'cosmetic' ? d.kind === 'cosmetic' && d.slot !== 'pet' && !d.event : q.type === 'pet' ? d.slot === 'pet' && !d.event : false); });
   for (const p of PACKS) { for (const id of p.roll.pool || []) add(id, 'packs'); for (const d of open(p)) add(d.id, 'packs'); }
@@ -108,6 +122,7 @@ if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1])))
   say('Fishing', fishing());
   const farm = Object.values(ITEMS).filter((d) => d.kind === 'seed').map((d) => ({ name: ITEMS[d.grows].name, id: d.grows, ...farming(d.grows) })).sort((a, b) => b.perMin - a.perMin);
   for (const f of [...farm.slice(0, 12), ...farm.slice(-3)]) say(`100 trees of ${f.name}`, f.perMin, `${f.perTree.toFixed(0)} a tree, grows ${Math.round(f.grow / 60)} min, busy ${Math.round(f.busy * 100)}%`);
+  for (const id of [ORE.sapphire, ORE.opal, ORE.pinkDiamond]) for (const tier of [0, 4]) say(`Tunnel for one ${ITEMS[id].name}, tier ${tier}`, tunnelPerGem(id, tier), 'blocks');
   console.log('--- a player who does a bit of everything ---');
   for (const [name, min, days] of [['First hour', 60, 1], ['First day, 3 hours', 180, 1], ['First week, 14 hours', 840, 7]]) { const s = simulate(min, days); say(name, s.earned, 'gems earned: ' + s.log.map((l) => `${l.what} ${l.t < 60 ? l.t + ' min' : (l.t / 60).toFixed(1) + ' h'}`).join(', ')); }
   const from = sources(), none = Object.values(ITEMS).filter((d) => !from.has(d.id)), idle = Object.values(ITEMS).filter((d) => !uses(d.id).some((u) => u !== 'recycle') && d.kind !== 'fish');

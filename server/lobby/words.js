@@ -7,7 +7,7 @@ export const WELCOME = { kind: 'way', title: 'Welcome to CubicWorld!', left: 'Wa
 // Upstairs, and in the cellar.
 export const TODAY = { title: 'Right now', lines: [[MAIN_DOOR, '{online}'], [840, '{event}'], [WRENCH, 'New things to do every day: see Quests in the menu']] };
 export const CONTROLS = { title: 'Get around', lines: [[PORTAL, 'Up takes you through doors'], [WRENCH, 'The Wrench sets up locks, signs and doors'], [FIST, 'Lost? Choose Respawn in the menu']] };
-export const DEEP = { title: 'How deep to dig', lines: [[ORE.coal, 'Coal from 4 blocks, iron from 8'], [ORE.gold, 'Gold from 32, emerald from 52'], [ORE.diamond, 'Diamond from 72 blocks']] };
+export const DEEP = { title: 'How deep to dig', lines: [[ORE.coal, 'Coal from 4 blocks, iron from 8'], [ORE.gold, 'Gold from 32, emerald from 52'], [ORE.diamond, 'Diamond from 72, sapphires deeper still']] };
 // The eight stops along the road, from the door outwards.
 export const RIGHT = [
   { title: 'Dig and build', lines: [[FIST, 'Fist: hold it on a block to break it'], [6, 'Pick a block, then an empty spot'], [11, 'Wall mode builds behind you']],

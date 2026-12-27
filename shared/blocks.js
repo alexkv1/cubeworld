@@ -318,9 +318,15 @@ export const PANELING = fine('Wood Paneling', 'paneling', '#7a432a');
 export const CARPET = fine('Red Carpet', 'carpet', '#b3243c', { hardness: 2 });
 export const CHANDELIER = fine('Chandelier', 'chandelier', '#ffd66a', { ...stands, ...lit, clings: -1 });
 export const POTTED_PALM = fine('Potted Palm', 'pottedpalm', '#4fa83a', { ...stands, clings: 1 });
+// The rarest finds of all: single gems, deep down (gemsIn in server/openworld.js).
+const gemOre = (name, tile, color) => pushB(name, { all: `ore_${tile}` }, { gen: { type: 'ore', color }, hardness: 8, growable: false });
+export const SAPPHIRE = gemOre('Sapphire Ore', 'sapphire', '#2f7bff');
+export const BLACK_OPAL = gemOre('Black Opal Ore', 'opal', '#2b2546');
+export const PINK_DIAMOND = gemOre('Pink Diamond Ore', 'pinkdiamond', '#ff8fd2');
 export const LAMP = 14, SANDSTONE = 21, MOSSY_STONE = 20, MUD = 108;
-export const ORE = { coal: 98, iron: 99, gold: 100, diamond: 101, ruby: 102, emerald: 103, lapis: 104, amethyst: 105 };
-export const isOre = (id) => id >= ORE.coal && id <= ORE.amethyst;
+export const ORE = { coal: 98, iron: 99, gold: 100, diamond: 101, ruby: 102, emerald: 103, lapis: 104, amethyst: 105, sapphire: SAPPHIRE, opal: BLACK_OPAL, pinkDiamond: PINK_DIAMOND };
+const ORE_IDS = new Set(Object.values(ORE));
+export const isOre = (id) => ORE_IDS.has(id);
 export const WEATHER_KIND = {
   [WEATHER_NIGHT]: 'night', [WEATHER_RAIN]: 'rain', [WEATHER_SNOW]: 'snow', [WEATHER_SUNSET]: 'sunset', [WEATHER_SPACE]: 'space',
 };

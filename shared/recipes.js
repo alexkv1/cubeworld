@@ -1,7 +1,7 @@
 // Splicing (Growtopia-style: two seeds -> a new seed) and crafting
 // (Cubic-Castles-style: materials -> item). Shared by server and browser.
 import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE, GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, SLIME_CROWN, BONE_SWORD,
-  IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, MOON_DUST, MOON_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, FIREWORK, SPRAY, SUPER_SPRAY } from './items.js';
+  IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, MOON_DUST, MOON_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, OPAL_CROWN, PINK_CROWN, FIREWORK, SPRAY, SUPER_SPRAY } from './items.js';
 import * as B from './blocks.js';
 const { ORE, FURNACE, BIRCH_LOG, ARROW } = B;
 
@@ -158,11 +158,13 @@ export const SMELTING = [
   { tab: 'gear', inputs: [[IRON_BAR, 12], [6, 4]], output: [503, 1], xp: 25 },
   { tab: 'gear', inputs: [[GOLD_BAR, 10], [ORE.ruby, 18], [STINGER, 6]], output: [RUBY_SWORD, 1], xp: 60 },
   { tab: 'gear', inputs: [[GOLD_BAR, 14], [ORE.emerald, 28]], output: [EMERALD_ARMOR, 1], xp: 70 },
-  { tab: 'gear', inputs: [[GOLD_BAR, 12], [ORE.diamond, 24]], output: [504, 1], xp: 80 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 12], [ORE.diamond, 24], [ORE.sapphire, 1]], output: [504, 1], xp: 200 },
   { tab: 'gear', inputs: [[GOLD_BAR, 14], [ORE.amethyst, 24], [MOON_DUST, 16]], output: [MOON_SWORD, 1], xp: 90 },
   { tab: 'gear', inputs: [[GOLD_BAR, 20], [ORE.diamond, 40], [MAGMA_CORE, 10]], output: [DIAMOND_SWORD, 1], xp: 120 },
   { tab: 'gear', inputs: [[GOLD_BAR, 30], [ORE.diamond, 60], [FROST_SHARD, 16]], output: [DIAMOND_ARMOR, 1], xp: 140 },
   { tab: 'gear', inputs: [[DIAMOND_SWORD, 1], [STAR_SHARD, 30], [MAGMA_CORE, 20]], output: [STAR_SWORD, 1], xp: 300 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 20], [ORE.opal, 1]], output: [OPAL_CROWN, 1], xp: 200 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 20], [ORE.pinkDiamond, 1]], output: [PINK_CROWN, 1], xp: 200 },
   { tab: 'other', inputs: [[ORE.amethyst, 3], [GLOW_CAP, 1]], output: [POTION, 2], xp: 5 },
   { tab: 'other', inputs: [[ORE.lapis, 2], [ORE.coal, 1]], output: [FIREWORK, 3], xp: 2 },
   { tab: 'other', inputs: [[ORE.lapis, 6], [2, 10]], output: [SPRAY, 2], xp: 4 },

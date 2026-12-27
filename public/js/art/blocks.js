@@ -204,7 +204,8 @@ def('lava', (ctx, e, r, f) => {
 
 // --- ores -------------------------------------------------------------------
 function shardlet(ctx, x, y, s, a, P) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(s, s); poly(ctx, [0, -4.4, 2.9, -1.4, 2, 3.6, -2, 3.6, -2.9, -1.4]); stroke(ctx, P.ol, 2.6); fill(ctx, P.c); poly(ctx, [0, -4.4, -2.9, -1.4, -2, 3.6, 0, 3.6, 0, -0.6]); fill(ctx, P.lt); poly(ctx, [0, -4.4, 2.9, -1.4, 0, -0.6, -2.9, -1.4]); fill(ctx, P.hi); ctx.restore(); }
-const ore = (hex, lump) => { const G = pal(hex); return (ctx, e, r, f) => body(ctx, e, pal('#8f93a6'), (c) => { stoneFace(c, r, pal('#8f93a6')); const spots = [[9, 10], [22, 20], [23.5, 7.5], [9, 24]]; const n = 3 + Math.floor(r() * 2); for (let i = 0; i < n; i++) { const [x, y] = spots[i], X = x + r() * 2 - 1, Y = y + r() * 2 - 1, s = i < 2 ? 1.15 : 0.85; if (lump) { for (const [dx, dy, q] of [[-2.2, 0.8, 2.9], [2.4, 0.4, 2.6], [0, -1.6, 2.7]]) { el(c, X + dx * s, Y + dy * s, (q + 1.2) * s); fill(c, G.ol); } for (const [dx, dy, q] of [[-2.2, 0.8, 2.9], [2.4, 0.4, 2.6], [0, -1.6, 2.7]]) { el(c, X + dx * s, Y + dy * s, q * s); fill(c, G.c); el(c, X + (dx - 0.8) * s, Y + (dy - 0.9) * s, q * 0.42 * s); fill(c, G.hi); } } else { shardlet(c, X - 2.6 * s, Y + 0.8, s * 0.72, -0.55, G); shardlet(c, X + 2.6 * s, Y + 1, s * 0.66, 0.55, G); shardlet(c, X, Y, s, 0.05, G); } } spark(c, 9.5, 6.5, 4 * Math.max(0, wave(f, r())), '#ffffff'); }); };
+// lump: round lumps in place of shards. flecks: colours that glint in them
+const ore = (hex, lump, flecks) => { const G = pal(hex); return (ctx, e, r, f) => body(ctx, e, pal('#8f93a6'), (c) => { stoneFace(c, r, pal('#8f93a6')); const spots = [[9, 10], [22, 20], [23.5, 7.5], [9, 24]]; const n = 3 + Math.floor(r() * 2); for (let i = 0; i < n; i++) { const [x, y] = spots[i], X = x + r() * 2 - 1, Y = y + r() * 2 - 1, s = i < 2 ? 1.15 : 0.85; if (lump) { for (const [dx, dy, q] of [[-2.2, 0.8, 2.9], [2.4, 0.4, 2.6], [0, -1.6, 2.7]]) { el(c, X + dx * s, Y + dy * s, (q + 1.2) * s); fill(c, G.ol); } for (const [dx, dy, q] of [[-2.2, 0.8, 2.9], [2.4, 0.4, 2.6], [0, -1.6, 2.7]]) { el(c, X + dx * s, Y + dy * s, q * s); fill(c, G.c); el(c, X + (dx - 0.8) * s, Y + (dy - 0.9) * s, q * 0.42 * s); fill(c, G.hi); } if (flecks) [[-2.6, 1.2], [2.6, 0.2], [0, -2], [0.4, 1.6]].forEach(([dx, dy], k) => { el(c, X + dx * s, Y + dy * s, 1.15 * s); fill(c, flecks[(k + i) % flecks.length]); }); } else { shardlet(c, X - 2.6 * s, Y + 0.8, s * 0.72, -0.55, G); shardlet(c, X + 2.6 * s, Y + 1, s * 0.66, 0.55, G); shardlet(c, X, Y, s, 0.05, G); } } spark(c, 9.5, 6.5, 4 * Math.max(0, wave(f, r())), '#ffffff'); }); };
 def('gemrock', (ctx, e, r, f) => { const P = pal('#5c5876'); body(ctx, e, P, (c) => { stoneFace(c, r, P); const C = ['#f0405e', '#ffc72e', '#38cf66', '#45a8ff', '#b867f5']; [[8, 9], [22, 7], [16, 17], [7, 25], [25, 24]].forEach(([x, y], i) => shardlet(c, x, y, i === 2 ? 1.35 : 1, (i - 2) * 0.25, pal(C[i]))); spark(c, 18, 12, 5 * Math.max(0, wave(f)), '#ffffff'); spark(c, 7, 22, 4 * Math.max(0, wave(f, 0.5)), '#ffffff'); }); }, { anim: true });
 
 // --- nature and furniture ----------------------------------------------------
@@ -279,10 +280,11 @@ def('gate', (ctx, e, r, f) => { const M = pal('#6f86b8'); ctx.fillStyle = `rgba(
 // --- generated families (concrete, wool, stained glass, neon, ores ...) -----
 const FAMILY = { solid: concrete, stone, brick: brickwork, plank: planks, glass, glow: neon, ore, sparkle: metal };
 const VIVID = { concrete_brown: '#8f5630', concrete_blue: '#3355d8', concrete_green: '#4f9a2e', concrete_red: '#d23232', concrete_purple: '#8a38cc', concrete_black: '#262938' };
+const LUMPS = { ore_coal: ['#34343f', true], ore_lapis: ['#2a52c0', true, ['#ffd24a']], ore_opal: ['#2b2546', true, ['#4fe3ff', '#ff5fae', '#7dff8a', '#ffc93a']] };
 for (const b of BLOCKS) {
   if (!b || !b.gen) continue; const t = b.tiles.all; if (ART[t]) continue;
   const c = VIVID[t] || b.gen.color; let fam = FAMILY[b.gen.type];
-  if (t.startsWith('wool2_')) fam = wool; if (t === 'ore_coal') { def(t, ore('#34343f', true)); continue; } if (t === 'metal_amethystb') fam = jewel;
+  if (t.startsWith('wool2_')) fam = wool; if (LUMPS[t]) { def(t, ore(...LUMPS[t]), { anim: t !== 'ore_coal' }); continue; } if (t === 'metal_amethystb') fam = jewel;
   def(t, fam(c), { anim: ['glow', 'ore', 'sparkle'].includes(b.gen.type) });
 }
 
