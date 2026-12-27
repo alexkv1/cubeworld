@@ -70,7 +70,7 @@ function describe(id) {
   if (d.util === 'rod') return 'Click water to cast, and click again when something bites.';
   if (d.kind === 'seed') { const s = SPLICE_LIST.find((r) => r.out === id); return `Plant it on soil. It grows in ${formatDuration(seedGrowSeconds(id))}.${s ? ` Made by splicing ${itemName(s.a)} with ${itemName(s.b)}.` : ''}`; }
   if (id === WRENCH) return 'Sets up locks, doors, signs and machines. Use it on a player to see their card.';
-  if (d.kind === 'tool') return `Breaks blocks with ${d.power} times the strength of a fist.`;
+  if (d.kind === 'tool') return d.power > 1 ? `Digs ore and stone with up to ${d.power} times the strength of a fist. Other blocks break as if by hand.` : 'Breaks blocks like a fist.';
   if (d.kind === 'cosmetic') return d.fly ? 'Jump again in mid-air, and hold jump to glide.' : `Worn ${WORN[d.slot]}.`;
   if (d.kind === 'pack') {
     const r = PACK_BY_ID[id].roll;

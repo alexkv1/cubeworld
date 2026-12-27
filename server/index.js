@@ -40,7 +40,8 @@ const CRACK_TTL = 2000; // a crack resets if nobody hits the block for 2s (Growt
 function playerPower(ws) { const t = ws.profile && ws.profile.equipped && ws.profile.equipped.tool; const d = t && getItem(t); return d && d.power ? d.power : 1; }
 import {
   getItem, seedIdFor, blockIdOfSeed, isSeedId, SHOP_PRICE,
-  PACK_BY_ID, ITEMS, ALL_COSMETICS, PETS, petWeight, seedGrowSeconds, LOCK_UPGRADE, LOCK_DOWNGRADE, canTake, maxStack, itemName,
+  PACK_BY_ID, ITEMS, ALL_COSMETICS, PETS, petWeight, seedGrowSeconds, LOCK_UPGRADE, LOCK_DOWNGRADE, hitPower,
+  canTake, maxStack, itemName,
 } from '../shared/items.js';
 import { spliceResult, CRAFTING } from '../shared/recipes.js';
 
@@ -588,10 +589,9 @@ function handleHit(ws, x, y, layer) {
   const chk = canBreakAt(ws, x, y, layer, cur);
   if (!chk.ok) { notice(ws, chk.msg); return; }
   const ghost = !!ws.player.ghost;
-  const power = playerPower(ws);
   const hp = Math.max(1, getBlockDef(cur).hardness);
   const needed = layer === 'bg' ? Math.max(1, Math.ceil(hp * 0.5)) : hp;
-  const dmg = ghost ? needed : (layer === 'bg' ? power * 2 : power);
+  const dmg = ghost ? needed : hitPower(cur, playerPower(ws), needed, layer === 'bg' ? 2 : 1);
   const key = `${x},${y},${layer}`; const now = Date.now();
   let cr = room.cracks.get(key);
   if (!cr || cr.blockId !== cur) { cr = { blockId: cur, hits: 0, needed, last: now }; room.cracks.set(key, cr); }

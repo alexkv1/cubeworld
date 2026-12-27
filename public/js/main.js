@@ -12,11 +12,12 @@ import { biomeAt } from '/shared/terrain.js';
 import { setTileScale, blockCanvas } from '/js/textures.js';
 import { play } from '/js/sound.js';
 import { startMusic } from '/js/music.js';
-import { settings, calm } from '/js/settings.js';
+import { settings, changeSettings, calm } from '/js/settings.js';
 import { Ambience } from '/js/ambience.js';
 import { Effects } from '/js/fx.js';
 import { Boards } from '/js/boards.js';
 import { drawBackdrop } from '/js/backdrop.js';
+import { Pinch, keepPageStill } from '/js/pinch.js';
 import { Net, savedSession } from '/js/net.js';
 import { HUD } from '/js/ui.js';
 import { Features } from '/js/features.js';
@@ -25,7 +26,10 @@ import { hitsToBreak, getItem, isSeedId, FIST, WRENCH } from '/shared/items.js';
 import { getBlockDef, isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
 import { allowedAt, barredFrom, wallsFor, inside, lockArea, lockInWay, nearDoor } from '/shared/access.js';
 
-let TILE = 50; // tile size in CSS pixels; smaller on phones, see resize()
+let TILE = 50; // tile size in CSS pixels; smaller on phones, and changed by zooming, see resize()
+const ZOOM_OUT = 0.5, ZOOM_IN = 1.6;
+const MOST_ACROSS = 120; // tiles; the server sends at least 64 on each side
+const SECOND_FINGER = 60; // ms a finger waits before it acts, in case it is the first of a pinch
 const REACH = 5;
 const HIT_INTERVAL = 0.18;
 const TAP_KEPT = 500;  // ms a quick tap waits for its punch
@@ -77,6 +81,7 @@ class Game {
     this.boards = new Boards();
     this.keys = new Set();
     this.mouse = { x: -1, y: -1 }; // nowhere yet
+    this.pinch = new Pinch(); this.press = null; // press: a finger that has not acted yet
     this.leftDown = false;
     this.inGame = false;
     this.authed = false; this.offline = false; this.kicked = null;
@@ -109,9 +114,9 @@ class Game {
     const dpr = Math.min(this.maxScale || 2, window.devicePixelRatio || 1);
     this.dpr = dpr;
     this.vw = innerWidth; this.vh = innerHeight;            // CSS pixels = drawing space
-    // about nine tiles across the short side of a phone, 50 px everywhere else,
-    // rounded so that half a tile is a whole number of screen pixels
-    TILE = Math.round(Math.max(36, Math.min(50, Math.min(this.vw, this.vh) / 9)) * dpr / 2) * 2 / dpr;
+    // about nine tiles across the short side of a phone, 50 px everywhere else
+    this.baseTile = this.wholeTile(Math.max(36, Math.min(50, Math.min(this.vw, this.vh) / 9)));
+    this.setZoom(settings.zoom); this.artTile = TILE = this.wholeTile(TILE);
     this.canvas.width = Math.round(this.vw * dpr);
     this.canvas.height = Math.round(this.vh * dpr);
     this.canvas.style.width = this.vw + 'px';
@@ -120,6 +125,20 @@ class Game {
     this.ctx.imageSmoothingEnabled = true;                 // smooth, polished look
     setTileScale(dpr);                                     // tile sprites baked at device resolution
     this.backdropShown = false;                            // resizing cleared the canvas
+  }
+
+  // half a tile is a whole number of screen pixels
+  wholeTile(size) { return Math.round(size * this.dpr / 2) * 2 / this.dpr; }
+  // While two fingers zoom, pictures made for `artTile` are stretched. Once they
+  // let go, everything is painted sharp for the new size.
+  setZoom(zoom) {
+    this.zoom = Math.max(ZOOM_OUT, this.vw / MOST_ACROSS / this.baseTile, Math.min(ZOOM_IN, zoom || 1));
+    TILE = this.baseTile * this.zoom;
+  }
+  endZoom() {
+    if (Math.abs(this.zoom - 1) < 0.05) this.setZoom(1); // easy to get back to the normal size
+    this.artTile = TILE = this.wholeTile(TILE);
+    changeSettings({ zoom: Math.round(this.zoom * 1000) / 1000 });
   }
 
   // ---------- account + connection ----------
@@ -216,13 +235,19 @@ class Game {
   bindEvents() {
     addEventListener('resize', () => this.resize());
     // a key released while the window is in the background never reports it
-    const release = () => { this.keys.clear(); this.stopPrimary(); };
+    const release = () => { this.keys.clear(); this.stopPrimary(); this.pointer = undefined; if (this.pinch.zooming) this.endZoom(); this.pinch.clear(); };
     addEventListener('blur', release);
     document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    // mouse, pen and touch. One pointer aims; the on-screen buttons track their own.
+    keepPageStill(this.canvas, document.getElementById('touch'), () => this.inGame && !this.busy());
+    // mouse, pen and touch. One pointer aims, two fingers zoom; the on-screen buttons track their own.
     this.canvas.addEventListener('pointermove', (e) => {
-      if (this.pointer !== undefined && e.pointerId !== this.pointer) return;
+      const grown = this.pinch.move(e.pointerId, e.clientX, e.clientY);
+      if (grown) {
+        if (this.pointer !== undefined) { this.stopPrimary(); this.pointer = undefined; this.drag = null; }
+        this.zoomFrom ??= this.zoom; this.setZoom(this.zoomFrom * grown);
+      }
+      if (this.pinch.after || (this.pointer !== undefined && e.pointerId !== this.pointer)) return;
       this.mouse.x = e.clientX; this.mouse.y = e.clientY;
       // drag up from the bottom of the screen -> open the inventory drawer
       if (this.drag && this.drag.bottom && !this.busy()) {
@@ -234,13 +259,25 @@ class Game {
     this.canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse') document.body.classList.add('touch');
       if (this.hud.drawerIsOpen) { this.hud.closeDrawer(); return; }
-      if (!this.inGame || this.busy() || e.button !== 0 || this.pointer !== undefined) return;
+      if (!this.inGame || this.busy() || e.button !== 0) return;
+      const finger = e.pointerType === 'touch';
+      if (finger) {
+        this.pinch.down(e.pointerId, e.clientX, e.clientY, !!this.press); try { this.canvas.setPointerCapture(e.pointerId); } catch {}
+        if (this.press) { this.stopPrimary(); this.pointer = undefined; return; } // two at once: a pinch, not a tap
+        if (this.pinch.after) return;
+      }
+      if (this.pointer !== undefined) return;
       this.pointer = e.pointerId; try { this.canvas.setPointerCapture(e.pointerId); } catch {}
-      this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.updateAim(); // a finger has not hovered here first
-      this.onPrimary();
-      this.drag = { x: e.clientX, y: e.clientY, bottom: e.clientY > innerHeight * 0.72 && !this.leftDown }; // digging near the bottom is no drag to the inventory
+      this.mouse.x = e.clientX; this.mouse.y = e.clientY;
+      this.press = { x: e.clientX, y: e.clientY, timer: finger ? setTimeout(() => this.act(), SECOND_FINGER) : 0 };
+      if (!finger) this.act();
     });
-    const up = (e) => { if (e.pointerId === this.pointer) { const { tap } = this; this.pointer = undefined; this.stopPrimary(); this.tap = tap; this.drag = null; } };
+    const up = (e) => {
+      if (this.pinch.up(e.pointerId)) { this.zoomFrom = undefined; this.endZoom(); }
+      if (e.pointerId !== this.pointer) return;
+      if (this.press && e.type === 'pointerup') this.act(); // a quick tap
+      const { tap } = this; this.pointer = undefined; this.stopPrimary(); this.tap = tap; this.drag = null;
+    };
     addEventListener('pointerup', up); addEventListener('pointercancel', up);
     // on-screen buttons press the same keys as the keyboard
     for (const b of document.querySelectorAll('#touch [data-key]')) {
@@ -255,6 +292,15 @@ class Game {
     addEventListener('wheel', (e) => { if (this.inGame && !this.busy()) this.hud.cycleSlot(Math.sign(e.deltaY)); }, { passive: true });
     addEventListener('keydown', (e) => this.onKeyDown(e));
     addEventListener('keyup', (e) => this.keys.delete(e.code));
+  }
+
+  // What a click or a finger does when it is not part of a pinch.
+  act() {
+    const { x, y, timer } = this.press; clearTimeout(timer); this.press = null;
+    if (!this.inGame || this.busy()) return;
+    this.updateAim(); // a finger has not hovered here first
+    this.onPrimary();
+    this.drag = { x, y, bottom: y > innerHeight * 0.72 && !this.leftDown }; // digging near the bottom is no drag to the inventory
   }
 
   // A menu, the chat or the inventory has the player's attention.
@@ -377,7 +423,7 @@ class Game {
     }
   }
   swingAtMonster() { const cam = this.cam; return !this.player.ghost && this.features.mobs.swing(cam.x + (this.mouse.x - cam.w / 2) / TILE, cam.y + (this.mouse.y - cam.h / 2) / TILE); }
-  stopPrimary() { this.leftDown = false; this.tap = null; this.breakKey = null; this.breakAcc = 0; this.lastPlaced = null; }
+  stopPrimary() { if (this.press) { clearTimeout(this.press.timer); this.press = null; } this.leftDown = false; this.tap = null; this.breakKey = null; this.breakAcc = 0; this.lastPlaced = null; }
 
   updatePrimary(dt) {
     if (this.tap && performance.now() - this.tap.at > TAP_KEPT) this.tap = null;
@@ -680,21 +726,26 @@ class Game {
     const ground = this.world.groundAt(cam.x), depth = this.depth = Math.max(0, Math.min(1, (cam.y - ground - 6.24) / 26));
     const horizon = (ground - cam.y) * TILE + cam.h / 2;
     const time = calm.matches ? 0 : performance.now() / 1000;
-    const sky = () => { drawSky(ctx, this.vw, this.vh, cam.x, horizon, TILE, time, depth, this.world.open ? biomeAt(cam.x) : 'plains', depth < 0.5 ? this.features.skyWeather(ctx, this.vw, this.vh, time) : null); };
-    this.world.prepare(cam, this.dpr);
+    const sky = () => { drawSky(ctx, this.vw, this.vh, cam.x, horizon, this.baseTile, time, depth, this.world.open ? biomeAt(cam.x) : 'plains', depth < 0.5 ? this.features.skyWeather(ctx, this.vw, this.vh, time) : null); };
+    this.world.prepare(cam, this.dpr, this.pinch.zooming);
     // only paint sky where the ground leaves gaps for it
     const rows = this.world.skyRows;
     if (rows > 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, this.vw, rows); ctx.clip(); sky(); ctx.restore(); }
     if (rows < this.vh) { ctx.fillStyle = '#10122c'; ctx.fillRect(0, rows, this.vw, this.vh - rows); }
     this.world.draw(ctx, cam, this.dpr, time);
-    this.features.drawTiles(ctx, cam, this.dpr);
-    this.boards.draw(ctx, cam, this.world, this.dpr, this.population); this.drawLobby(ctx, cam); this.drawLocks(ctx, cam);
-    this.entities.drawTrees(ctx, cam);
-    this.entities.drawDrops(ctx, cam);
-    this.fx.drawBack(ctx, cam);
-    this.features.drawPets(ctx, cam, time, this.dpr);
-    this.remotes.draw(ctx, cam);
-    this.player.draw(ctx, cam);
+    // in the middle of a pinch, pictures of the last size are stretched, see setZoom()
+    const k = TILE / this.artTile, art = k === 1 ? cam : { ...cam, w: cam.w / k, h: cam.h / k, TILE: this.artTile };
+    const stretched = (paint) => { if (k === 1) { paint(); return; } ctx.save(); ctx.scale(k, k); paint(); ctx.restore(); };
+    stretched(() => { this.features.drawTiles(ctx, art, this.dpr); this.boards.draw(ctx, art, this.world, this.dpr, this.population); });
+    this.drawLobby(ctx, cam); this.drawLocks(ctx, cam);
+    stretched(() => {
+      this.entities.drawTrees(ctx, art);
+      this.entities.drawDrops(ctx, art);
+      this.fx.drawBack(ctx, art);
+      this.features.drawPets(ctx, art, time, this.dpr);
+      this.remotes.draw(ctx, art);
+      this.player.draw(ctx, art);
+    });
     this.particles.draw(ctx, cam);
     this.ambience.draw(ctx, cam, this.world, time, this.features.darkness, cam.y - ground);
     this.features.drawFront(ctx, cam, time, depth, this.dpr);
