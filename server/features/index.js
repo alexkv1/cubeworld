@@ -27,6 +27,7 @@ import { makeLikes } from './likes.js';
 import { makeGarden } from './garden.js';
 import { makeWands } from './wands.js';
 import { makeFights } from './fights.js';
+import { makeAuras } from './auras.js';
 
 export function makeFeatures(core) {
   // core: send, broadcast, find, online, rooms, enterWorld, leaveRoom, teleport, travel, needsAccount, near, barredAt, canBuildAt, outranks, country,
@@ -37,6 +38,10 @@ export function makeFeatures(core) {
   g.tellRoom = (room, text, at = null) => core.broadcast(room, { t: 'system', text }, null, at);
   // Owns this world, or has the same rights: mods and admins do, in every world.
   g.rules = (ws, w = ws.roomRef.world) => w.owner === ws.profile.name || core.isStaff(ws.profile);
+  // Whoever is thrown moves at full speed for a moment, also under a spell or in the frost.
+  const FLUNG_MS = 1200;
+  g.blow = (ws) => { ws.flungUntil = Date.now() + FLUNG_MS; core.blow(ws); };
+  const pace = (ws) => (Date.now() < (ws.flungUntil || 0) ? 1 : Math.min(g.wands.pace(ws), g.auras.pace(ws)));
   g.commit = (ws) => core.saveProfile(ws.profile);
   g.refresh = (ws) => { core.sendMe(ws); core.saveProfile(ws.profile); };
   g.saveRoom = (room, ws) => room.save(ws); // the Open World saves only what is near the player
@@ -58,7 +63,7 @@ export function makeFeatures(core) {
   g.trade = makeTrade(g); g.social = makeSocial(g); g.worlds = makeWorlds(g); g.blocks = makeBlocks(g);
   g.items = makeItems(g); g.progress = makeProgress(g); g.guilds = makeGuilds(g, core.dataDir);
   g.games = makeGames(g); g.events = makeEvents(g); g.mobs = makeMobs(g); g.jobs = makeJobs(g); g.furnace = makeFurnace(g); g.goals = makeGoals(g); g.stars = makeStars(g); g.setup = makeSetup(g); g.bases = makeBases(g); g.ways = makeWays(g); g.treasure = makeTreasure(g); g.hazards = makeHazards(g);
-  g.likes = makeLikes(g, core.dataDir); g.garden = makeGarden(); g.wands = makeWands(g); g.fights = makeFights(g);
+  g.likes = makeLikes(g, core.dataDir); g.garden = makeGarden(); g.wands = makeWands(g); g.fights = makeFights(g); g.auras = makeAuras(g);
   g.track = (ws, stat, n = 1) => { g.progress.track(ws, stat, n); g.guilds.track(ws, stat, n); };
 
   g.menu = (ws, what) => {
@@ -79,7 +84,7 @@ export function makeFeatures(core) {
     handlers: {
       dialog: (ws, m) => g.dialogs.answer(ws, m),
       wrench,
-      use: (ws, m) => { if (!ws.trade) g.items.use(ws, m.item | 0, m.x | 0, m.y | 0, m.player); },
+      use: (ws, m) => { if (!ws.trade) g.items.use(ws, m.item | 0, m.x | 0, m.y | 0, m.player, [m.x, m.y]); },
       menu: (ws, m) => { if (!ws.trade) g.menu(ws, String(m.what)); },
       strike: (ws, m) => (m.mob === undefined ? g.fights.strike(ws, m.id) : g.mobs.strike(ws, m.mob)),
       shoot: (ws, m) => g.fights.shoot(ws, m.a),
@@ -87,12 +92,12 @@ export function makeFeatures(core) {
       like: (ws) => g.likes.like(ws),
       worldlist: (ws) => g.worlds.sendList(ws),
     },
-    command: (ws, cmd, parts, rest) => (cmd === 'event' && (g.events.open(ws), true)) || g.mobs.command(ws, cmd, parts) || g.wands.command(ws, cmd, parts) || g.stars.command(ws, cmd) || g.social.command(ws, cmd, parts, rest) || g.worlds.command(ws, cmd, parts) || g.guilds.command(ws, cmd, parts, rest) || g.bases.command(ws, cmd),
+    command: (ws, cmd, parts, rest) => (cmd === 'event' && (g.events.open(ws), true)) || g.mobs.command(ws, cmd, parts) || g.wands.command(ws, cmd, parts) || g.auras.command(ws, cmd, parts) || g.stars.command(ws, cmd) || g.social.command(ws, cmd, parts, rest) || g.worlds.command(ws, cmd, parts) || g.guilds.command(ws, cmd, parts, rest) || g.bases.command(ws, cmd),
     refuseEntry: g.worlds.refuse, claimedAccount,
     // extra fields for the 'init' message; replaces the private tile data
     initFields: (room) => ({ tiles: room.world.open ? {} : g.blocks.publicTiles(room.world.tiles), meta: g.worlds.publicMeta(room.world) }),
-    entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); g.mobs.entered(ws); g.stars.entered(ws); g.ways.entered(ws); g.likes.entered(ws); g.garden.welcome(ws, g.say); g.wands.entered(ws); },
-    left: (ws) => { g.trade.leave(ws); g.items.stop(ws); g.games.leave(ws); g.mobs.left(ws); if (ws.dialog) g.dialogs.close(ws); },
+    entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); g.mobs.entered(ws); g.stars.entered(ws); g.ways.entered(ws); g.likes.entered(ws); g.garden.welcome(ws, g.say); g.wands.entered(ws); g.auras.entered(ws); },
+    left: (ws) => { g.trade.leave(ws); g.items.stop(ws); g.games.leave(ws); g.mobs.left(ws); g.auras.left(ws); if (ws.dialog) g.dialogs.close(ws); },
     publicTiles: g.blocks.publicTiles, mobsIn: g.mobs.inColumn, bases: g.bases,
     holds: g.blocks.holds,
     placed: g.blocks.placed,
@@ -104,10 +109,10 @@ export function makeFeatures(core) {
     hears: g.social.hears,
     cleanChat: g.cleanChat,
     busy: (ws) => !!ws.trade,
-    spell: g.wands.view, stops: g.wands.stops, isFrozen: g.wands.isFrozen, pace: g.wands.pace,
+    spell: g.wands.view, stops: g.wands.stops, isFrozen: g.wands.isFrozen, pace, aura: g.auras.view,
     moved: (ws) => { g.games.moved(ws); g.progress.explored(ws); g.goals.moved(ws); }, stopRace: g.games.stopRace,
     tick: (now) => { forget(now); g.items.tick(now); g.games.tick(now); g.events.tick(now); g.blocks.tick(now); g.likes.tick(); },
-    fastTick: (now) => { g.mobs.tick(now); g.fights.tick(now); g.hazards.tick(now); g.stars.tick(now); g.wands.tick(now); g.ways.tick(now); },
+    fastTick: (now) => { g.mobs.tick(now); g.fights.tick(now); g.hazards.tick(now); g.stars.tick(now); g.wands.tick(now); g.auras.tick(now); g.ways.tick(now); },
     save: () => { g.guilds.save(); g.likes.save(); },
   };
 }

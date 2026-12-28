@@ -7,7 +7,7 @@ import { addItem, removeItem, hasItem, canHold } from '../profiles.js';
 const WATER = 15, BITE_WINDOW = 2200;
 
 export function makeItems(g) {
-  function use(ws, item, x, y, player) {
+  function use(ws, item, x, y, player, point) {
     const d = getItem(item), room = ws.roomRef;
     if (!d || !room) return;
     if (d.util === 'rod') return cast(ws, x, y);
@@ -28,7 +28,7 @@ export function makeItems(g) {
       case 'firework': case 'confetti': eat(); g.broadcast(room, { t: 'fx', k: d.use, x: ws.player.pos[0], y: ws.player.pos[1] - 0.8, seed: (Math.random() * 1e6) | 0 }); return;
       case 'heal': if ((ws.hp ?? 100) >= 100) return g.say(ws, 'You are already at full health.'); eat(); g.mobs.heal(ws, d.hp); return;
       case 'boss': return g.mobs.summon(ws, item);
-      case 'wand': return g.wands.cast(ws, item, player);
+      case 'wand': return g.wands.cast(ws, item, player, point);
       case 'gift': return g.events.openGift(ws, item);
       case 'blast': return blast(ws, item, d);
       case 'megaphone': return g.social.megaphone(ws);

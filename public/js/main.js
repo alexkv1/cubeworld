@@ -416,7 +416,7 @@ class Game {
     if (this.spellStops('hit')) return;
     if (heldDef && heldDef.use === 'wand') {
       const at = this.pointed(), id = this.features.spells.target(...at, heldDef.id);
-      this.net.send({ t: 'use', item: heldDef.id, player: id }); this.player.punch(Math.atan2(at[1] - this.player.eyeY(), at[0] - this.player.x), 0.9); return;
+      this.net.send({ t: 'use', item: heldDef.id, player: id, x: at[0], y: at[1] }); this.player.punch(Math.atan2(at[1] - this.player.eyeY(), at[0] - this.player.x), 0.9); return;
     }
     if (mode === 'fist') {
       if (this.swingAtMonster()) { this.leftDown = true; return; } // hold to keep swinging

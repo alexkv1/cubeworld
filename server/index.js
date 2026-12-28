@@ -245,7 +245,7 @@ function treeView(t) {
 }
 function playerSnapshot(ws) {
   const p = ws.player;
-  return { id: p.id, name: ws.profile.name, role: ws.profile.role, pos: p.pos, facing: p.facing, equipped: ws.profile.equipped, held: p.held, ghost: !!p.ghost, spell: features.spell(ws) };
+  return { id: p.id, name: ws.profile.name, role: ws.profile.role, pos: p.pos, facing: p.facing, equipped: ws.profile.equipped, held: p.held, ghost: !!p.ghost, spell: features.spell(ws), aura: features.aura(ws) };
 }
 function sendMe(ws) {
   const p = ws.profile, goal = features.goal(ws); // first: a finished goal pays gems
@@ -863,7 +863,6 @@ function handleConvert(ws, item) {
 function handleDrop(ws, item, count) {
   const room = ws.roomRef; if (!room) return;
   const def = getItem(item); if (!def || needsAccount(ws, 'drop items for other players')) return;
-  if (def.bound) { notice(ws, `The ${def.name} is yours alone. It can’t be dropped.`); return; }
   const have = ws.profile.inventory[item] || 0;
   count = Math.max(1, Math.min(have, count | 0 || 1));
   const x = ws.player.pos[0] + ws.player.facing * 0.6, y = ws.player.pos[1] - 0.3;
@@ -964,8 +963,8 @@ function handleCommand(ws, line) {
     case 'help': {
       let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /access /msg <name> <text> /r <text> /friends /trade <name> /guild /g <text> /home /top /respawn /base /emotes /event';
       if (room && room.world.owner && canBuildAt(ws, 0, 0)) h += ' | WORLD: /kick /pull /ban /uba <name>';
-      if (roleRank(p.role) >= ROLES.mod) h += ' | MOD: /kick /mute <name> [sec] /unmute <name> /tp <name> /bring <name> /ghost /ban <name> [hours] [reason] /unban <name> /wand (event wands)';
-      if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /items (take any item) /give /grant /setrole /resetpw <name> /broadcast /tp <left|right|up|down> <blocks> /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
+      if (roleRank(p.role) >= ROLES.mod) h += ' | MOD: /kick /mute <name> [sec] /unmute <name> /tp <name> /bring <name> /ghost /ban <name> [hours] [reason] /unban <name> /wand (hand out wands)';
+      if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /items (take any item) /aura (light around you that pushes, burns, heals…) /give /grant /setrole /resetpw <name> /broadcast /tp <left|right|up|down> <blocks> /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
       sys(h);
       break;
     }
