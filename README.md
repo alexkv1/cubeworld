@@ -79,7 +79,7 @@ world name.
   (World Lock, Bounce Pad, Lava, Ice, Gem Rock, Door, Sign…).
 - **Breaking & drops** — blocks take multiple hits based on hardness (better
   **pickaxes** dig ore and stone faster, in two hits at best; other blocks always break as by hand), show a crack animation + particle burst, and drop floating,
-  collectible items you grab by walking over them. The rarer the block, the more gems
+  collectible items you grab by walking over them. They lie there until somebody does, also after a restart. The rarer the block, the more gems
   it drops (`gemDrop` in `shared/rewards.js`); ore pays only when dug out of the ground.
 - **Farming** — plant **seeds** on soil; they grow through visible stages into
   harvestable trees that yield blocks, seeds and gems.
