@@ -14,11 +14,11 @@ export class RemotePlayers {
   constructor() { this.players = new Map(); this.t = 0; }
 
   add(s) {
-    if (this.players.has(s.id)) { this.move(s.id, s.pos, s.facing, s.anim); return; }
+    if (this.players.has(s.id)) { this.move(s.id, s.pos, s.facing, s.anim); this.players.get(s.id).aura = s.aura || null; return; }
     this.players.set(s.id, {
       x: s.pos[0], y: s.pos[1], path: [{ t: this.t, x: s.pos[0], y: s.pos[1] }], airT: 0,
       facing: s.facing || 1, moving: false, walkPhase: Math.random() * 6, punchT: 0,
-      name: s.name, role: s.role, owner: !!s.owner, ghost: !!s.ghost, cosmetics: s.equipped || {},
+      name: s.name, role: s.role, owner: !!s.owner, ghost: !!s.ghost, cosmetics: s.equipped || {}, aura: s.aura || null,
     });
   }
   remove(id) { this.players.delete(id); }
