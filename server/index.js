@@ -962,7 +962,7 @@ function handleCommand(ws, line) {
       let h = 'Commands: /who /gems /pay <name> <n> /warp <WORLD> /where /me <text> /access /msg <name> <text> /r <text> /friends /trade <name> /guild /g <text> /home /top /respawn /base /emotes /event';
       if (room && room.world.owner && canBuildAt(ws, 0, 0)) h += ' | WORLD: /kick /pull /ban /uba <name>';
       if (roleRank(p.role) >= ROLES.mod) h += ' | MOD: /kick /mute <name> [sec] /unmute <name> /tp <name> /bring <name> /ghost /ban <name> [hours] [reason] /unban <name> /wand (hand out wands)';
-      if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /items (take any item) /give /grant /setrole /resetpw <name> /broadcast /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
+      if (roleRank(p.role) >= ROLES.admin) h += ' | ADMIN: /items (take any item) /give /grant /setrole /resetpw <name> /broadcast /tp <left|right|up|down> <blocks> /spawn <itemId> [r] /clear [r] /gemrain [n] /drop <itemId> [r] [perTile]';
       sys(h);
       break;
     }
@@ -1074,7 +1074,14 @@ function handleCommand(ws, line) {
     }
     case 'tp': {
       if (roleRank(p.role) < ROLES.mod) { sys('No permission.'); break; }
+      const way = parts.slice(1, 3).find((s) => Object.hasOwn(WAYS, s.toLowerCase())), blocks = parts.slice(1, 3).find((s) => /^\d+$/.test(s));
+      if (way && blocks) { // /tp right 100
+        if (roleRank(p.role) < ROLES.admin) sys('No permission.');
+        else if (room) sys(teleportBy(ws, WAYS[way.toLowerCase()], Number(blocks)));
+        break;
+      }
       const target = findByName(parts[1]);
+      if (!target && (way || !parts[1])) { sys('Usage: /tp <name>, or for admins /tp <left|right|up|down> <blocks>'); break; }
       if (!target || !target.roomRef) { sys('Player not found.'); break; }
       if (target.roomRef !== room) enterWorld(ws, target.roomRef.world.name);
       if (ws.roomRef === target.roomRef) teleport(ws, [...target.player.pos]);
@@ -1200,6 +1207,30 @@ function handleCommand(ws, line) {
     }
     default: sys(`Unknown command: /${cmd}`);
   }
+}
+
+// Moves an admin `blocks` tiles one way, at most to the edge of the world. If there
+// is no room to stand, they get the nearest open spot above or below; a ghost needs none.
+// Returns what to tell them.
+const WAYS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+function teleportBy(ws, [dx, dy], blocks) {
+  const room = ws.roomRef, w = room.world, [x0, y0] = ws.player.pos;
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  const x = dx ? clamp(x0 + dx * blocks, w.minX + 0.5, w.maxX - 0.5) : x0;
+  const y = dy ? clamp(y0 + dy * blocks, 1, w.h - 0.001) : y0;
+  if (room.load) room.load(x); // in the wilderness, land that isn't loaded counts as solid
+  const rules = { canPass: (tx, ty) => hasAccess(ws, tx, ty), walls: [] };
+  // going up or down, never end up back where they were or on the other side of it
+  const fits = (at) => at >= 1 && at < w.h && (!dy || (at - y0) * dy >= 1) && !bodyCollides(w, x, at, rules);
+  let to = ws.player.ghost || !bodyCollides(w, x, y, rules) ? y : null;
+  for (let i = 0; to === null && i < w.h; i++) to = [-i, i].map((d) => Math.floor(y) + d + 0.999).find(fits) ?? null;
+  if (to === null) return 'There is no room to stand there. Turn on /ghost to go into solid ground.';
+  teleport(ws, [x, to]);
+  const count = (n) => `${n.toLocaleString('en')} block${n === 1 ? '' : 's'}`;
+  const went = Math.round(Math.abs(dx ? x - x0 : to - y0)), way = dx ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+  const off = dx ? Math.round(to - y0) : 0, edge = x !== x0 + dx * blocks || y !== y0 + dy * blocks;
+  const why = edge ? ' That is the edge of the world.' : went !== blocks ? ' That was the nearest open space.' : '';
+  return `Teleported ${count(went)} ${way}${off ? `, and ${count(Math.abs(off))} ${off < 0 ? 'up' : 'down'} to open space` : ''}.${why}`;
 }
 
 function setGhost(ws, on) {

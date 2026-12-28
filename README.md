@@ -139,6 +139,7 @@ world name.
 - **Chat, roles & moderation** — `player` / `mod` / `admin` with coloured name tags.
   Commands: `/help /who /gems /pay /warp /me /access` and staff tools
   `/kick /mute /ban /tp /bring /ghost /wand /items /give /grant /setrole /resetpw /broadcast`.
+- **Teleport by distance** — admins can type `/tp right 100` (or `left`, `up`, `down`) to move that many blocks.
 - **Item menu for admins** — `/items` (or `/creative`) opens a menu with every item in the game, to search and
   add to your own inventory for free. The server checks the role for each item.
 - **Anti-cheat** — the server checks speed, jumps, walls and reach against the client's
