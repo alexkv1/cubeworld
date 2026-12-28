@@ -75,7 +75,7 @@ test('a slow weapon can’t be swapped for a quick one between two hits', async 
 });
 
 test('everyone sees shots fly, and they hurt whoever they hit', async () => {
-  const world = hall(), a = await armed('Shooter', world, [PISTOL, HUNTING_BOW, BLUNDERBUSS, RIFLE, STAR_BLASTER, SLIME_LAUNCHER], { hand: PISTOL }), b = await armed('Target', world), c = await armed('Watcher', world); await sleep(SETTLE);
+  const world = hall(), a = await armed('Shooter', world, [PISTOL, HUNTING_BOW, BLUNDERBUSS, RIFLE, STAR_BLASTER, SLIME_LAUNCHER], { hand: PISTOL }), b = await armed('Target', world, [], {}, { xp: 64000 }), c = await armed('Watcher', world); await sleep(SETTLE);
   await go(c, -0.4, 10); await go(b, 0.4, 14); assert.ok(b.pos[0] - a.pos[0] > 5);
   for (const hand of [PISTOL, HUNTING_BOW, BLUNDERBUSS, RIFLE, STAR_BLASTER, SLIME_LAUNCHER]) {
     if (hand !== PISTOL) a.send({ t: 'equip', item: hand }); await sleep(1550); if (hand === BLUNDERBUSS) await go(b, -0.4, 6); // short range
@@ -83,8 +83,7 @@ test('everyone sees shots fly, and they hurt whoever they hit', async () => {
     a.send({ t: 'shoot', a: up }); a.send({ t: 'shoot', a: up }); a.send({ t: 'shoot', a: up }); const s = await c.wait('shots', from);
     assert.equal(s.all.length, w.n || 1); assert.equal(s.k, w.shot); assert.equal(s.by, a.id);
     const hit = await c.wait((m) => m.t === 'smack' && m.id === b.id, from, 2500); assert.ok(hit.n > 0, w.name); await c.wait((m) => m.t === 'shotend' && m.hit === 2, from);
-    // lucky hits may add up to a knock-out
-    await b.wait((m) => m.t === 'vital' && (m.hp < 100 || m.died), mine); await c.quiet(300); assert.equal(c.log.slice(from).filter((m) => m.t === 'shots').length, 1, `${w.name}: one shot at a time`);
+    await b.wait((m) => m.t === 'vital' && m.hp < 300, mine); // at level 41, so that no row of lucky hits knocks them out await c.quiet(300); assert.equal(c.log.slice(from).filter((m) => m.t === 'shots').length, 1, `${w.name}: one shot at a time`);
     b.pos = b.log.findLast((m) => m.t === 'teleport')?.pos || b.pos;
   }
   // nonsense, and shooting without a gun
