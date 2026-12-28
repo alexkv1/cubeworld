@@ -27,7 +27,7 @@ export function mining(depth, x0, power) { // digging a tunnel at one depth, eve
     const id = w.get(x, surfaceAt(x) + depth + dy); if (!id || isUnbreakable(id) || id === 15 || id === 17 || blockSpecial(id)) continue;
     const d = getBlockDef(id); n++; secs += hitsToBreak(id, power) * PACE.hit + PACE.step;
     if (isOre(id)) { ore++; kinds[id] = (kinds[id] || 0) + 1; }
-    gems += R.dropChance(id) * worth(id) + (d.growable ? R.SEED_CHANCE * worth(seedIdFor(id)) : 0) + (d.gems ? d.gems * 1.5 : R.GEM_CHANCE * 1.5);
+    gems += R.dropChance(id) * worth(id) + (d.growable ? R.SEED_CHANCE * worth(seedIdFor(id)) : 0) + R.meanGems(id);
   } }
   return { perMin: gems / secs * 60, steps: 1600 / secs * 60, orePerMin: ore / secs * 60, blocks: n / secs * 60, kinds: Object.fromEntries(Object.entries(kinds).map(([k, c]) => [k, c / secs * 60])) };
 }
@@ -44,6 +44,13 @@ export function farming(blockId, plots = 100) { // a field of one kind of tree
   const gems = avg(...y.gems) + avg(...y.blocks) * worth(blockId) + (avg(...y.seeds) - 1) * worth(seed);
   // you walk the field once per growth; whichever takes longer
   return { perTree: gems, grow, perMin: gems * plots / Math.max(plots * PACE.tree, grow) * 60, busy: Math.min(1, plots * PACE.tree / grow) };
+}
+// The same field, but every block it gives is placed and broken until it is gone.
+export function breaking(blockId, plots = 100) {
+  const seed = seedIdFor(blockId), grow = seedGrowSeconds(seed), y = R.harvest(blockId), blocks = avg(...y.blocks) / (1 - R.dropChance(blockId));
+  const gems = avg(...y.gems) + (avg(...y.seeds) - 1) * worth(seed) + blocks * (R.meanGems(blockId) + R.SEED_CHANCE * worth(seed));
+  const secs = PACE.tree + blocks * (hitsToBreak(blockId, 1) * PACE.hit + PACE.step);
+  return gems * plots / Math.max(plots * secs, grow) * 60;
 }
 export function hunting(kind, lv, hand) {
   const k = MOBS[kind], s = stronger(k, lv), swings = Math.ceil(s.hp / attackPower({ hand }, (id) => ITEMS[id]));
@@ -127,6 +134,7 @@ if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1])))
   say('Fishing', fishing());
   const farm = Object.values(ITEMS).filter((d) => d.kind === 'seed').map((d) => ({ name: ITEMS[d.grows].name, id: d.grows, ...farming(d.grows) })).sort((a, b) => b.perMin - a.perMin);
   for (const f of [...farm.slice(0, 12), ...farm.slice(-3)]) say(`100 trees of ${f.name}`, f.perMin, `${f.perTree.toFixed(0)} a tree, grows ${Math.round(f.grow / 60)} min, busy ${Math.round(f.busy * 100)}%`);
+  for (const f of [...farm].sort((a, b) => breaking(b.id) - breaking(a.id)).slice(0, 8)) say(`100 trees of ${f.name}, all broken`, breaking(f.id), `${R.meanGems(f.id).toFixed(1)} gems a block`);
   for (const id of [ORE.sapphire, ORE.opal, ORE.pinkDiamond]) for (const tier of [0, 4]) say(`Tunnel for one ${ITEMS[id].name}, tier ${tier}`, tunnelPerGem(id, tier), 'blocks');
   console.log('--- a player who does a bit of everything ---');
   for (const [name, min, days] of [['First hour', 60, 1], ['First day, 3 hours', 180, 1], ['First week, 14 hours', 840, 7], ['Two months, 120 hours', 7200, 60]]) { const s = simulate(min, days); say(name, s.earned, 'gems earned: ' + s.log.map((l) => `${l.what} ${l.t < 60 ? l.t + ' min' : (l.t / 60).toFixed(1) + ' h'}`).join(', ')); }

@@ -2,10 +2,11 @@
 // fails after a change of numbers, run that and look at the whole picture.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mining, farming, hunting, fishing, simulate, sources, uses, tunnelPerGem } from '../tools/balance.js';
-import { ITEMS, SHOP, PACKS, hitsToBreak } from '../shared/items.js';
-import { SMELTING } from '../shared/recipes.js';
-import { recycleValue } from '../shared/economy.js';
+import { mining, farming, breaking, hunting, fishing, simulate, sources, uses, tunnelPerGem } from '../tools/balance.js';
+import { ITEMS, SHOP, PACKS, hitsToBreak, seedIdFor } from '../shared/items.js';
+import { SMELTING, SPLICE_RARITY } from '../shared/recipes.js';
+import { gemDrop, meanGems, dropChance, SEED_CHANCE } from '../shared/rewards.js';
+import { recycleValue, buyPrice, ORE_WORTH } from '../shared/economy.js';
 import { isOre, ORE, BLOCKS } from '../shared/blocks.js';
 import { oldSeedsInBag, oldSeedsInTiles, withoutOreTrees } from '../server/oldseeds.js';
 
@@ -47,6 +48,23 @@ test('buying to recycle never pays', () => {
     const pool = p.roll.pool ? p.roll.pool : Object.values(ITEMS).filter((d) => (p.roll.type === 'seed' ? d.kind === 'seed' : d.kind === 'cosmetic')).map((d) => d.id);
     assert.ok(Math.max(...pool.map(recycleValue)) * (p.roll.each ? 0 : p.roll.count) <= p.price, p.name); }
   for (const r of SMELTING) if (!r.inputs.some(([id]) => isOre(id) || ITEMS[id].kind === 'material')) assert.ok(recycleValue(r.output[0]) * r.output[1] <= r.inputs.reduce((n, [id, c]) => n + Math.max(1, recycleValue(id)) * c, 0));
+});
+
+test('the rarer the block, the more gems it drops', () => {
+  const grown = BLOCKS.filter((b) => b && b.growable && buyPrice(b.id) === Infinity), by = new Map(grown.map((b) => [SPLICE_RARITY[b.id], meanGems(b.id)]));
+  for (const b of grown) assert.equal(meanGems(b.id), by.get(SPLICE_RARITY[b.id]), b.name);
+  for (const list of [[...by].sort((a, b) => a[0] - b[0]), Object.entries(ORE_WORTH).map(([id, worth]) => [worth, meanGems(+id)]).sort((a, b) => a[0] - b[0])]) {
+    assert.ok(list.length > 8); list.reduce((a, b) => { assert.ok(b[1] > a[1], `${a} ${b}`); return b; });
+  }
+  for (const id of Object.values(ORE)) assert.equal(gemDrop(id, true).chance, 0, 'placing ore again pays nothing');
+});
+
+test('neither buying blocks to break them nor breaking a harvest beats playing', () => {
+  for (const b of BLOCKS) if (b && b.growable) {
+    const earns = (meanGems(b.id) + SEED_CHANCE * recycleValue(seedIdFor(b.id))) / (1 - dropChance(b.id)); // until it is gone
+    if (meanGems(b.id) > 0.31) assert.ok(earns <= buyPrice(b.id) * 1.05, `${b.name}: ${earns} for ${buyPrice(b.id)}`);
+    assert.ok(breaking(b.id) < 350, `${b.name}: ${breaking(b.id)}`);
+  }
 });
 
 test('ore seeds from older saves turn into ore', () => {

@@ -4,13 +4,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
-import { getBlockDef, SMALL_LOCK, FURNACE, ORE } from '../shared/blocks.js';
+import { getBlockDef, isOre, SMALL_LOCK, FURNACE, ORE } from '../shared/blocks.js';
 import { getItem, IRON_BAR, GOLD_BAR, IRON_SWORD, STAR_SHARD, STAR_SWORD, DIAMOND_SWORD, SUPER_SPRAY } from '../shared/items.js';
 import { MOBS, attackPower } from '../shared/mobs.js';
 import { DAY_MS } from '../shared/wild.js';
 import { makeMobs } from '../server/features/mobs.js';
 import { CRAFTING, SMELTING } from '../shared/recipes.js';
 import { wayOut } from '../shared/goals.js';
+import { gemDrop } from '../shared/rewards.js';
 
 const ADMIN = 'wilderness-admin';
 const server = makeServer({ ADMIN_CODE: ADMIN });
@@ -194,4 +195,20 @@ test('the first goal is to leave the lobby, and only walking out of it counts', 
   assert.equal(wayOut(safe, safe.x0 - 1, p.pos[1]).left, 0); assert.equal(wayOut(safe, safe.x0 + 3, p.pos[1]).side, 'left'); assert.equal(wayOut(null, 0, 0).left, 0);
   await p.walk(safe.x1 - 1); assert.equal(me().goal.at, 0, 'still inside');
   await p.walk(safe.x1 + 3); assert.equal(me().goal.at, 1); assert.equal(me().profile.gems, gems + 10); await p.close();
+});
+
+test('ore pays gems out of the ground, but not when it is put back, even after a while', async () => {
+  let x = 700, y = 0;
+  for (; !y; x++) { land.loadAround(x, 1, () => {}); if (!bare(land.get(x, surfaceAt(x) - 1)) || surfaceAt(x) !== surfaceAt(x + 1)) continue; for (let d = 2; d <= 4; d++) if (isOre(land.get(x, surfaceAt(x) + d))) y = surfaceAt(x) + d; }
+  x--; const ore = land.get(x, y), [least, most] = gemDrop(ore).gems; let p = await settler('Digger', x, { [ore]: 2 });
+  // How many gems and how much ore fell where it was; piles that lie there grow.
+  const dig = async () => { const from = p.log.length; for (let i = 0; i < 12 && p.at(x, y); i++) { p.send({ t: 'hit', x, y, layer: 'fg' }); await sleep(190); } await p.quiet(); assert.equal(p.at(x, y), 0);
+    const piles = new Map(), got = { gem: 0, item: 0 };
+    p.log.forEach((m, i) => { for (const e of (m.t === 'col' && m.drops) || []) piles.set(e.id, { ...e }); const e = m.t === 'drop_spawn' ? m.e : piles.get(m.id); if (m.t === 'drop_spawn' && Math.floor(e.x) === x && Math.floor(e.y) === y) { if (i >= from) got[e.kind] += e.count; piles.set(e.id, { ...e }); }
+      if (m.t === 'drop_update' && e) { if (i >= from) got[e.kind] += m.count - e.count; e.count = m.count; } });
+    assert.equal(got.item, 1); return got.gem; };
+  const gems = await dig(); assert.ok(gems >= least && gems <= most, `${gems}`);
+  await put(p, x, y, ore); assert.equal(p.at(x, y), ore); assert.equal(await dig(), 0);
+  await put(p, x, y, ore); assert.equal(p.at(x, y), ore); await p.close(); await server.stop(); await server.start();
+  p = await Player.join(server, 'Digger', 'OPENWORLD'); assert.equal(p.at(x, y), ore); assert.equal(await dig(), 0, 'also after a restart'); await p.close();
 });

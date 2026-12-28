@@ -5,10 +5,10 @@ import { h, svg, art, gem, craftArt, price, chips, stepper, closeButton, rarityT
 import { itemIconURL } from '/js/textures.js';
 import { ITEMS, canTake, maxStack, getItem, itemName, blockIdOfSeed, SHOP, PACK_BY_ID, COSMETIC_SLOTS, WORLD_LOCK, DIAMOND_LOCK, rarityInfo, seedGrowSeconds, formatDuration, hitsToBreak } from '/shared/items.js';
 import { CRAFTING, SMELTING, SPLICE_LIST } from '/shared/recipes.js';
-import { blockSpecial, isPain, DIALOG_SPECIALS, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } from '/shared/blocks.js';
+import { blockSpecial, isPain, isOre, DIALOG_SPECIALS, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } from '/shared/blocks.js';
 import { rateOf } from '/shared/weapons.js';
 import { recycleValue } from '/shared/economy.js';
-import { firstHarvest } from '/shared/rewards.js';
+import { firstHarvest, gemDrop } from '/shared/rewards.js';
 
 export const WRENCH = 505;
 const WORN = { hat: 'on your head', face: 'on your face', back: 'on your back', hand: 'in your hand', feet: 'on your feet', body: 'over your body' };
@@ -62,6 +62,10 @@ function rarities(roll) {
   return names.length > 2 ? `${names[0]} to ${names[names.length - 1]}` : names.join(' or ');
 }
 const LOCK_SIZE = { [SMALL_LOCK]: 5, [BIG_LOCK]: 11, [HUGE_LOCK]: 21 };
+function gemsIn(id) {
+  const { chance, gems: [least, most] } = gemDrop(id), n = least === most ? `${least} ${least === 1 ? 'gem' : 'gems'}` : `${least} to ${most} gems`;
+  return isOre(id) ? `Holds ${n} when you dig it out of the ground.` : `${chance === 1 ? 'Always drops' : `${Math.round(chance * 100)}% chance of`} ${n}.`;
+}
 function describe(id) {
   const d = getItem(id), special = blockSpecial(d.blockId);
   if (d.info) return d.info;
@@ -85,7 +89,7 @@ function describe(id) {
   if (isPain(d.blockId)) return SPECIAL.spike;
   if (DIALOG_SPECIALS.has(special)) return 'Place it, then use the Wrench on it to set it up.';
   const hits = hitsToBreak(id);
-  return d.kind === 'block' ? `Place it in a world. Takes ${hits} ${hits === 1 ? 'punch' : 'punches'} to break.` : d.info || '';
+  return d.kind === 'block' ? `Place it in a world. Takes ${hits} ${hits === 1 ? 'punch' : 'punches'} to break. ${gemsIn(id)}` : d.info || '';
 }
 const about = (hud, id, size) => h('div.about', null,
   h('div.shown', null, art(id, size)),
