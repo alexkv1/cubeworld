@@ -234,6 +234,32 @@ test('players far apart do not hear each other, and meet when one travels to the
   await b.wait((m) => m.t === 'coloff' && m.players.includes(a.id)); await a.close(); await b.close();
 });
 
+test('admins teleport a number of blocks one way', async () => {
+  // the role comes from the file: the admin code can only be tried a few times
+  const as = async (role) => { if (p) await p.close(); const f = JSON.parse(fs.readFileSync(profileFile('Jumper'))); f.role = role; fs.writeFileSync(profileFile('Jumper'), JSON.stringify(f)); p = await Player.join(server, 'Jumper', 'OPENWORLD'); };
+  let p = await settler('Jumper', flatNear(3000)); const tp = async (text) => { await sleep(1250); const said = (await p.chat(text)).text; await p.settled(); return said; };
+  const fits = () => { const x0 = Math.floor(p.pos[0] - 0.25), x1 = Math.floor(p.pos[0] + 0.25), y = Math.floor(p.pos[1] - 0.06); for (let x = x0; x <= x1; x++) assert.ok(!isSolid(p.at(x, y)), `in a block at ${p.pos}`); };
+  let [x, y] = p.pos;
+  assert.match(await tp('/tp right 10'), /No permission/);
+  await as('mod'); [x, y] = p.pos;
+  assert.match(await tp('/tp right 10'), /No permission/); assert.deepEqual(p.pos, [x, y]);
+  await as('admin'); [x, y] = p.pos;
+  for (const [text, by] of [['/tp right 500', 500], ['/tp left 1200', -1200], ['/tp 7 RIGHT', 7]]) {
+    assert.match(await tp(text), /^Teleported [\d,]+ blocks (left|right)/); x += by;
+    assert.ok(Math.abs(p.pos[0] - x) < 1e-6, text); await p.quiet(60); fits();
+  }
+  y = p.pos[1]; assert.match(await tp('/tp up 12'), /12 blocks up\.$/); assert.ok(Math.abs(p.pos[1] - (y - 12)) < 1e-6);
+  y = p.pos[1]; const said = await tp('/tp down 60'); // into the ground: a cave, or no room at all
+  if (/no room/.test(said)) assert.equal(p.pos[1], y); else { assert.ok(p.pos[1] > y); fits(); }
+  for (const bad of ['/tp right', '/tp', '/tp right -5', '/tp up 1.5']) assert.match(await tp(bad), /Usage/, bad);
+  assert.match(await tp('/tp Nobody'), /not found/);
+  await tp('/ghost'); await p.quiet(50); y = p.pos[1]; await tp('/tp down 30'); assert.ok(Math.abs(p.pos[1] - (y + 30)) < 1e-6, 'a ghost goes exactly there');
+  assert.match(await tp('/tp right 99999999999'), /edge of the world/); assert.equal(p.pos[0], 999999.5);
+  await p.ask({ t: 'enter', world: 'JUMPLAND' }, 'init'); await p.quiet(60);
+  assert.match(await tp('/tp left 5000'), /edge of the world/); assert.equal(p.pos[0], 0.5);
+  await p.close();
+});
+
 test('entrances let in the people a lock allows', async () => {
   const x = flatNear(2100), y = groundAt(x) - 1, GATE = 144;
   const a = await settler('Keeper', x, { [SMALL_LOCK]: 1, [GATE]: 4 }), b = await settler('Guest', x - 2);
