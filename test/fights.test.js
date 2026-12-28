@@ -5,9 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { makeServer, Player, sleep } from './harness.js';
-import { WEAPONS, SHOTS, fly, angleTo, weaponOf, fightDamage, HUNTING_BOW, PISTOL, BLUNDERBUSS, RIFLE, STAR_BLASTER, SLIME_LAUNCHER, IRON_SPEAR, MAGMA_HAMMER } from '../shared/weapons.js';
+import { WEAPONS, SHOTS, fly, angleTo, weaponOf, fightDamage, HUNTING_BOW, PISTOL, BLUNDERBUSS, RIFLE, STAR_BLASTER, SLIME_LAUNCHER, IRON_SPEAR, MAGMA_HAMMER, SMG, COMET_MINIGUN, LASER_RIFLE } from '../shared/weapons.js';
 import { getItem, WORLD_LOCK, STAR_SWORD, DIAMOND_ARMOR } from '../shared/items.js';
-import { attackPower } from '../shared/mobs.js';
+import { attackPower, maxHealth } from '../shared/mobs.js';
+import { ARMOR, armorOf, MOST_ARMOR, STAR_ARMOR, STAR_HELMET, STAR_BOOTS } from '../shared/armor.js';
 import { MAIN_DOOR, BATTLE, SMALL_LOCK, isSolid } from '../shared/blocks.js';
 
 const files = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-fights-')); process.env.WORLDS_DIR = process.env.DATA_DIR = files; after(() => fs.rmSync(files, { recursive: true, force: true }));
@@ -74,7 +75,7 @@ test('a slow weapon can’t be swapped for a quick one between two hits', async 
 });
 
 test('everyone sees shots fly, and they hurt whoever they hit', async () => {
-  const world = hall(), a = await armed('Shooter', world, [PISTOL, HUNTING_BOW, BLUNDERBUSS, RIFLE, STAR_BLASTER, SLIME_LAUNCHER], { hand: PISTOL }), b = await armed('Target', world), c = await armed('Watcher', world); await sleep(SETTLE);
+  const world = hall(), a = await armed('Shooter', world, [PISTOL, HUNTING_BOW, BLUNDERBUSS, RIFLE, STAR_BLASTER, SLIME_LAUNCHER], { hand: PISTOL }), b = await armed('Target', world, [], {}, { xp: 64000 }), c = await armed('Watcher', world); await sleep(SETTLE);
   await go(c, -0.4, 10); await go(b, 0.4, 14); assert.ok(b.pos[0] - a.pos[0] > 5);
   for (const hand of [PISTOL, HUNTING_BOW, BLUNDERBUSS, RIFLE, STAR_BLASTER, SLIME_LAUNCHER]) {
     if (hand !== PISTOL) a.send({ t: 'equip', item: hand }); await sleep(1550); if (hand === BLUNDERBUSS) await go(b, -0.4, 6); // short range
@@ -82,7 +83,7 @@ test('everyone sees shots fly, and they hurt whoever they hit', async () => {
     a.send({ t: 'shoot', a: up }); a.send({ t: 'shoot', a: up }); a.send({ t: 'shoot', a: up }); const s = await c.wait('shots', from);
     assert.equal(s.all.length, w.n || 1); assert.equal(s.k, w.shot); assert.equal(s.by, a.id);
     const hit = await c.wait((m) => m.t === 'smack' && m.id === b.id, from, 2500); assert.ok(hit.n > 0, w.name); await c.wait((m) => m.t === 'shotend' && m.hit === 2, from);
-    await b.wait((m) => m.t === 'vital' && (m.hp < 100 || m.died), mine); await c.quiet(300); // lucky hits may add up to a knock-out assert.equal(c.log.slice(from).filter((m) => m.t === 'shots').length, 1, `${w.name}: one shot at a time`);
+    await b.wait((m) => m.t === 'vital' && m.hp < 300, mine); // at level 41, so that no row of lucky hits knocks them out await c.quiet(300); assert.equal(c.log.slice(from).filter((m) => m.t === 'shots').length, 1, `${w.name}: one shot at a time`);
     b.pos = b.log.findLast((m) => m.t === 'teleport')?.pos || b.pos;
   }
   // nonsense, and shooting without a gun
@@ -130,4 +131,33 @@ test('a battle at a Battle Block goes by hearts, for shots too', async () => {
   await a.wait((m) => m.t === 'battle' && m.on, 0, 12000); await go(b, 0.4, 6);
   a.send({ t: 'shoot', a: 0 }); await a.wait((m) => m.t === 'struck' && m.id === b.id, 0, 2000); assert.equal(smacks(a, b).length, 0, 'hearts, not health');
   await end(a, b);
+});
+
+test('fast guns keep firing, with fast shots, and no faster than they may', async () => {
+  const fast = WEAPONS.filter((w) => w.id >= 920); assert.equal(fast.length, 8);
+  for (const w of fast) { assert.ok(w.every <= 350 && w.every >= 100, w.name); assert.ok(SHOTS[w.shot].speed > SHOTS.slug.speed, w.name); if (w.every < 300) assert.equal(SHOTS[w.shot].push, null, `${w.name} must not hold anybody in place`); }
+  const world = hall(), a = await armed('Gunner', world, [COMET_MINIGUN, SMG, LASER_RIFLE], { hand: COMET_MINIGUN }), b = await armed('Runner', world, [], {}, { xp: 1e6 }); await sleep(SETTLE); await go(b, 0.4, 14);
+  const from = b.log.length, start = Date.now(); while (Date.now() - start < 1500) { a.send({ t: 'shoot', a: 0 }); await sleep(50); } await a.quiet(300);
+  const shots = b.log.slice(from).filter((m) => m.t === 'shots').length; assert.ok(shots >= 11 && shots <= 18, `${shots} shots`);
+  const hits = smacks(b, b, from); assert.ok(hits.length > shots * 0.7, `${hits.length} of ${shots} hit`); assert.ok(b.log.slice(from).filter((m) => m.t === 'vital' && m.from !== undefined).every((m) => m.push === null));
+  await end(a, b);
+});
+
+test('health grows with the level, on the way up too, and rest brings all of it back', async () => {
+  assert.deepEqual([1, 2, 11, 41, 42, 101].map(maxHealth), [100, 105, 150, 300, 301, 360]);
+  const world = hall(), a = await armed('Rookie', world, ...wear(STAR_SWORD)), b = await armed('Elder', world, [854], {}, { xp: 40 * 20 ** 2 }), c = await armed('Learner', world, [833], {}, { xp: 39 }); await sleep(SETTLE);
+  a.send({ t: 'strike', id: b.id }); const hit = await a.wait((m) => m.t === 'smack' && m.id === b.id); assert.equal(hit.max, 200); assert.equal(hit.hp, 200 - hit.n);
+  let from = b.log.length; b.send({ t: 'use', item: 854 }); assert.equal((await b.wait('vital', from)).hp, 200, 'a potion gives back up to half');
+  await sleep(450); a.send({ t: 'strike', id: c.id }); const hurt = await a.wait((m) => m.t === 'smack' && m.id === c.id); assert.equal(hurt.max, 100);
+  from = c.log.length; c.send({ t: 'use', item: 833 }); const v = await c.wait('vital', from); assert.equal(v.max, 105); assert.equal(v.hp, hurt.hp + 5); assert.ok(said(c, /reached level 2! You have 105 health/));
+  await c.wait((m) => m.t === 'vital' && m.hp === 105, from, 15000); await end(a, b, c);
+});
+
+test('a suit, a helmet and boots add up, but never to too much', async () => {
+  assert.equal(new Set(ARMOR.map((x) => x.id)).size, ARMOR.length); for (const x of ARMOR) { assert.equal(getItem(x.id).slot, x.slot); assert.match(getItem(x.id).info, /less/); }
+  const best = (slot) => Object.values(ARMOR).filter((x) => x.slot === slot).sort((p, q) => q.armor - p.armor)[0].id, all = { body: best('body'), hat: best('hat'), feet: best('feet') };
+  assert.deepEqual(all, { body: STAR_ARMOR, hat: STAR_HELMET, feet: STAR_BOOTS }); assert.ok(Math.abs(armorOf(all, getItem) - MOST_ARMOR) < 1e-9); assert.equal(armorOf({}, getItem), 0);
+  assert.equal(armorOf({ body: 1, hat: 2, feet: 3 }, () => ({ armor: 0.5 })), MOST_ARMOR);
+  const world = hall(), a = await armed('Hacker', world, ...wear(STAR_SWORD)), b = await armed('Tank', world, Object.values(all), all); await sleep(SETTLE);
+  a.send({ t: 'strike', id: b.id }); const { n } = await a.wait((m) => m.t === 'smack' && m.id === b.id); assert.ok(n >= 6 && n <= 13, `${n}`); await end(a, b);
 });

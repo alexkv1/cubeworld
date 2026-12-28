@@ -23,6 +23,7 @@ import { HUD } from '/js/ui.js';
 import { Features } from '/js/features.js';
 import { isGuest } from '/shared/guests.js';
 import { STOPS } from '/shared/wands.js';
+import { maxHealth } from '/shared/mobs.js';
 import { hitsToBreak, getItem, isSeedId, FIST, WRENCH } from '/shared/items.js';
 import { getBlockDef, isUnbreakable, isSolid, blockSpecial, BLOCK_COLOR, DIALOG_SPECIALS } from '/shared/blocks.js';
 import { allowedAt, barredFrom, wallsFor, inside, lockArea, lockInWay, nearDoor } from '/shared/access.js';
@@ -531,7 +532,7 @@ class Game {
       case 'grown': for (const id of m.ids) this.hud.grown.add(id); break;
       case 'me': {
         if (this._level && m.profile.level > this._level && this.inGame) { play('level'); this.fx.level(); this.hud.levelUp(m.profile.level); }
-        this._level = m.profile.level;
+        this._level = m.profile.level; this.player.setMaxHp(maxHealth(m.profile.level));
         this.hud.setProfile(m.profile); this.hud.setGoal(m.goal);
         if (!this._idSet) { this.player.setIdentity(m.profile.name, m.profile.role, m.profile.equipped); this._idSet = true; }
         else this.player.setCosmetics(m.profile.equipped);
@@ -795,7 +796,7 @@ class Game {
       g.addColorStop(0, 'rgba(200,20,20,0)'); g.addColorStop(1, `rgba(190,10,10,${Math.min(0.6, flash)})`);
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
-    this.hud.showHealth(p.hp);
+    this.hud.showHealth(p.hp, p.maxHp);
   }
 
   // Where the lobby of the wilderness ends: a dashed line down each side of it,

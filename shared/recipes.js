@@ -2,7 +2,9 @@
 // (Cubic-Castles-style: materials -> item). Shared by server and browser.
 import { seedIdFor, ITEMS, EGG, MILK, OMELETTE, CAKE, GEL, BAT_WING, GLOW_CAP, OLD_BONE, POTION, SLIME_CROWN, BONE_SWORD,
   IRON_BAR, GOLD_BAR, STAR_SHARD, MAGMA_CORE, FROST_SHARD, STINGER, MOON_DUST, MOON_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, OPAL_CROWN, PINK_CROWN, FIREWORK, SPRAY, SUPER_SPRAY } from './items.js';
-import { WOODEN_SWORD, IRON_SPEAR, MAGMA_HAMMER, HUNTING_BOW, MOON_BOW, PISTOL, BLUNDERBUSS, RIFLE, STAR_BLASTER, SLIME_LAUNCHER } from './weapons.js';
+import { WOODEN_SWORD, IRON_SPEAR, MAGMA_HAMMER, HUNTING_BOW, MOON_BOW, PISTOL, BLUNDERBUSS, RIFLE, STAR_BLASTER, SLIME_LAUNCHER,
+  CROSSBOW, REVOLVER, NAIL_GUN, SMG, FROST_REPEATER, MAGMA_MINIGUN, LASER_RIFLE, COMET_MINIGUN } from './weapons.js';
+import * as A from './armor.js';
 import * as B from './blocks.js';
 const { ORE, FURNACE, BIRCH_LOG, ARROW } = B;
 
@@ -142,6 +144,8 @@ export const CRAFTING = [
   { inputs: [[GEL, 4], [GLOW_CAP, 1]], output: [POTION, 2] },
   { inputs: [[6, 6], [IRON_BAR, 3], [BAT_WING, 2]], output: [640, 1] }, // planks, iron, bat wings -> sword
   { inputs: [[OLD_BONE, 12], [GEL, 6]], output: [BONE_SWORD, 1] },
+  { inputs: [[OLD_BONE, 20], [GEL, 10]], output: [A.BONE_ARMOR, 1] }, { inputs: [[OLD_BONE, 10], [GEL, 4]], output: [A.BONE_HELMET, 1] },
+  { inputs: [[GEL, 16]], output: [A.PADDED_VEST, 1] },
   { inputs: [[6, 20]], output: [WOODEN_SWORD, 1] },
   { inputs: [[6, 30], [GEL, 4]], output: [HUNTING_BOW, 1] },            // planks, and slime for the string
   { inputs: [[GEL, 20], [GOLD_BAR, 4]], output: [SLIME_CROWN, 1] },     // gel + gold -> wakes the boss
@@ -161,7 +165,13 @@ export const SMELTING = [
   { tab: 'gear', inputs: [[IRON_BAR, 10], [6, 12]], output: [IRON_SPEAR, 1], xp: 25 },
   { tab: 'gear', inputs: [[IRON_BAR, 12], [ORE.coal, 10], [6, 8]], output: [PISTOL, 1], xp: 30 },
   { tab: 'gear', inputs: [[IRON_BAR, 14]], output: [IRON_ARMOR, 1], xp: 25 },
+  { tab: 'gear', inputs: [[IRON_BAR, 8]], output: [A.IRON_HELMET, 1], xp: 15 },
+  { tab: 'gear', inputs: [[IRON_BAR, 6]], output: [A.IRON_BOOTS, 1], xp: 12 },
+  { tab: 'gear', inputs: [[IRON_BAR, 10], [6, 20], [GEL, 12]], output: [CROSSBOW, 1], xp: 30 },
   { tab: 'gear', inputs: [[IRON_BAR, 16], [GOLD_BAR, 6], [ORE.coal, 20]], output: [BLUNDERBUSS, 1], xp: 50 },
+  { tab: 'gear', inputs: [[PISTOL, 1], [GOLD_BAR, 8], [ORE.lapis, 10]], output: [REVOLVER, 1], xp: 50 },
+  { tab: 'gear', inputs: [[IRON_BAR, 26], [ORE.coal, 20], [STINGER, 6]], output: [NAIL_GUN, 1], xp: 60 },
+  { tab: 'gear', inputs: [[REVOLVER, 1], [IRON_BAR, 30], [GOLD_BAR, 14]], output: [SMG, 1], xp: 80 },
   { tab: 'gear', inputs: [[IRON_BAR, 12], [GOLD_BAR, 6], [GEL, 40]], output: [SLIME_LAUNCHER, 1], xp: 60 },
   { tab: 'gear', inputs: [[IRON_BAR, 40], [6, 40], [ORE.sapphire, 3]], output: [503, 1], xp: 100 },
   { tab: 'gear', inputs: [[GOLD_BAR, 10], [ORE.ruby, 18], [STINGER, 6]], output: [RUBY_SWORD, 1], xp: 60 },
@@ -175,6 +185,21 @@ export const SMELTING = [
   { tab: 'gear', inputs: [[GOLD_BAR, 30], [ORE.diamond, 60], [FROST_SHARD, 16]], output: [DIAMOND_ARMOR, 1], xp: 140 },
   { tab: 'gear', inputs: [[DIAMOND_SWORD, 1], [STAR_SHARD, 30], [MAGMA_CORE, 20]], output: [STAR_SWORD, 1], xp: 300 },
   { tab: 'gear', inputs: [[PISTOL, 1], [STAR_SHARD, 24], [ORE.diamond, 30]], output: [STAR_BLASTER, 1], xp: 250 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 14], [ORE.amethyst, 16], [FROST_SHARD, 24]], output: [FROST_REPEATER, 1], xp: 100 },
+  { tab: 'gear', inputs: [[SMG, 1], [ORE.ruby, 20], [MAGMA_CORE, 16]], output: [MAGMA_MINIGUN, 1], xp: 140 },
+  { tab: 'gear', inputs: [[IRON_BAR, 20], [ORE.diamond, 34], [MOON_DUST, 20]], output: [LASER_RIFLE, 1], xp: 140 },
+  { tab: 'gear', inputs: [[MAGMA_MINIGUN, 1], [STAR_SHARD, 30], [ORE.diamond, 30]], output: [COMET_MINIGUN, 1], xp: 300 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 16], [ORE.diamond, 12], [FROST_SHARD, 30]], output: [A.FROST_ARMOR, 1], xp: 110 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 6], [FROST_SHARD, 12]], output: [A.FROST_HELMET, 1], xp: 50 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 5], [FROST_SHARD, 10]], output: [A.FROST_BOOTS, 1], xp: 40 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 12], [ORE.diamond, 26]], output: [A.DIAMOND_HELMET, 1], xp: 70 },
+  { tab: 'gear', inputs: [[GOLD_BAR, 10], [ORE.diamond, 20]], output: [A.DIAMOND_BOOTS, 1], xp: 60 },
+  { tab: 'gear', inputs: [[IRON_BAR, 40], [MAGMA_CORE, 24]], output: [A.MAGMA_ARMOR, 1], xp: 160 },
+  { tab: 'gear', inputs: [[IRON_BAR, 16], [MAGMA_CORE, 9]], output: [A.MAGMA_HELMET, 1], xp: 80 },
+  { tab: 'gear', inputs: [[IRON_BAR, 12], [MAGMA_CORE, 7]], output: [A.MAGMA_BOOTS, 1], xp: 70 },
+  { tab: 'gear', inputs: [[DIAMOND_ARMOR, 1], [STAR_SHARD, 30], [MOON_DUST, 20]], output: [A.STAR_ARMOR, 1], xp: 300 },
+  { tab: 'gear', inputs: [[A.DIAMOND_HELMET, 1], [STAR_SHARD, 14], [MOON_DUST, 10]], output: [A.STAR_HELMET, 1], xp: 150 },
+  { tab: 'gear', inputs: [[A.DIAMOND_BOOTS, 1], [STAR_SHARD, 10], [MOON_DUST, 8]], output: [A.STAR_BOOTS, 1], xp: 120 },
   { tab: 'gear', inputs: [[GOLD_BAR, 20], [ORE.opal, 1]], output: [OPAL_CROWN, 1], xp: 200 },
   { tab: 'gear', inputs: [[GOLD_BAR, 20], [ORE.pinkDiamond, 1]], output: [PINK_CROWN, 1], xp: 200 },
   { tab: 'other', inputs: [[ORE.amethyst, 3], [GLOW_CAP, 1]], output: [POTION, 2], xp: 5 },

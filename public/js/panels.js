@@ -6,6 +6,7 @@ import { itemIconURL } from '/js/textures.js';
 import { ITEMS, canTake, maxStack, getItem, itemName, blockIdOfSeed, SHOP, PACK_BY_ID, COSMETIC_SLOTS, WORLD_LOCK, DIAMOND_LOCK, rarityInfo, seedGrowSeconds, formatDuration, hitsToBreak } from '/shared/items.js';
 import { CRAFTING, SMELTING, SPLICE_LIST } from '/shared/recipes.js';
 import { blockSpecial, isPain, isOre, DIALOG_SPECIALS, SMALL_LOCK, BIG_LOCK, HUGE_LOCK } from '/shared/blocks.js';
+import { rateOf } from '/shared/weapons.js';
 import { recycleValue } from '/shared/economy.js';
 import { firstHarvest, gemDrop } from '/shared/rewards.js';
 
@@ -301,7 +302,7 @@ function wardrobe(hud, again) {
   };
   const card = (id) => {
     const on = isWorn(hud, id);
-    return h('div.card' + (on ? '.on' : ''), { style: { '--rc': rarityColor(id) } }, art(id, 66), h('span.name', null, itemName(id)), getItem(id).damage || getItem(id).armor ? h('span.stat', null, getItem(id).damage ? `Hits for ${getItem(id).damage}` : `Blocks ${Math.round(getItem(id).armor * 100)}%`) : rarityTag(id),
+    return h('div.card' + (on ? '.on' : ''), { style: { '--rc': rarityColor(id) } }, art(id, 66), h('span.name', null, itemName(id)), getItem(id).damage || getItem(id).armor ? h('span.stat', null, getItem(id).damage ? (rateOf(id) ? `${getItem(id).damage} a hit, ${rateOf(id)} a second` : `Hits for ${getItem(id).damage}`) : `Blocks ${Math.round(getItem(id).armor * 100)}%`) : rarityTag(id),
       h('button.cw-btn' + (on ? '' : '.sel'), { 'data-k': 'wear-' + id, 'aria-label': `${on ? 'Take off' : 'Wear'} ${itemName(id)}`, onclick: () => hud.cb.onEquip(id) }, on ? 'Take off' : 'Wear'));
   };
   const visit = h('button.cw-btn.go', { onclick: () => { hud.shopCat = 'wear'; hud.openPanel('shop'); } }, 'Visit the Store');

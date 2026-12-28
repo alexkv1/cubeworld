@@ -46,7 +46,7 @@ export function drawCharacter(ctx, sx, sy, T, o) {
   for (const s of [-1, 1]) {
     const k = s * sw, lift = o.moving ? Math.max(0, Math.cos(walk) * s) * 6 : o.air ? (s > 0 ? 5 : 1) : 0, x = s * 8.6 + k * 10;
     ctx.save(); ctx.translate(x, -lift); cel(ctx, `M${-6.6 - s * kick * 5} -28H${6.4 - s * kick * 5}L5.8 -7H-6.4Z`, pants, { w: W, sh: [-2.4, 0], li: [2, 0] });
-    ctx.save(); ctx.translate(-0.4, -9.2); ctx.rotate(o.moving ? -k * 0.22 : o.air ? 0.25 : 0); shoe(ctx, t, m); ctx.restore(); ctx.restore();
+    ctx.save(); ctx.translate(-0.4, -9.2); ctx.rotate(o.moving ? -k * 0.22 : o.air ? 0.25 : 0); shoe(ctx, t, m, feet); ctx.restore(); ctx.restore();
   }
 
   ctx.translate(0, bob);
