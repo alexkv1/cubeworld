@@ -7,6 +7,7 @@ import { drawCharacterCached } from '/js/avatar.js';
 import { SWING } from '/shared/weapons.js';
 import { drawEnchanted } from '/js/art/wands.js';
 import { SNAIL_PACE } from '/shared/wands.js';
+import { FROST_PACE } from '/shared/auras.js';
 
 // Growtopia's reverse-engineered physics (from the app, via Ghidra), converted
 // from px to tiles at 32 px/tile. Hitbox 20×30 px -> 0.625 × 0.94 tiles.
@@ -53,13 +54,14 @@ export class LocalPlayer {
     this.onInteract = null;     // callback(x,y) when auto-triggered (portals)
     this._portalCd = 0;
     this.spell = null; this.gust = 0; // from an event wand, see js/spells.js
+    this.chilled = false;             // in a Frost aura, see js/auras.js
   }
 
   emit(name, force) { if (this.onEvent) this.onEvent(name, force); } // jump, land, flap, bounce, hurt, die
   // Drawn taller (more than 0) or flatter for a moment, then springs back.
   stretch(by) { this.shape = by; this.shapeV = 0; }
   spring(dt) { const s = Math.min(dt, 0.03); this.shapeV += (-this.shape * 420 - this.shapeV * 22) * s; this.shape += this.shapeV * s; }
-  // Thrown up and to one side (way: -1 or 1) by a Wind Wand.
+  // Thrown up and to one side (way: -1 or 1) by a Wind Wand or a Force aura.
   blow(way) { this.vy = -JUMP * 0.92; this.vx = way * WALK; this.gust = 0.6; this.onGround = false; this.coyote = 0; }
   setGhost(on) { this.ghost = on; this.vx = 0; this.vy = 0; }
 
@@ -121,7 +123,7 @@ export class LocalPlayer {
     if (input.left) { wish -= 1; this.facing = -1; }
     if (input.right) { wish += 1; this.facing = 1; }
     const onIce = this.onGround && this.groundSlippery();
-    const target = wish * WALK * (this.spell === 'snail' ? SNAIL_PACE : 1);
+    const target = wish * WALK * Math.min(this.spell === 'snail' ? SNAIL_PACE : 1, this.chilled ? FROST_PACE : 1);
     this.gust = Math.max(0, this.gust - dt);
     const a = this.gust ? 0 : (onIce ? 8 : ACCEL) * dt;
     this.vx += Math.max(-a, Math.min(a, target - this.vx));
