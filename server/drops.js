@@ -1,5 +1,6 @@
 // Finds the dropped things on a tile, or in a strip 32 tiles wide, without
 // going through all of them.
+export const CROWDED = 1000;
 export class Drops extends Map {
   constructor() { super(); this.cells = new Map(); this.strips = new Map(); }
   set(id, d) {
@@ -15,12 +16,17 @@ export class Drops extends Map {
     const s = Math.floor(d.x / 32), strip = this.strips.get(s); strip.delete(id); if (!strip.size) this.strips.delete(s);
     return super.delete(id);
   }
-  // The oldest one where most are lying, so nobody can push out what others dropped elsewhere.
-  // Things that `dear(drop)` holds for, such as locks and machines, go last.
-  leastMissed(dear = () => false) {
-    let most = null; for (const s of this.strips.values()) if (!most || s.size > most.size) most = s;
-    for (const [id, d] of most) if (!dear(d)) return id;
-    return most.keys().next().value;
+  // Things lie until somebody picks them up. So that a place never gets too much for a phone
+  // to show, new things join a pile of the same nearby once this many lie in one strip.
+  crowded(x) { return (this.strips.get(Math.floor(x / 32))?.size || 0) >= CROWDED; }
+  // The nearest pile like this one in the same strip, however large it is.
+  nearest(kind, item, x, y) {
+    let best = null, least = Infinity;
+    for (const d of this.strips.get(Math.floor(x / 32))?.values() || []) {
+      if (d.kind !== kind || d.item !== item) continue;
+      const far = (d.x - x) ** 2 + (d.y - y) ** 2; if (far < least) { least = far; best = d; }
+    }
+    return best;
   }
   on(tx, ty) { const cell = this.cells.get(`${tx},${ty}`); return cell ? cell.values() : []; }
 }

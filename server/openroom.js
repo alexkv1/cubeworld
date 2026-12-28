@@ -7,14 +7,13 @@
 import { OpenWorld, columnOf } from './openworld.js';
 
 const VIEW = 2;                 // columns sent on each side: at least 64 tiles
-const SAVE_EVERY = 4000, SAVE_BATCH = 8, IDLE_MS = 20000, MAX_DROPS = 40000;
+const SAVE_EVERY = 4000, SAVE_BATCH = 8, IDLE_MS = 20000;
 
 // tools: { Room, send, sendRaw, saveProfile, snapshot, treeView, tilesIn, mobsIn }
 export function makeOpenRoom({ Room, send, sendRaw, saveProfile, snapshot, treeView, tilesIn, mobsIn }) {
   return class OpenRoom extends Room {
     constructor() {
       super({ world: new OpenWorld(), drops: [] });
-      this.maxDrops = MAX_DROPS;
       this.people = new Map();  // column number -> Set of connections standing there
       this.byId = new Map();    // player id -> connection
       this.queue = []; this.checkedAt = 0; this.tidiedAt = 0; this.shown = 0;

@@ -112,7 +112,6 @@ class Room {
     this.members = new Set();
     this.drops = new Drops();   // dropId -> { id, kind, item, count, x, y, z, born }
     this.nextDropId = 1;
-    this.maxDrops = MAX_DROPS;
     this.cracks = new Map();    // "x,y,layer" -> { blockId, hits, needed, last } (shared break progress)
     this.dirty = false;
     this.saveTimer = null;
@@ -407,11 +406,9 @@ function enterOpenWorld(ws, room) {
 
 // --- block actions (2D: x, y + fg/bg layer) ------------------------------
 const MAX_STACK = 200; // Growtopia: a dropped stack holds up to 200
-const MAX_DROPS = 2000; // per world; the oldest make way
 function removeDrop(room, id) { const d = room.drops.get(id); if (d && room.drops.delete(id)) broadcast(room, { t: 'drop_despawn', id }, null, d.x); }
 const dear = (d) => d.kind === 'item' && (getItem(d.item)?.kind !== 'block' ? !isSeedId(d.item) : !!blockSpecial(d.item));
 function createDrop(room, kind, item, count, x, y, born = Date.now()) {
-  if (room.drops.size >= room.maxDrops) removeDrop(room, room.drops.leastMissed(dear));
   const id = room.nextDropId++;
   const drop = { id, kind, item, count, x, y, born };
   room.drops.set(id, drop);
@@ -422,26 +419,40 @@ function dropStackAt(room, item, tx, ty) {
   for (const d of room.drops.on(tx, ty)) if (d.kind === 'item' && d.item === item && d.count < MAX_STACK) return d;
   return null;
 }
-// What drops stays where it is, in the air too, in every world alike.
+// What drops stays where it is until somebody picks it up, in the air too, in every world alike.
+// Where very much lies already it joins a pile of the same nearby, of any size; nothing is ever
+// thrown away. Locks and machines stay on their own tile, so they can't end up with somebody else.
+function joinPile(room, kind, item, count, x, y, born) {
+  if (!room.drops.crowded(x)) return false;
+  const d = room.drops.nearest(kind, item, x, y);
+  if (!d || (dear(d) && (Math.floor(d.x) !== Math.floor(x) || Math.floor(d.y) !== Math.floor(y)))) return false;
+  addToPile(room, d, count, born); return true;
+}
+function addToPile(room, d, count, born) {
+  d.count += count; d.born = Math.max(d.born, (born ?? Date.now()) - 400); // can be picked up at once
+  broadcast(room, { t: 'drop_update', id: d.id, count: d.count }, null, d.x);
+}
 function spawnDrop(room, kind, item, count, x, y, born) {
   const tx = Math.floor(x), ty = Math.floor(y);
   const show = (d) => broadcast(room, { t: 'drop_spawn', e: d });
   if (kind === 'gem') {
     // gems all merge into one pile per tile (Growtopia: pile colour/size by amount)
     for (const d of room.drops.on(tx, ty)) {
-      if (d.kind === 'gem') { d.count += count; d.born = Math.max(d.born, (born ?? Date.now()) - 400); broadcast(room, { t: 'drop_update', id: d.id, count: d.count }, null, x); return; }
+      if (d.kind === 'gem') { addToPile(room, d, count, born); return; }
     }
-    show(createDrop(room, 'gem', null, count, tx + 0.5, ty + 0.5, born)); return;
+    if (!joinPile(room, 'gem', null, count, x, y, born)) show(createDrop(room, 'gem', null, count, tx + 0.5, ty + 0.5, born));
+    return;
   }
   if (kind !== 'item') { show(createDrop(room, kind, item, count, x, y, born)); return; }
   // items stack per tile (max 200 each); overflow makes another stack
   const existing = dropStackAt(room, item, tx, ty);
   if (existing) {
-    const add = Math.min(MAX_STACK - existing.count, count); existing.count += add; count -= add;
-    existing.born = Math.max(existing.born, (born ?? Date.now()) - 400); // what was just added lies here as long as anything else
-    broadcast(room, { t: 'drop_update', id: existing.id, count: existing.count }, null, x);
+    const add = Math.min(MAX_STACK - existing.count, count); count -= add; addToPile(room, existing, add, born);
   }
-  while (count > 0) { const n = Math.min(MAX_STACK, count); count -= n; show(createDrop(room, 'item', item, n, tx + 0.5, ty + 0.5, born)); }
+  while (count > 0) {
+    if (joinPile(room, 'item', item, count, x, y, born)) return;
+    const n = Math.min(MAX_STACK, count); count -= n; show(createDrop(room, 'item', item, n, tx + 0.5, ty + 0.5, born));
+  }
 }
 
 // never overwrite/destroy these via mass edits
@@ -867,6 +878,7 @@ function handleDrop(ws, item, count) {
   count = Math.max(1, Math.min(have, count | 0 || 1));
   const x = ws.player.pos[0] + ws.player.facing * 0.6, y = ws.player.pos[1] - 0.3;
   if (!room.world.inBounds(Math.floor(x), 0) || isSolid(room.world.get(Math.floor(x), Math.floor(y), 'fg'))) { notice(ws, "There's no room to drop that here."); return; }
+  if (room.drops.crowded(x) && !dropStackAt(room, item, Math.floor(x), Math.floor(y))) { notice(ws, 'Too much lies around here already. Pick some of it up, or drop this further away.'); return; }
   if (count <= 0 || !removeItem(ws.profile, item, count)) return;
   spawnDrop(room, 'item', item, count, x, y);
   room.markDirty();
@@ -1200,7 +1212,7 @@ function handleCommand(ws, line) {
       const drops = [];
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
         const x = px + dx, y = py + dy;
-        if (!w.inBounds(x, y)) continue;
+        if (!w.inBounds(x, y) || room.drops.crowded(x)) continue;
         drops.push(createDrop(room, 'item', id, per, x + 0.5, y + 0.5)); // one stack per tile
       }
       if (drops.length) broadcast(room, { t: 'drop_bulk', drops }, null, ws);
@@ -1560,9 +1572,8 @@ every(300, 'world', () => {
   features.tick(now);
   for (const room of rooms.values()) {
     room.tick(now);
-    // drops: pickup on contact, despawn after 180s
-    for (const strip of [...room.drops.strips.values()]) { const near = room.nearby(strip.values().next().value.x); for (const [id, d] of strip) {
-      if (now - d.born > 180000) { removeDrop(room, id); continue; }
+    // drops: pickup on contact; they never go away by themselves
+    for (const strip of [...room.drops.strips.values()]) { const near = [...room.nearby(strip.values().next().value.x)]; if (!near.length) continue; for (const [id, d] of strip) {
       if (now - d.born < 400) continue; // brief grace so the dropper doesn't instantly grab
       // buried under a solid foreground block -> can't be collected (Growtopia)
       if (isSolid(room.world.get(Math.floor(d.x), Math.floor(d.y), 'fg'))) continue;

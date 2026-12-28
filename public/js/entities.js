@@ -6,6 +6,19 @@ import { spliceResult } from '/shared/recipes.js';
 const NOTE_FONT = '800 13px Nunito, "Century Gothic", system-ui, sans-serif';
 const COUNT_FONT = 'bold 12px Nunito, "Century Gothic", system-ui, sans-serif';
 
+// Things on one tile hide each other. Of a heap only the newest two are drawn, and whatever
+// flies to a player, so that a phone keeps up where very much lies around.
+const SHOWN = 2;
+export function topOfHeaps(drops) {
+  const on = new Map(), out = [];
+  for (let i = drops.length; i--;) {
+    const d = drops[i], k = Math.floor(d.x) + Math.floor(d.y) * 1e6, n = on.get(k) || 0;
+    if (!d.removing) { if (n >= SHOWN) continue; on.set(k, n + 1); }
+    out.push(d);
+  }
+  return out.reverse();
+}
+
 export class EntityManager {
   constructor() {
     this.drops = new Map();
@@ -86,8 +99,8 @@ export class EntityManager {
 
   drawDrops(ctx, cam) {
     const T = cam.TILE, hw = cam.w / 2 / T + 1, hh = cam.h / 2 / T + 1;
-    for (const d of this.drops.values()) {
-      if (Math.abs(d.x - cam.x) > hw || Math.abs(d.y - cam.y) > hh) continue;
+    const seen = []; for (const d of this.drops.values()) if (Math.abs(d.x - cam.x) <= hw && Math.abs(d.y - cam.y) <= hh) seen.push(d);
+    for (const d of topOfHeaps(seen)) {
       const bob = Math.sin(this.t * 3 + d.phase) * 0.12;
       const sx = (d.x - cam.x) * T + cam.w / 2;
       const sy = (d.y + bob - cam.y) * T + cam.h / 2;

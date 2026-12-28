@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { makeServer, Player, sleep } from './harness.js';
+import { seedIdFor } from '../shared/items.js';
 import { SMALL_LOCK, DOOR, SPIKES, DEATH_SPIKES, isSolid } from '../shared/blocks.js';
 
 const ADMIN = 'no-cheating-here', LAVA = 17, PLANKS = 6, DIRT = 2;
@@ -87,25 +88,29 @@ test('what is dropped is stored together with whoever dropped it, also when they
   assert.ok(stored); await sleep(60); assert.equal(profile('Copycat').inventory[PLANKS], undefined, 'a crash now would copy them'); await p.close();
 });
 
-test('nobody can push out what others dropped by littering elsewhere', async () => {
-  const { Drops } = await import('../server/drops.js'), all = new Drops(); let id = 0; all.set(++id, { x: 5, y: 1 });
-  for (let i = 0; i < 500; i++) { all.set(++id, { x: 1000 + (i % 30), y: i }); if (all.size > 100) all.delete(all.leastMissed()); }
-  assert.ok(all.has(1)); assert.equal(all.size, 100); for (const k of [...all.keys()]) all.delete(k); assert.equal(all.strips.size + all.cells.size, 0);
-});
-
-test('what lands on an old pile lies there as long as anything else', async () => {
+test('what is dropped never goes away by itself, however long ago that was', async () => {
   const p = await rich('Piler', 'PILES', { [PLANKS]: 9 }); await sleep(300); p.send({ t: 'drop', item: PLANKS, count: 5 }); await p.wait('drop_spawn'); await p.close(); await sleep(300);
   const file = path.join(server.dir, 'worlds', 'PILES.json'), saved = () => JSON.parse(fs.readFileSync(file, 'utf8')), world = saved();
-  world.drops[0].born -= 170000; fs.writeFileSync(file, JSON.stringify(world));
-  const q = await Player.join(server, 'Piler', 'PILES'); q.send({ t: 'drop', item: PLANKS, count: 1 }); await q.wait('drop_update'); await q.close(); await sleep(300);
-  assert.equal(saved().drops.length, 1); assert.ok(Date.now() - saved().drops[0].born < 5000);
+  world.drops[0].born -= 400 * 86400e3; fs.writeFileSync(file, JSON.stringify(world));
+  const q = await Player.join(server, 'Piler', 'PILES'), id = q.log.find((m) => m.t === 'init').drops[0].id; await sleep(1000);
+  assert.ok(!q.log.some((m) => m.id === id && /^drop_(despawn|pickup)$/.test(m.t))); q.send({ t: 'drop', item: PLANKS, count: 1 }); assert.equal((await q.wait('drop_update')).count, 6);
+  await q.close(); await sleep(300); assert.equal(saved().drops.length, 1); assert.equal(saved().drops[0].count, 6);
 });
 
-test('when too much lies around, locks and machines are the last to go', async () => {
-  const { Drops } = await import('../server/drops.js'), all = new Drops(), dear = (d) => d.lock;
-  for (let id = 1; id <= 50; id++) all.set(id, { x: 5, y: id, lock: id <= 10 });
-  for (let i = 0; i < 40; i++) all.delete(all.leastMissed(dear));
-  assert.deepEqual([...all.keys()], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); assert.equal(all.leastMissed(dear), 1);
+test('where very much lies, nothing is thrown away: what comes out of blocks joins a pile, and players are told', async () => {
+  const { CROWDED } = await import('../server/drops.js'), p = await rich('Hoarder', 'HOARD', { [DIRT]: 60, [PLANKS]: 9 }); await sleep(300);
+  const [px, py] = p.pos.map(Math.floor), strip = Math.floor(px / 32) * 32; p.send({ t: 'drop', item: PLANKS, count: 1 }); await p.wait('drop_spawn'); await p.close(); await sleep(300);
+  // out of reach, up in the sky: a big pile of dirt, one of gems, one of seeds, and litter
+  const file = path.join(server.dir, 'worlds', 'HOARD.json'), world = JSON.parse(fs.readFileSync(file, 'utf8')), born = Date.now() - 86400e3;
+  const lie = (kind, item, count, i) => ({ id: i, kind, item, count, x: strip + (i % 32) + 0.5, y: 1 + Math.floor(i / 32) % 3 + 0.5, born });
+  world.drops = [lie('item', DIRT, 200, 0), lie('gem', null, 50, 1), lie('item', seedIdFor(DIRT), 200, 2)]; while (world.drops.length < CROWDED) world.drops.push(lie('item', 3, 1, world.drops.length));
+  fs.writeFileSync(file, JSON.stringify(world));
+  const q = await Player.join(server, 'Hoarder', 'HOARD'), init = q.log.find((m) => m.t === 'init'), dirt = init.drops.find((d) => d.item === DIRT).id; assert.equal(init.drops.length, CROWDED);
+  q.send({ t: 'drop', item: PLANKS, count: 5 }); await q.wait((m) => m.t === 'system' && /Too much lies/.test(m.text)); assert.equal(q.has(PLANKS), 8, 'kept');
+  const at = [2, -2, 3, -3, 1, -1].map((d) => [px + d, py - 1]).find(([x, y]) => !q.fg[x + y * 100] && Math.floor(x / 32) * 32 === strip), more = () => q.log.some((m) => m.t === 'drop_update' && m.id === dirt && m.count > 200);
+  for (let i = 0; i < 50 && !more(); i++) { await put(q, ...at, DIRT); for (let n = 0; n < 8 && q.fg[at[0] + at[1] * 100]; n++) { q.send({ t: 'hit', x: at[0], y: at[1], layer: 'fg' }); await sleep(200); } }
+  assert.ok(more(), 'the block joined the pile'); assert.ok(!q.log.some((m) => m.t === 'drop_despawn')); await q.close(); await sleep(300);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).drops.length, CROWDED);
 });
 
 test('one address can only start so many new worlds, and only connect so often', async () => {
