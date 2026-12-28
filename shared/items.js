@@ -4,7 +4,8 @@ import { BLOCKS, getBlockDef, blockHardness, isDiggable, SMALL_LOCK, BIG_LOCK, H
   VENDING, DISPLAY, STORAGE, DONATION, MAILBOX, BULLETIN, DICE, MUSIC, JAMMER, PASSDOOR, CHICKEN, COW, GEMMACHINE,
   WEATHER_NIGHT, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SUNSET, WEATHER_SPACE, RACE_START, RACE_FINISH, BATTLE, MANNEQUIN, COLLECTOR, CLINIC, STOVE, FURNACE } from './blocks.js';
 import { WANDS } from './wands.js';
-import { WEAPONS } from './weapons.js';
+import { WEAPONS, rateOf } from './weapons.js';
+import { ARMOR } from './armor.js';
 export { DIAMOND_LOCK };
 export const WORLD_LOCK = 38;
 
@@ -96,7 +97,7 @@ for (const [id, name, tile, rarity, info] of [
   [FROST_SHARD, 'Frost Shard', 'mat_frost', 3, 'Dropped by frost slimes in snowy lands. Used at a Furnace.'], [MOON_DUST, 'Moon Dust', 'mat_moon', 4, 'Dropped by glooms, which roam the wilderness at night. Used at a Furnace.'], [STINGER, 'Stinger', 'mat_stinger', 3, 'Dropped by scorplings in the desert. Used at a Furnace.'],
 ]) reg({ id, name, kind: 'material', stack: 200, tile, rarity, info });
 reg({ id: MEDKIT, name: 'Medical Kit', kind: 'material', stack: 200, tile: 'mat_kit', rarity: 1, info: 'Used at a Clinic Bed, one per patient.' });
-use(POTION, 'Healing Potion', 'use_potion', 'heal', { hp: 50, rarity: 2, info: 'Drink it to get 50 health back.' });
+use(POTION, 'Healing Potion', 'use_potion', 'heal', { part: 0.5, rarity: 2, info: 'Drink it to get half of your health back.' });
 use(SLIME_CROWN, 'Slime Crown', 'use_crown', 'boss', { rarity: 4, info: 'Wakes the Slime King. Bring friends and a good sword!' });
 
 // --- wands: mods and admins hand them out, and players can pass them on ---
@@ -220,10 +221,12 @@ cos(OPAL_CROWN, 'Black Opal Crown',   'hat',  'crown', { color: '#4a3f78', rarit
 cos(PINK_CROWN, 'Pink Diamond Crown', 'hat',  'crown', { color: '#ff8fd2', rarity: 7 });
 // Weapons that aren't swords, and the first sword (weapons.js)
 for (const w of WEAPONS) cos(w.id, w.name, 'hand', w.style, { color: w.color, rarity: w.rarity });
-for (const id of [...WEAPONS.map((w) => w.id), BONE_SWORD, ROYAL_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, MOON_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, OPAL_CROWN, PINK_CROWN]) ITEMS[id].event = true; // made or won, never in packs
+// More armor (armor.js)
+for (const a of ARMOR) { cos(a.id, a.name, a.slot, a.slot === 'hat' ? 'helmet' : a.slot === 'feet' ? 'greaves' : 'plate', { color: a.color, rarity: a.rarity }); ITEMS[a.id].look = a.look; }
+for (const id of [...WEAPONS.map((w) => w.id), ...ARMOR.map((a) => a.id), BONE_SWORD, ROYAL_SWORD, IRON_SWORD, RUBY_SWORD, DIAMOND_SWORD, STAR_SWORD, MOON_SWORD, IRON_ARMOR, EMERALD_ARMOR, DIAMOND_ARMOR, OPAL_CROWN, PINK_CROWN]) ITEMS[id].event = true; // made or won, never in packs
 for (const [id, damage] of [[640, 11], [IRON_SWORD, 14], [BONE_SWORD, 16], [646, 21], [RUBY_SWORD, 23], [ROYAL_SWORD, 26], [MOON_SWORD, 27], [DIAMOND_SWORD, 29], [647, 32], [STAR_SWORD, 36]]) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. Hits monsters for about ${damage}, and works on players too.` });
-for (const { id, damage, info = '', shot, n } of WEAPONS) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. ${shot ? 'Pick the Fist, then click where to shoot. ' : ''}${info ? info + ' ' : ''}Hits monsters for about ${damage}${n ? ` with each of ${n} pellets` : ''}, and works on players too.`, ...(shot ? { shoots: true } : {}) });
-for (const [id, armor] of [[IRON_ARMOR, 0.15], [661, 0.25], [666, 0.3], [EMERALD_ARMOR, 0.32], [DIAMOND_ARMOR, 0.38], [665, 0.4]]) Object.assign(ITEMS[id], { armor, info: `Worn on your body. Monsters and players hurt you ${armor * 100}% less.` });
+for (const { id, damage, info = '', shot, n } of WEAPONS) Object.assign(ITEMS[id], { damage, info: `Worn in your hand. ${shot ? 'Pick the Fist, then click where to shoot. ' : ''}${info ? info + ' ' : ''}${rateOf(id) ? `Fires ${rateOf(id)} times a second. ` : ''}Hits monsters for about ${damage}${n ? ` with each of ${n} pellets` : ''}, and works on players too.`, ...(shot ? { shoots: true } : {}) });
+for (const [id, armor] of [[IRON_ARMOR, 0.15], [661, 0.25], [666, 0.3], [EMERALD_ARMOR, 0.32], [DIAMOND_ARMOR, 0.38], [665, 0.4], ...ARMOR.map((a) => [a.id, a.armor])]) Object.assign(ITEMS[id], { armor, info: `Worn on your ${{ hat: 'head', feet: 'feet' }[ITEMS[id].slot] || 'body'}. Monsters and players hurt you ${Math.round(armor * 100)}% less.${ITEMS[id].slot === 'body' ? ' A helmet and boots add to that.' : ' Adds to the rest of your armor.'}` });
 
 export const COSMETIC_SLOTS = ['hat', 'face', 'back', 'hand', 'feet', 'body', 'pet'];
 export const ALL_COSMETICS = Object.values(ITEMS).filter((i) => i.kind === 'cosmetic' && i.slot !== 'pet' && !i.event); // what packs hold

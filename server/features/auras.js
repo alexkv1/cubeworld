@@ -4,7 +4,6 @@
 // won't be thrown back is moved out, and one that runs through frost is put back.
 import { AURAS, AURA_BY_K, FROST_PACE } from '../../shared/auras.js';
 import { wallsFor } from '../../shared/access.js';
-import { PLAYER_HP } from '../../shared/mobs.js';
 import { BODY_H } from '../movement.js';
 
 const PUSH_EVERY = 700, STUBBORN = 3;           // pushes without leaving the circle before they are moved
@@ -70,7 +69,7 @@ export function makeAuras(g) {
       for (const c of to) if (every(c, 'struck', BOLT_EVERY, now)) g.mobs.wound(c, BOLT, ws.player.pos[0]);
       return to.map((c) => c.player.id);
     },
-    life(ws, near, now) { for (const c of [ws, ...near.map(([o]) => o)]) if ((c.hp ?? PLAYER_HP) < PLAYER_HP && every(c, 'heal', HEAL_EVERY, now)) g.mobs.heal(c, HEAL); },
+    life(ws, near, now) { for (const c of [ws, ...near.map(([o]) => o)]) if (g.mobs.hurting(c) && every(c, 'heal', HEAL_EVERY, now)) g.mobs.heal(c, HEAL); },
   };
   // Auras hurt nobody where players can't fight, and never knock anyone out (see wound()).
   const mayHurt = (c, now) => !battling(c) && now >= (c.safeUntil || 0) && !g.wands.isFrozen(c) && !g.fights.peace(c);

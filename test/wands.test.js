@@ -149,7 +149,7 @@ test('lightning keeps to walls, to monsters and to the rules for fighting', asyn
   const world = { name: 'HALL', meta: {}, locks: [], doors: {}, minX: 0, maxX: 100, get: (x, y) => (y >= 20 ? STONE : tiles.get(`${x},${y}`) || 0) }, people = [], room = { world, members: new Set(), nearby: () => people };
   const make = (n, x) => { const ws = { profile: { name: `P${n}`, role: 'player', equipped: {}, inventory: { [id('bolt')]: 9 } }, player: { id: n, pos: [x, 19.999] }, roomRef: room, memo: {} }; people.push(ws); return ws; }, a = make(1, 10), b = make(2, 16);
   const slime = { id: 1, x: 16.4, y: 19.999, k: { w: 0.4, h: 0.6 } }; room.mobs = new Map([[1, slime]]);
-  const g = { memo: (ws) => ws.memo, say: (ws, t) => sent.push(t), send() {}, broadcast: (r, m) => m.t === 'smack' && hurt.push(m.id), refresh() {}, knock() {}, levelFor: () => 9, online: () => [], rooms: new Map([['HALL', room]]), mobs: { wallop: (r, m) => hit.push(m.id), knockOut() {} } };
+  const g = { memo: (ws) => ws.memo, say: (ws, t) => sent.push(t), send() {}, broadcast: (r, m) => m.t === 'smack' && hurt.push(m.id), refresh() {}, knock() {}, levelFor: () => 9, online: () => [], rooms: new Map([['HALL', room]]), mobs: { wallop: (r, m) => hit.push(m.id), knockOut() {}, full: () => 100 } };
   g.wands = makeWands(g); g.fights = makeFights(g);
   const go = (at = [16, 19.5]) => { a.memo = {}; b.hp = 100; b.safeUntil = 0; hurt.length = hit.length = sent.length = 0; g.wands.cast(a, id('bolt'), null, at); g.wands.tick(Date.now() + 5000); assert.ok(!room.storms?.length); };
   go(); assert.ok(hurt.length && hurt.every((n) => n === 2)); assert.ok(hit.length, 'monsters too');

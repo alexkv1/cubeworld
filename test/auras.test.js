@@ -104,7 +104,7 @@ test('a full crowd around an admin costs the server little', async () => {
   const world = { name: 'CROWD', minX: 0, maxX: 100, doors: {}, locks: [], get: () => 0 }, all = [], room = { world, nearby: () => all };
   const make = (i, role) => ({ profile: { name: `P${i}`, role, equipped: {} }, player: { id: i, pos: [50 + (i % 40 - 20) * 0.1, 10] }, roomRef: room, memo: {} });
   for (let i = 0; i < 200; i++) all.push(make(i, i ? 'player' : 'admin'));
-  const g = { memo: (ws) => ws.memo, say() {}, send: () => sent++, broadcast: () => sent++, blow() {}, teleport() {}, hasAccess: () => false, isStaff: () => false, bodyCollides: () => false, items: { stop() {} }, games: { stopRace() {} }, mobs: { wound() {}, heal() {} }, fights: { peace: () => null }, wands: { isFrozen: () => false, openWay: () => true } };
+  const g = { memo: (ws) => ws.memo, say() {}, send: () => sent++, broadcast: () => sent++, blow() {}, teleport() {}, hasAccess: () => false, isStaff: () => false, bodyCollides: () => false, items: { stop() {} }, games: { stopRace() {} }, mobs: { wound() {}, heal() {}, hurting: (c) => (c.hp ?? 100) < 100 }, fights: { peace: () => null }, wands: { isFrozen: () => false, openWay: () => true } };
   const auras = makeAuras(g); for (const { k } of AURAS) {
     auras.command(all[0], 'aura', ['/aura', k]); sent = 0; const t0 = performance.now(); for (let i = 0; i < 150; i++) auras.tick(1e6 + i * 66); const ms = (performance.now() - t0) / 150;
     assert.ok(ms < 5, `${k}: ${ms} ms a tick`); assert.ok(sent < 200 * 16, `${k}: ${sent} messages in ten seconds`);

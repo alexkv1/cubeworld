@@ -45,6 +45,7 @@ export class LocalPlayer {
     this.spawnX = 0; this.spawnY = 0;
     // health / pain
     this.hp = 100; this.painCharge = 0; this.painCd = 0; this.invuln = 0;
+    this.maxHp = 100; // grows with the level
     this.vital = 100; // what monsters left us, sent by the server
     this.hurt = 0; this.dead = false; this.deathFade = 0;
     this.canPass = () => true;   // (x, y): may pass a "Require access" entrance there (set by main)
@@ -65,13 +66,14 @@ export class LocalPlayer {
   setGhost(on) { this.ghost = on; this.vx = 0; this.vy = 0; }
 
   setIdentity(name, role, equipped) { this.name = name; this.role = role; this.setCosmetics(equipped); }
+  setMaxHp(max) { if (this.vital >= this.maxHp) this.vital = max; this.maxHp = max; }
   setOwnerFlag(o) { this.owner = o; }
   setCosmetics(eq) {
     this.equipped = eq || {};
     const back = eq && eq.back ? getItem(eq.back) : null;
     this.wingPower = back && back.fly ? 1 : 0;
   }
-  spawn(p) { this.vital = 100; this.x = p.x; this.y = p.y; this.spawnX = p.x; this.spawnY = p.y; this.vx = this.vy = 0; this.airJumps = this.wingPower; this.hp = 100; this.painCharge = 0; this.dead = false; this.deathFade = 0; this.invuln = 1; this.settle(); }
+  spawn(p) { this.vital = this.maxHp; this.x = p.x; this.y = p.y; this.spawnX = p.x; this.spawnY = p.y; this.vx = this.vy = 0; this.airJumps = this.wingPower; this.hp = this.maxHp; this.painCharge = 0; this.dead = false; this.deathFade = 0; this.invuln = 1; this.settle(); }
   teleport(p) { this.x = p[0]; this.y = p[1]; this.vx = this.vy = 0; this.invuln = 0.6; this.settle(); }
 
   // buffered: the actual jump is resolved in update() (coyote time + buffering)
@@ -166,7 +168,7 @@ export class LocalPlayer {
     this._portalCd = Math.max(0, this._portalCd - dt);
     this.painCharge = Math.max(0, this.painCharge - PAIN_DECAY * dt);
     this.scanEnvironment(dt, input);
-    this.hp = Math.min(this.vital, Math.round(100 * (1 - this.painCharge / PAIN_MAX)));
+    this.hp = Math.min(this.vital, Math.round(this.maxHp * (1 - this.painCharge / PAIN_MAX)));
 
     if (this.y > this.world.h + 8) this.respawn();
 
@@ -175,7 +177,7 @@ export class LocalPlayer {
     if (this.punchT > 0) this.punchT = Math.max(0, this.punchT - dt * 4);
   }
 
-  respawn() { this.x = this.spawnX; this.y = this.spawnY; this.vx = this.vy = 0; this.airJumps = this.wingPower; this.hp = 100; this.painCharge = 0; this.invuln = 1.2; this.deathFade = 1; }
+  respawn() { this.x = this.spawnX; this.y = this.spawnY; this.vx = this.vy = 0; this.airJumps = this.wingPower; this.hp = this.maxHp; this.painCharge = 0; this.invuln = 1.2; this.deathFade = 1; }
   groundSlippery() { const d = getBlockDef(this.world.get(Math.floor(this.x), Math.floor(this.y + 0.1))); return !!(d && d.slippery); }
 
   // Is there anything to do with Down here?

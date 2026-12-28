@@ -32,7 +32,7 @@ const RATES = {
   hit: [6, 7],
   build: [12, 20],     // place, plant, harvest
   use: [4, 8],         // doors, wrench
-  fight: [6, 10],      // swings and shots; how often they count depends on the weapon
+  fight: [12, 18],     // swings and shots; how often they count depends on the weapon
   trade: [8, 20],      // store, crafting, recycling, equipping, dropping
   chat: [0.8, 6],
   travel: [0.7, 6],    // entering worlds

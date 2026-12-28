@@ -16,7 +16,8 @@ export class Mobs {
   // What a swing is like now. Bows and guns only hit like a fist when swung.
   get weapon() { const w = weaponOf(this.game.player.equipped?.hand); return w.shot ? FIST_KIND : w; }
   // Is it time for the next swing or shot? The server keeps the same count.
-  ready(every) { const now = performance.now(); if (now < this.next) return false; this.next = now + every; return true; }
+  // What a frame came too late is made up for, or the fastest guns would lose a tenth of their shots.
+  ready(every) { const now = performance.now(); if (now < this.next) return false; this.next = Math.max(this.next, now - 20) + every; return true; }
 
   // Returns true if the message was one of ours.
   onMessage(m) {
@@ -29,8 +30,8 @@ export class Mobs {
       }
       case 'mobgone': { const e = this.all.get(m.id); if (e && m.dead) { this.game.particles.burst(e.x, e.y - e.k.h / 2, COLOR[e.kind], e.k.boss ? 60 : 16); play(e.k.boss ? 'boom' : 'pop'); } this.all.delete(m.id); return true; }
       case 'vital': {
-        const p = this.game.player; p.vital = m.hp;
-        if (m.died) { p.emit('die'); p.painCharge = 0; p.deathFade = 1; } else if (m.from !== undefined) { p.hurt = 1; p.emit('hurt'); if (m.push !== null) { const [side, up] = m.push || [6, 7.5]; p.vy = -up; p.vx = (p.x < m.from ? -1 : 1) * side; p.onGround = false; } }
+        const p = this.game.player; p.maxHp = m.max; p.vital = m.hp;
+        if (m.died) { p.emit('die'); p.painCharge = 0; p.deathFade = 1; } else if (m.from !== undefined) { p.hurt = m.push === null ? Math.max(p.hurt, 0.5) : 1; p.emit('hurt'); if (m.push !== null) { const [side, up] = m.push || [6, 7.5]; p.vy = -up; p.vx = (p.x < m.from ? -1 : 1) * side; p.onGround = false; } }
         return true;
       }
     }

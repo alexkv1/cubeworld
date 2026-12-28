@@ -98,7 +98,7 @@ export function makeFeatures(core) {
     initFields: (room) => ({ tiles: room.world.open ? {} : g.blocks.publicTiles(room.world.tiles), meta: g.worlds.publicMeta(room.world) }),
     entered: (ws) => { g.worlds.entered(ws); g.progress.daily(ws); g.events.entered(ws); g.mobs.entered(ws); g.stars.entered(ws); g.ways.entered(ws); g.likes.entered(ws); g.garden.welcome(ws, g.say); g.wands.entered(ws); g.auras.entered(ws); },
     left: (ws) => { g.trade.leave(ws); g.items.stop(ws); g.games.leave(ws); g.mobs.left(ws); g.auras.left(ws); if (ws.dialog) g.dialogs.close(ws); },
-    publicTiles: g.blocks.publicTiles, mobsIn: g.mobs.inColumn, bases: g.bases,
+    publicTiles: g.blocks.publicTiles, mobsIn: g.mobs.inColumn, grown: g.mobs.grown, bases: g.bases,
     holds: g.blocks.holds,
     placed: g.blocks.placed,
     broken: g.blocks.broken,
