@@ -129,10 +129,11 @@ world name.
 - **Pets** — ten companions that follow you, each with a small perk. The Pet Egg holds one.
 - **Seasonal events** — five a year (`shared/events.js`). Gifts land near active players;
   opening enough of them earns tokens, a hat and a pet. `/event` shows your progress.
-- **Event wands** — ten wands that work on other players, one charge at a time: freeze, fire, curse, snail,
-  slime, shrink, wind, swap, lightning and heart (`shared/wands.js`). Only mods and admins hand them out, with
-  `/wand`, the Event menu or a player's card, and can collect them again (`/wand take all`). They can't be bought,
-  traded, dropped or sold, and don't work in the lobby. The server decides every effect and keeps players to it.
+- **Wands** — ten kinds: freeze, fire, curse, snail, slime, shrink, wind, swap and heart work on a player, and
+  lightning strikes a place with five bolts that hurt every player and monster there (`shared/wands.js`). They are
+  ordinary items: they stack, can be traded and dropped, and each use takes one. Only mods and admins bring them into
+  the game, with `/wand`, the Event menu or a player's card. They don't work in the lobby, and fire and lightning
+  spare players wherever fighting is off. The server decides every effect and keeps players to it.
 - **Auras for admins** — `/aura` puts a circle of light around an admin that acts on everyone who comes close: Force
   throws them back, Flame burns, Frost slows, Storm strikes, Life heals and Royal only shines (`shared/auras.js`).
   `/aura off` ends it. The server decides whom it reaches (`server/features/auras.js`).
@@ -141,6 +142,7 @@ world name.
 - **Chat, roles & moderation** — `player` / `mod` / `admin` with coloured name tags.
   Commands: `/help /who /gems /pay /warp /me /access` and staff tools
   `/kick /mute /ban /tp /bring /ghost /wand /items /aura /give /grant /setrole /resetpw /broadcast`.
+- **Teleport by distance** — admins can type `/tp right 100` (or `left`, `up`, `down`) to move that many blocks.
 - **Item menu for admins** — `/items` (or `/creative`) opens a menu with every item in the game, to search and
   add to your own inventory for free. The server checks the role for each item.
 - **Anti-cheat** — the server checks speed, jumps, walls and reach against the client's

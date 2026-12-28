@@ -1,4 +1,4 @@
-// Icons of the event wands (shared/wands.js), and what a spell looks like on a player.
+// Icons of the wands (shared/wands.js), and what a spell looks like on a player.
 import { pal, alpha, poly, el, fill, stroke, line, curve, lin, cel, E, R, spark, glow } from './core.js';
 import { ICONS } from './items.js';
 import { drawMob } from './mobs.js';
@@ -72,6 +72,14 @@ export function drawZap(ctx, x0, y0, x1, y1, T, color, k, seed) {
   ctx.save(); ctx.globalAlpha = k; line(ctx, pts, alpha(color, 0.35), T * 0.3 * k); line(ctx, pts, color, T * 0.13 * k); line(ctx, pts, '#ffffff', T * 0.05 * k); ctx.restore();
 }
 export function drawLightning(ctx, x, y, T, k, seed) {
-  const pts = [], top = Math.min(-T, y - T * 7), n = 11; for (let i = 0; i <= n; i++) pts.push(x + (i === n ? 0 : Math.sin(i * 12.9 + seed) * T * 0.55 * (1 - i / n * 0.5)), top + (y - top) * i / n);
+  const pts = [], top = y - T * 5.1, n = 11; // from the cloud of drawStorm
+  for (let i = 0; i <= n; i++) pts.push(x + (i === n ? 0 : Math.sin(i * 12.9 + seed) * T * 0.55 * (1 - i / n * 0.5)), top + (y - top) * i / n);
   ctx.save(); ctx.globalAlpha = k; line(ctx, pts, 'rgba(255,225,90,0.4)', T * 0.5 * k); line(ctx, pts, '#ffe14a', T * 0.2); line(ctx, pts, '#ffffff', T * 0.09); ctx.restore();
+}
+// Where lightning is about to strike: a dark cloud over a lit patch of ground at x, y.
+export function drawStorm(ctx, x, y, T, area, k, t) {
+  const r = area * T, up = y - T * 5.2; ctx.save(); ctx.globalAlpha = k;
+  ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.16); glow(ctx, 0, 0, r * 1.15, '#ffe14a', 0.75); ctx.restore();
+  for (const [col, grow] of [['#1c2440', 4], ['#4a5478', 0], ['#66719a', -T * 0.12]]) for (let i = -3; i <= 3; i++) { el(ctx, x + i * r * 0.29 + Math.sin(t * 1.6 + i) * T * 0.06, up + Math.abs(i) * T * 0.07 + (grow < 0 ? -T * 0.1 : 0), T * (0.72 - Math.abs(i) * 0.09) + grow, T * (0.5 - Math.abs(i) * 0.06) + grow); fill(ctx, col); }
+  ctx.restore();
 }
