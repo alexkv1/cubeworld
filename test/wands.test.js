@@ -1,4 +1,4 @@
-// Event wands: only staff hand them out, and the server decides and enforces what they do.
+// Wands: only staff bring them into the game, players pass them on, and the server decides and enforces what they do.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -44,35 +44,33 @@ async function pair(name) {
 const zap = (from, k, at) => from.send({ t: 'use', item: id(k), player: at.id });
 const end = (...all) => Promise.all(all.map((p) => p.close()));
 
-test('wands can’t be bought, made, found, traded or sold', () => {
+test('wands can’t be bought, made or found, but they are ordinary items otherwise', () => {
   const ids = new Set(WANDS.map((w) => w.id)); assert.equal(ids.size, 10);
   for (const s of [...SHOP, ...TOKEN_SHOP]) assert.ok(!ids.has(s.id));
   for (const r of [...CRAFTING, ...SMELTING]) assert.ok(!ids.has(r.output[0]));
   for (const p of PACKS) for (const b of p.roll.pool || []) assert.ok(!ids.has(b));
-  for (const w of ids) { assert.equal(isTradeable(w), false); assert.equal(recycleValue(w), 0); assert.equal(getItem(w).use, 'wand'); }
+  for (const w of ids) { assert.equal(isTradeable(w), true); assert.ok(recycleValue(w) > 0 && recycleValue(w) < 20); assert.equal(getItem(w).use, 'wand'); assert.equal(getItem(w).stack, 200); }
 });
 
-test('only mods and admins hand them out, and can collect them again', async () => {
+test('only mods and admins hand them out', async () => {
   const [mod, it] = await pair('Giver');
   await it.chat('/wand Giver freeze 5'); await it.chat('/wand all fire'); assert.equal(it.has(id('freeze')) + it.has(id('fire')), 0);
   it.send({ t: 'chat', text: '/wand' }); await it.quiet(); assert.ok(!it.dialog, 'no menu for players');
   await mod.chat('/wand all freeze 3'); await it.quiet(); assert.equal(it.has(id('freeze')), 3); assert.equal(mod.has(id('freeze')), 3);
   await mod.chat('/wand Giver freeze 9999'); await it.quiet(); assert.equal(it.has(id('freeze')), 13, 'ten at a time');
-  await mod.chat('/wand Giver freeze 10'); await it.quiet(); assert.equal(it.has(id('freeze')), 20, 'and no more than twenty');
-  it.send({ t: 'drop', item: id('freeze'), count: 5 }); it.send({ t: 'recycle', item: id('freeze'), count: 5 }); await it.quiet(); assert.equal(it.has(id('freeze')), 20, 'kept');
+  await mod.chat('/wand Giver freeze 10'); await it.quiet(); assert.equal(it.has(id('freeze')), 23, 'they stack');
   // the menu does the same
-  mod.send({ t: 'chat', text: '/wand' }); await mod.wait('dialog'); await mod.pressed('ok', { wand: id('heart'), charges: 2, who: 'giver' }); await it.quiet(); assert.equal(it.has(id('heart')), 2);
+  mod.send({ t: 'chat', text: '/wand' }); await mod.wait('dialog'); await mod.pressed('ok', { wand: id('heart'), count: 2, who: 'giver' }); await it.quiet(); assert.equal(it.has(id('heart')), 2);
   // a menu that was left open is worth nothing once they are no longer a mod
   mod.send({ t: 'chat', text: '/wand' }); await mod.quiet(); const open = mod.dialog; assert.ok(open);
   await it.chat(`/admin ${ADMIN}`); await it.chat('/setrole GiverMod player'); await mod.quiet(); const had = it.has(id('fire'));
-  mod.press('ok', { wand: id('fire'), charges: 9, who: '' }, open.id); await mod.quiet(); assert.equal(it.has(id('fire')), had);
-  await it.chat('/wand take all'); await mod.quiet(); assert.equal(mod.has(id('freeze')) + it.has(id('freeze')) + it.has(id('heart')), 0);
+  mod.press('ok', { wand: id('fire'), count: 9, who: '' }, open.id); await mod.quiet(); assert.equal(it.has(id('fire')), had);
   await end(mod, it);
 });
 
 test('a frozen player can’t move or act, even with a changed browser, and is free after that', async () => {
   const [mod, it, world] = await pair('Popsicle'); await mod.chat('/wand all freeze 2'); await mod.quiet();
-  const from = it.log.length; zap(mod, 'freeze', it); await spell(it, it, 'freeze', from); await spell(mod, it, 'freeze'); await it.quiet(60); assert.equal(mod.has(id('freeze')), 1, 'one charge');
+  const from = it.log.length; zap(mod, 'freeze', it); await spell(it, it, 'freeze', from); await spell(mod, it, 'freeze'); await it.quiet(60); assert.equal(mod.has(id('freeze')), 1, 'one is used up');
   const at = [...it.pos], seen = mod.log.length; await go(it, 0.4, 8);
   assert.ok(!mod.log.slice(seen).some((m) => m.t === 'moves' && m.p.some(([who, x]) => who === it.id && Math.abs(x - at[0]) > 0.01)), 'nobody saw them move');
   const x = Math.floor(at[0]) + 1, y = Math.floor(at[1]) - 1, before = it.has(DIRT); it.send({ t: 'place', x, y: y - 1, item: DIRT, layer: 'fg' }); zap(it, 'freeze', mod); await said(it, from, /You are frozen/); assert.equal(it.has(DIRT), before); assert.equal(it.has(id('freeze')), 2);
@@ -111,17 +109,69 @@ test('cursed hands do nothing, and a snail that runs is put back', async () => {
   await end(mod, it, other);
 });
 
-test('fire and lightning hurt but knock nobody out, and hearts heal', async () => {
-  const [mod, it] = await pair('Toast'); await mod.chat('/wand all fire 3'); await mod.chat('/wand all bolt 3'); await mod.chat('/wand all heart 3'); await mod.quiet();
-  zap(mod, 'fire', it); await sleep(3300); const burnt = it.log.filter((m) => m.t === 'vital'); assert.ok(burnt.length >= 2 && burnt.at(-1).hp < 100 && burnt.at(-1).hp >= 80);
-  let from = it.log.length; zap(mod, 'heart', it); await spell(it, it, null, from); assert.equal((await it.wait('vital', from)).hp, 100);
-  await sleep(5200); from = it.log.length; zap(mod, 'bolt', it); const hit = await it.wait('vital', from); assert.equal(hit.hp, 80); assert.ok(Number.isFinite(hit.from)); assert.ok(!mod.log.some((m) => m.t === 'vital'), 'not the one who cast it');
+test('wands are dropped and traded like anything else', async () => {
+  const [mod, it, world] = await pair('Trader'); await mod.chat('/wand TraderMod freeze 5'); await mod.quiet();
+  mod.send({ t: 'drop', item: id('freeze'), count: 2 }); await mod.wait((m) => m.t === 'drop_spawn' && m.e.item === id('freeze') && m.e.count === 2); await mod.quiet(); assert.equal(mod.has(id('freeze')), 3);
+  let from = mod.log.length; await mod.chat('/trade Trader'); it.send({ t: 'chat', text: '/trade TraderMod' }); await mod.wait('dialog', from); await it.quiet(50);
+  const had = it.has(id('freeze')); await mod.pressed(`add:${id('freeze')}`); if (mod.dialog.focus === 'n') await mod.pressed('put', { n: 3 });
+  for (const p of [mod, it, mod, it]) await p.pressed('ok');
+  assert.equal(mod.has(id('freeze')), 0, 'gone'); assert.equal(it.has(id('freeze')), had + 3, 'and theirs now');
+  // and whoever got it that way can use it
+  from = mod.log.length; const n = it.has(id('freeze')); zap(it, 'freeze', mod); await spell(mod, mod, 'freeze', from); await it.quiet(); assert.equal(it.has(id('freeze')), n - 1);
   await end(mod, it);
+});
+
+test('fire hurts but knocks nobody out, and hearts heal', async () => {
+  const [mod, it] = await pair('Toast'); await mod.chat('/wand all fire 3'); await mod.chat('/wand all heart 3'); await mod.quiet();
+  zap(mod, 'fire', it); await sleep(3300); const burnt = it.log.filter((m) => m.t === 'vital'); assert.ok(burnt.length >= 2 && burnt.at(-1).hp < 100 && burnt.at(-1).hp >= 80);
+  const from = it.log.length; zap(mod, 'heart', it); await spell(it, it, null, from); assert.equal((await it.wait('vital', from)).hp, 100);
+  await end(mod, it);
+});
+
+const call = (from, [x, y]) => from.send({ t: 'use', item: id('bolt'), x, y });
+const strikes = (p, from) => p.log.slice(from).filter((m) => m.t === 'zap' && m.k === 'bolt');
+test('lightning strikes the place that was chosen, several times, and hurts whoever is there', async () => {
+  const [mod, it, world] = await pair('Rod'); const far = await Player.join(server, 'Distant', world); await mod.chat('/wand all bolt 5'); await mod.chat(`/mob slime`); await sleep(3200);
+  let from = mod.log.length;
+  for (const bad of [[NaN, 5], ['a', {}], [undefined, undefined], [1e9, 1e9]]) call(mod, bad); await said(mod, from, /too far/); assert.equal(mod.has(id('bolt')), 5, 'a miss costs nothing'); await sleep(4000);
+  // a place without anybody
+  const [x, y] = mod.pos, off = x > 50 ? -9 : 9; from = mod.log.length; call(mod, [x + off, y - 0.5]); call(mod, [x, y]); await sleep(1700);
+  assert.equal(mod.has(id('bolt')), 4, 'one at a time'); const all = strikes(mod, from); assert.equal(all.length, 5); for (const b of all) assert.ok(Math.abs(b.to[0] - x - off) <= 2.6);
+  assert.ok(new Set(all.map((b) => b.to[0])).size === 5, 'spread out'); assert.ok(!it.log.some((m) => m.t === 'smack'), 'nobody was there');
+  await sleep(1600); from = it.log.length; const mine = mod.log.length; call(mod, [it.pos[0], it.pos[1] + 0.4]); await sleep(1700); // pointing at the ground
+  const hits = it.log.slice(from).filter((m) => m.t === 'smack' && m.id === it.id); assert.ok(hits.length >= 1 && hits.length <= 3, `${hits.length} hits`); assert.ok(hits.at(-1).hp < 90 && hits[0].by === mod.id);
+  await said(it, from, /called lightning down on you/); assert.ok(!mod.log.slice(mine).some((m) => m.t === 'vital'), 'not the one who called it');
+  await end(mod, it, far);
+});
+
+test('lightning keeps to walls, to monsters and to the rules for fighting', async () => {
+  const { makeWands } = await import('../server/features/wands.js'), { makeFights } = await import('../server/features/fights.js'); const tiles = new Map(), hurt = [], hit = [], sent = [];
+  const world = { name: 'HALL', meta: {}, locks: [], doors: {}, minX: 0, maxX: 100, get: (x, y) => (y >= 20 ? STONE : tiles.get(`${x},${y}`) || 0) }, people = [], room = { world, members: new Set(), nearby: () => people };
+  const make = (n, x) => { const ws = { profile: { name: `P${n}`, role: 'player', equipped: {}, inventory: { [id('bolt')]: 9 } }, player: { id: n, pos: [x, 19.999] }, roomRef: room, memo: {} }; people.push(ws); return ws; }, a = make(1, 10), b = make(2, 16);
+  const slime = { id: 1, x: 16.4, y: 19.999, k: { w: 0.4, h: 0.6 } }; room.mobs = new Map([[1, slime]]);
+  const g = { memo: (ws) => ws.memo, say: (ws, t) => sent.push(t), send() {}, broadcast: (r, m) => m.t === 'smack' && hurt.push(m.id), refresh() {}, knock() {}, levelFor: () => 9, online: () => [], rooms: new Map([['HALL', room]]), mobs: { wallop: (r, m) => hit.push(m.id), knockOut() {}, full: () => 100 } };
+  g.wands = makeWands(g); g.fights = makeFights(g);
+  const go = (at = [16, 19.5]) => { a.memo = {}; b.hp = 100; b.safeUntil = 0; hurt.length = hit.length = sent.length = 0; g.wands.cast(a, id('bolt'), null, at); g.wands.tick(Date.now() + 5000); assert.ok(!room.storms?.length); };
+  go(); assert.ok(hurt.length && hurt.every((n) => n === 2)); assert.ok(hit.length, 'monsters too');
+  world.meta.peace = true; go(); assert.equal(hurt.length, 0); assert.ok(hit.length); assert.match(sent.join(), /turned fighting off/); world.meta.peace = false;
+  // somebody in a closed room beside it, or under a roof, is safe
+  for (let y = 0; y < 20; y++) tiles.set(`14,${y}`, STONE); go([13, 19.5]); assert.equal(hurt.length + hit.length, 0); go(); assert.match(sent[0], /in the way/); tiles.clear();
+  for (let x = 12; x < 22; x++) tiles.set(`${x},17`, STONE); go([16, 15]); assert.equal(hurt.length + hit.length, 0); tiles.clear();
+  // it ends when whoever called it leaves
+  a.memo = {}; hurt.length = 0; g.wands.cast(a, id('bolt'), null, [16, 19.5]); a.roomRef = null; g.wands.tick(Date.now() + 5000); assert.equal(hurt.length, 0); assert.ok(!room.storms.length);
+});
+
+test('wands handed out before they became ordinary items still work, and can be passed on', async () => {
+  const [mod, it, world] = await pair('Keeper'); await it.close(); await sleep(60);
+  const file = path.join(server.dir, 'players', 'keeper.json'), p = JSON.parse(fs.readFileSync(file)); p.inventory[id('slime')] = 7; fs.writeFileSync(file, JSON.stringify(p));
+  const again = await Player.join(server, 'Keeper', world); await again.quiet(); assert.equal(again.has(id('slime')), 7); await sleep(3200);
+  zap(again, 'slime', mod); await spell(mod, mod, 'slime'); await again.quiet(); assert.equal(again.has(id('slime')), 6);
+  await end(mod, again);
 });
 
 test('the wounds of a spell always leave some health', async () => {
   const { makeMobs } = await import('../server/features/mobs.js'), sent = []; const mobs = makeMobs({ send: (ws, m) => sent.push(m), knock() {} });
-  const ws = {}; for (let i = 0; i < 9; i++) mobs.wound(ws, 20, 1); assert.equal(ws.hp, 10); ws.hp = 4; mobs.wound(ws, 20); assert.equal(ws.hp, 4);
+  const ws = {}; for (let i = 0; i < 9; i++) mobs.wound(ws, 20); assert.equal(ws.hp, 10); ws.hp = 4; mobs.wound(ws, 20); assert.equal(ws.hp, 4);
 });
 
 test('swapping trades places, but never through a wall', async () => {

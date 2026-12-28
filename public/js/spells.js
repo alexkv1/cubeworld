@@ -1,11 +1,11 @@
-// What the event wands do on screen: players under a spell look different, a flash
+// What wands do on screen: players under a spell look different, a flash
 // shows who used a wand on whom, and a line says how long your own spell lasts. The
 // rules are the server's (server/features/wands.js); here your own player keeps to them
 // too, so that nothing has to be put back.
-import { drawZap, drawLightning } from '/js/art/wands.js';
+import { drawZap, drawLightning, drawStorm } from '/js/art/wands.js';
 import { play } from '/js/sound.js';
 import { calm } from '/js/settings.js';
-import { WAND_BY_ID, WAND_BY_SPELL, WAND_RANGE } from '/shared/wands.js';
+import { WAND_BY_ID, WAND_BY_SPELL, WAND_RANGE, AREA_RANGE } from '/shared/wands.js';
 import { getItem } from '/shared/items.js';
 
 const ZAP_MS = 380, POINT = 1.2; // how far from a player you may point, in tiles
@@ -14,11 +14,12 @@ const PUFF = { freeze: '#bdf0ff', fire: '#ff8a2a', curse: '#9b5cf0', snail: '#8f
 
 export class Spells {
   constructor(game) { this.game = game; this.clear(); }
-  clear() { this.until = new Map(); this.zaps = []; if (this.game.player) this.game.player.spell = null; }
+  clear() { this.until = new Map(); this.zaps = []; this.storms = []; if (this.game.player) this.game.player.spell = null; }
   who(id) { return id === this.game.myId ? this.game.player : this.game.remotes.players.get(id); }
   // Returns true if the message was one of ours.
   onMessage(m) {
     const { game } = this;
+    if (m.t === 'storm') { this.storms.push({ x: m.x, y: m.y, ms: m.ms, at: performance.now() }); return true; }
     if (m.t === 'zap') {
       this.zaps.push({ k: m.k, from: m.from, to: m.to, at: performance.now(), seed: Math.random() * 9 }); if (this.zaps.length > 20) this.zaps.shift();
       if (game.nearView(...m.to)) { play('zap'); if (m.k === 'bolt') play('boom'); if (m.k === 'freeze') play('freeze'); if (m.k === 'heart') play('goal'); game.particles.burst(m.to[0], m.to[1], PUFF[m.k], calm.matches ? 4 : 14); if (m.k === 'swap') game.particles.burst(m.from[0], m.from[1], PUFF.swap, 10); }
@@ -49,14 +50,22 @@ export class Spells {
   }
   // A ring around that player, red when they are too far away.
   drawTarget(ctx, cam, wx, wy, item) {
+    if (WAND_BY_ID[item]?.area) return this.drawArea(ctx, cam, wx, wy, WAND_BY_ID[item]);
     const id = this.target(wx, wy, item), p = id !== null && this.who(id), T = cam.TILE; if (!p) return false;
     const me = this.game.player, ok = Math.hypot(p.x - me.x, p.y - me.y) <= WAND_RANGE, x = ((p.rx ?? p.x) - cam.x) * T + cam.w / 2, y = ((p.ry ?? p.y) - 0.5 - cam.y) * T + cam.h / 2, t = calm.matches ? 0 : performance.now() / 700;
     ctx.save(); ctx.lineCap = 'round'; for (const [c, w] of [['rgba(14,28,52,0.6)', 7], [ok ? getItem(item).color : '#ff7a7a', 3.5]]) { ctx.strokeStyle = c; ctx.lineWidth = w; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(x, y, T * 0.78, t + i * Math.PI / 2, t + i * Math.PI / 2 + 1); ctx.stroke(); } } ctx.restore();
     return true;
   }
+  // For a wand that strikes a place: how wide.
+  drawArea(ctx, cam, wx, wy, { area, color }) {
+    const me = this.game.player, T = cam.TILE, ok = Math.hypot(wx - me.x, wy - (me.y - 0.47)) <= AREA_RANGE, x = (wx - cam.x) * T + cam.w / 2, y = (wy - cam.y) * T + cam.h / 2, r = area * T;
+    ctx.save(); ctx.lineCap = 'round'; ctx.setLineDash([T * 0.3, T * 0.28]); ctx.lineDashOffset = calm.matches ? 0 : -performance.now() / 40;
+    for (const [c, w] of [['rgba(14,28,52,0.6)', 7], [ok ? color : '#ff7a7a', 3.5]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); } ctx.restore(); return true;
+  }
   draw(ctx, cam) {
     const T = cam.TILE, now = performance.now(), X = (x) => (x - cam.x) * T + cam.w / 2, Y = (y) => (y - cam.y) * T + cam.h / 2;
-    this.zaps = this.zaps.filter((z) => now - z.at < ZAP_MS);
+    this.zaps = this.zaps.filter((z) => now - z.at < ZAP_MS); this.storms = this.storms.filter((s) => now - s.at < s.ms + 400);
+    for (const s of this.storms) drawStorm(ctx, X(s.x), Y(s.y), T, WAND_BY_SPELL.bolt.area, Math.min(1, (now - s.at) / 250, (s.ms + 400 - (now - s.at)) / 400), calm.matches ? 0 : now / 1000);
     for (const z of this.zaps) {
       const k = 1 - (now - z.at) / ZAP_MS;
       if (z.k === 'bolt') drawLightning(ctx, X(z.to[0]), Y(z.to[1] + 0.45), T, k, z.seed); else drawZap(ctx, X(z.from[0]), Y(z.from[1]), X(z.to[0]), Y(z.to[1]), T, WAND_BY_SPELL[z.k].color, k, z.seed);

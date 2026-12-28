@@ -83,7 +83,8 @@ test('everyone sees shots fly, and they hurt whoever they hit', async () => {
     a.send({ t: 'shoot', a: up }); a.send({ t: 'shoot', a: up }); a.send({ t: 'shoot', a: up }); const s = await c.wait('shots', from);
     assert.equal(s.all.length, w.n || 1); assert.equal(s.k, w.shot); assert.equal(s.by, a.id);
     const hit = await c.wait((m) => m.t === 'smack' && m.id === b.id, from, 2500); assert.ok(hit.n > 0, w.name); await c.wait((m) => m.t === 'shotend' && m.hit === 2, from);
-    await b.wait((m) => m.t === 'vital' && m.hp < 100, mine); await c.quiet(300); assert.equal(c.log.slice(from).filter((m) => m.t === 'shots').length, 1, `${w.name}: one shot at a time`);
+    // lucky hits may add up to a knock-out
+    await b.wait((m) => m.t === 'vital' && (m.hp < 100 || m.died), mine); await c.quiet(300); assert.equal(c.log.slice(from).filter((m) => m.t === 'shots').length, 1, `${w.name}: one shot at a time`);
     b.pos = b.log.findLast((m) => m.t === 'teleport')?.pos || b.pos;
   }
   // nonsense, and shooting without a gun

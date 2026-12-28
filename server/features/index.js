@@ -79,7 +79,7 @@ export function makeFeatures(core) {
     handlers: {
       dialog: (ws, m) => g.dialogs.answer(ws, m),
       wrench,
-      use: (ws, m) => { if (!ws.trade) g.items.use(ws, m.item | 0, m.x | 0, m.y | 0, m.player); },
+      use: (ws, m) => { if (!ws.trade) g.items.use(ws, m.item | 0, m.x | 0, m.y | 0, m.player, [m.x, m.y]); },
       menu: (ws, m) => { if (!ws.trade) g.menu(ws, String(m.what)); },
       strike: (ws, m) => (m.mob === undefined ? g.fights.strike(ws, m.id) : g.mobs.strike(ws, m.mob)),
       shoot: (ws, m) => g.fights.shoot(ws, m.a),
