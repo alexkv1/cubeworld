@@ -3,7 +3,7 @@
 // drops, planting / growing / splicing, a shop, crafting, cosmetics, chat with
 // moderation roles, and persistent worlds + player profiles.
 
-import { dropChance, harvest, SEED_CHANCE, GEM_CHANCE } from '../shared/rewards.js';
+import { dropChance, harvest, gemDrop, SEED_CHANCE } from '../shared/rewards.js';
 import { oldSeedsOnGround } from './oldseeds.js';
 import express from 'express';
 import { WebSocketServer } from 'ws';
@@ -451,7 +451,8 @@ function bulkSet(room, ws, cells, layer) {
   const w = room.world, changed = [];
   for (const [x, y, type] of cells) {
     if (!w.inBounds(x, y)) continue;
-    if (protectedBlock(w.get(x, y, layer)) || (layer === 'fg' && w.tiles[`${x},${y}`])) continue;
+    if (protectedBlock(w.get(x, y, layer)) || (layer === 'fg' && w.tiles[`${x},${y}`] && w.tiles[`${x},${y}`].k !== 'laid')) continue;
+    if (layer === 'fg') delete w.tiles[`${x},${y}`];
     w.set(x, y, type, layer);
     changed.push([x, y, type]);
   }
@@ -509,6 +510,7 @@ function applyBreak(ws, x, y, layer) {
   if (w.doors && w.doors[mk]) delete w.doors[mk];
   if (w.signs && w.signs[mk]) delete w.signs[mk];
 
+  const laid = w.tiles[mk]?.k === 'laid';
   const tree = w.open && !ghost && w.standsIn([x, y, cur]) === layer ? w.treeAbove(x, y) : null;
   w.set(x, y, 0, layer, ghost);
   room.cracks.delete(`${x},${y},${layer}`);
@@ -543,8 +545,8 @@ function applyBreak(ws, x, y, layer) {
   } else {
     if (R() < dropChance(cur)) spawnDrop(room, 'item', cur, 1, cx, cy);                                      // the block
     if (layer === 'fg' && def.growable && R() < SEED_CHANCE) spawnDrop(room, 'item', seedIdFor(cur), 1, cx + 0.25, cy); // a seed
-    if (layer === 'fg' && def.gems > 0) spawnDrop(room, 'gem', null, def.gems + ((R() * def.gems) | 0), cx, cy); // gem rock
-    else if (layer === 'fg' && R() < GEM_CHANCE) spawnDrop(room, 'gem', null, 1 + ((R() * 2) | 0), cx - 0.1, cy);        // 1–2 gems
+    const { chance, gems: [least, most] } = gemDrop(cur, laid);
+    if (layer === 'fg' && R() < chance) spawnDrop(room, 'gem', null, least + Math.floor(R() * (most - least + 1)), cx - 0.1, cy); // more from rarer blocks
   }
 }
 

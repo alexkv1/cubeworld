@@ -6,7 +6,7 @@
 // what publicTile() returns.
 import crypto from 'crypto';
 import {
-  blockSpecial, WEATHER_KIND, CHICKEN, COW, GEMMACHINE,
+  blockSpecial, isOre, WEATHER_KIND, CHICKEN, COW, GEMMACHINE,
 } from '../../shared/blocks.js';
 import { getItem, isTradeable, WORLD_LOCK, DIAMOND_LOCK, EGG, MILK } from '../../shared/items.js';
 import { addItem, removeItem, hasItem, canHold } from '../profiles.js';
@@ -50,6 +50,7 @@ export function makeBlocks(g) {
       vending: { item: null, stock: 0, price: 0, per: false, earned: 0 }, display: { item: null }, storage: { items: {} }, donation: { list: [] }, mailbox: { list: [] }, bulletin: { list: [] },
       dice: { n: 1 }, music: { n: 0, i: 0 }, mannequin: { wear: {} }, collector: { item: null, n: 0 }, passdoor: { pass: '', target: '' }, provider: { at: Date.now() + (PROVIDES[item] ? PROVIDES[item].every * 1000 : 0) },
     }[sp];
+    if (isOre(item)) { w.tiles[key(x, y)] = { k: 'laid' }; return; } // it has paid its gems already, see gemDrop
     if (fresh) { w.tiles[key(x, y)] = { k: sp, owner, ...fresh }; changed(ws, x, y); }
   }
   // A reason why this block can't be broken yet, or null.

@@ -79,7 +79,8 @@ world name.
   (World Lock, Bounce Pad, Lava, Ice, Gem Rock, Door, Sign…).
 - **Breaking & drops** — blocks take multiple hits based on hardness (better
   **pickaxes** dig ore and stone faster, in two hits at best; other blocks always break as by hand), show a crack animation + particle burst, and drop floating,
-  collectible items you grab by walking over them.
+  collectible items you grab by walking over them. The rarer the block, the more gems
+  it drops (`gemDrop` in `shared/rewards.js`); ore pays only when dug out of the ground.
 - **Farming** — plant **seeds** on soil; they grow through visible stages into
   harvestable trees that yield blocks, seeds and gems.
 - **Splicing** (Growtopia-style) — 121 recipes, so every growable block can be bred; plant a *different* seed onto a growing tree to
