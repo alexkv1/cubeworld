@@ -274,14 +274,14 @@ export class HUD {
   // Every frame: is the player out of the area nobody can change?
   walked(x, y, safe) { const way = wayOut(safe, x, y); showWay({ ...way, wild: !!safe }); this.tips.walked(x, way.left); }
   // While hurt, the level bar in the player card shows health instead.
-  showHealth(hp) {
-    if (hp === this._hp) return;
-    const was = this._hp ?? 100; this._hp = hp;
-    const bar = $('hp-xp'); bar.classList.toggle('hurt', hp < 100); bar.classList.toggle('low', hp <= 30);
-    if (hp < 100) { $('hp-xpfill').style.width = Math.max(0, hp) + '%'; $('hp-level').textContent = `♥ ${Math.max(0, hp)}`; bar.setAttribute('aria-label', `${hp} health of 100`); } else if (was < 100) this.showLevel();
+  showHealth(hp, max) {
+    if (hp === this._hp && max === this._maxHp) return;
+    const was = this.unwell; this._hp = hp; this._maxHp = max; this.unwell = hp < max;
+    const bar = $('hp-xp'); bar.classList.toggle('hurt', hp < max); bar.classList.toggle('low', hp <= max * 0.3);
+    if (hp < max) { $('hp-xpfill').style.width = Math.max(0, hp / max * 100) + '%'; $('hp-level').textContent = `♥ ${Math.max(0, hp)}`; bar.setAttribute('aria-label', `${hp} health of ${max}`); } else if (was) this.showLevel();
   }
   showLevel() {
-    if (this._hp < 100) return;
+    if (this.unwell) return;
     const me = this.profile, lv = me.level || 1, from = 40 * (lv - 1) ** 2, to = 40 * lv ** 2, part = Math.max(0, Math.min(100, Math.round(((me.xp - from) / (to - from)) * 100)));
     $('hp-level').textContent = `Lv ${lv}`; $('hp-xpfill').style.width = part + '%'; $('hp-xp').setAttribute('aria-label', `Level ${lv}, ${part} percent to level ${lv + 1}`);
   }

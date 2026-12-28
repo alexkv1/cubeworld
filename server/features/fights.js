@@ -3,7 +3,8 @@
 // fire, where a shot flies and what it hits are all decided here. Fighting is allowed
 // everywhere but in the lobby, unless the owner of a world or of a locked area turned it off.
 import { getItem } from '../../shared/items.js';
-import { PLAYER_HP, attackPower } from '../../shared/mobs.js';
+import { attackPower } from '../../shared/mobs.js';
+import { armorOf } from '../../shared/armor.js';
 import { weaponOf, fightDamage, fly, SHOTS } from '../../shared/weapons.js';
 import { lockAt } from '../../shared/access.js';
 import { BODY_H, HALF_W } from '../movement.js';
@@ -55,11 +56,11 @@ export function makeFights(g) {
   const idle = (ws) => !ws.roomRef || ws.player.ghost || !!ws.trade || !!ws.dialog;
 
   function hurt(by, to, weapon, power, push, now, fromX) {
-    const crit = Math.random() < 0.1, armor = getItem(to.profile.equipped.body)?.armor || 0;
+    const crit = Math.random() < 0.1, armor = armorOf(to.profile.equipped, getItem), max = g.mobs.full(to);
     const n = Math.max(1, Math.round(fightDamage(weapon, power) * rnd(0.9, 1.1) * (crit ? 1.5 : 1) * (1 - armor)));
-    to.hp = Math.max(0, (to.hp ?? PLAYER_HP) - n); to.hurtAt = now;
-    g.broadcast(to.roomRef, { t: 'smack', id: to.player.id, by: by.player.id, hp: to.hp, n, crit }, null, to);
-    if (to.hp > 0) { if (push) g.knock(to); return g.send(to, { t: 'vital', hp: to.hp, from: fromX, push }); }
+    to.hp = Math.max(0, (to.hp ?? max) - n); to.hurtAt = now;
+    g.broadcast(to.roomRef, { t: 'smack', id: to.player.id, by: by.player.id, hp: to.hp, max, n, crit }, null, to);
+    if (to.hp > 0) { if (push) g.knock(to); return g.send(to, { t: 'vital', hp: to.hp, max, from: fromX, push }); }
     g.mobs.knockOut(to, `was knocked out by ${by.profile.name}`);
     if (by.roomRef !== to.roomRef) return;
     g.say(by, `⚔ You knocked out ${to.profile.name}!`);
@@ -95,7 +96,7 @@ export function makeFights(g) {
     if (!ready(ws, weapon.every, now)) return;
     const [x, y] = eye(ws), { speed } = SHOTS[weapon.shot], all = [];
     for (let i = 0; i < (weapon.n || 1); i++) {
-      const a = angle + (weapon.n ? (i / (weapon.n - 1) - 0.5) * weapon.spread : 0);
+      const a = angle + (weapon.n ? (i / (weapon.n - 1) - 0.5) * weapon.spread : 0) + (weapon.stray ? rnd(-weapon.stray, weapon.stray) : 0);
       const s = { id: nextShot++, k: weapon.shot, x, y, vx: round(Math.cos(a) * speed), vy: round(Math.sin(a) * speed) };
       all.push([s.id, s.vx, s.vy]); (room.shots ||= new Map()).set(s.id, Object.assign(s, { by: ws, weapon, from: x, at: now, ends: now + SHOTS[s.k].life * 1000 }));
     }
@@ -106,11 +107,12 @@ export function makeFights(g) {
     const { size, speed, push } = SHOTS[s.k], w = room.world;
     if (s.by.roomRef !== room || now >= s.ends) return end(room, s);
     const n = Math.max(1, Math.ceil((now - s.at) / 1000 * speed / STEP)), dt = (now - s.at) / 1000 / n; s.at = now;
+    const mobs = g.mobs.along(room, s.x, s.x + s.vx * dt * n, size);
     for (let i = 0; i < n; i++) {
       fly(s, dt);
       if (g.wands.shut(w, Math.floor(s.x), Math.floor(s.y)) || s.x < w.minX || s.x >= w.maxX) return end(room, s, 1);
-      const mob = g.mobs.at(room, s.x, s.y, size);
-      if (mob) { end(room, s, 2); return g.mobs.wallop(room, mob, s.by, s.weapon.damage, s.vx); }
+      const mob = g.mobs.at(mobs, s.x, s.y, size);
+      if (mob) { end(room, s, 2); return g.mobs.wallop(room, mob, s.by, s.weapon.damage, s.vx, push ? 5 : 1.5); }
       for (const c of people) {
         const [px, py] = c.player.pos; if (c === s.by || Math.abs(px - s.x) > HALF_W + size || s.y > py + size || s.y < py - BODY_H - size) continue;
         if (battling(s.by) && battling(c)) { end(room, s, 2); return g.games.hurt(s.by, c); }

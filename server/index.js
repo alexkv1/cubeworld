@@ -264,7 +264,7 @@ function gainXp(ws, n) {
   const before = levelFor(p.xp || 0);
   p.xp = (p.xp || 0) + n;
   const after = levelFor(p.xp);
-  if (after > before) send(ws, { t: 'system', text: `★ You reached level ${after}!` });
+  if (after > before) features.grown(ws, before, after);
 }
 
 // --- permissions ---------------------------------------------------------

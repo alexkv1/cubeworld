@@ -5,7 +5,8 @@
 // with a wall is safe. World owners can switch monsters off and on.
 import { isSolid, getBlockDef } from '../../shared/blocks.js';
 import { getItem, GEL } from '../../shared/items.js';
-import { MOBS, PLAYER_HP, NATURAL_WALLS, MAX_LEVEL, stronger, attackPower } from '../../shared/mobs.js';
+import { MOBS, maxHealth, NATURAL_WALLS, MAX_LEVEL, stronger, attackPower } from '../../shared/mobs.js';
+import { armorOf } from '../../shared/armor.js';
 import { weaponOf, FIST_KIND } from '../../shared/weapons.js';
 import { lockAt } from '../../shared/access.js';
 import { inLobby } from '../start.js';
@@ -25,6 +26,8 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 
 export function makeMobs(g) {
   let nextId = 1;
+  // A player's health when nothing is wrong, and how much of it comes back in a second of rest.
+  const full = (ws) => maxHealth(ws.profile ? g.levelFor(ws.profile.xp || 0) : 1), rate = (ws) => Math.ceil(full(ws) * 0.04);
   const allowed = (w) => (w.meta.monsters === undefined ? !w.owner : !!w.meta.monsters);
   const solid = (w, x, y) => (x < w.minX || x >= w.maxX ? true : y < 0 ? false : isSolid(w.get(x, y, 'fg')));
   // Does a body standing at x, y touch a solid tile? The lobby is closed to monsters.
@@ -155,28 +158,34 @@ export function makeMobs(g) {
 
   // --- hits ------------------------------------------------------------------------
   function hurt(ws, m, now) {
-    const armor = getItem(ws.profile.equipped.body), n = Math.max(1, Math.round(m.dmg * rnd(0.85, 1.15) * (1 - ((armor && armor.armor) || 0))));
-    ws.hp = (ws.hp ?? PLAYER_HP) - n; ws.safeUntil = now + SAFE_MS; ws.hurtAt = now;
+    const n = Math.max(1, Math.round(m.dmg * rnd(0.85, 1.15) * (1 - armorOf(ws.profile.equipped, getItem))));
+    ws.hp = (ws.hp ?? full(ws)) - n; ws.safeUntil = now + SAFE_MS; ws.hurtAt = now;
     g.broadcast(ws.roomRef, { t: 'struck', id: ws.player.id });
-    if (ws.hp > 0) { g.knock(ws); return g.send(ws, { t: 'vital', hp: ws.hp, from: m.x }); }
+    if (ws.hp > 0) { g.knock(ws); return g.send(ws, { t: 'vital', hp: ws.hp, max: full(ws), from: m.x }); }
     knockOut(ws, `was knocked out by a ${m.k.name}`);
   }
   // A spell hurts, but leaves at least a little. from: the x they are thrown away from.
   function wound(ws, n, from) {
-    const hp = ws.hp ?? PLAYER_HP; ws.hp = Math.max(Math.min(hp, SPELLS_LEAVE), hp - n); ws.hurtAt = Date.now();
+    const hp = ws.hp ?? full(ws); ws.hp = Math.max(Math.min(hp, SPELLS_LEAVE), hp - n); ws.hurtAt = Date.now();
     if (from !== undefined) g.knock(ws);
-    g.send(ws, { t: 'vital', hp: ws.hp, from });
+    g.send(ws, { t: 'vital', hp: ws.hp, max: full(ws), from });
   }
   // Back to the last checkpoint, whatever the reason.
   function knockOut(ws, how) {
     g.wands.lift(ws);
-    ws.hp = PLAYER_HP; ws.safeUntil = Date.now() + 3000; ws.quietUntil = Date.now() + QUIET_MS; g.send(ws, { t: 'vital', hp: PLAYER_HP, died: true });
+    const max = full(ws); ws.hp = max; ws.safeUntil = Date.now() + 3000; ws.quietUntil = Date.now() + QUIET_MS; g.send(ws, { t: 'vital', hp: max, max, died: true });
     g.games.stopRace(ws); g.items.stop(ws); g.tellRoom(ws.roomRef, `💫 ${ws.profile.name} ${how}.`, ws);
     const s = ws.roomRef.world.spawn, back = ws.player.motion.checkpoints.filter(([x, y]) => !g.barredAt(ws, Math.floor(x), y - 1)).at(-1);
     g.teleport(ws, [...(back || [s.x, s.y])]);
     g.say(ws, `You’re back at ${back ? 'your checkpoint' : 'the Main Door'}, and you kept everything.`);
   }
-  function heal(ws, n) { ws.hp = Math.min(PLAYER_HP, (ws.hp ?? PLAYER_HP) + n); g.send(ws, { t: 'vital', hp: ws.hp }); }
+  function heal(ws, n) { const max = full(ws); ws.hp = Math.min(max, (ws.hp ?? max) + n); g.send(ws, { t: 'vital', hp: ws.hp, max }); }
+  const hurting = (ws) => (ws.hp ?? Infinity) < full(ws);
+  // A new level: more health, and that much of it at once.
+  function grown(ws, before, after) {
+    const max = maxHealth(after), more = max - maxHealth(before); ws.hp = Math.min(max, (ws.hp ?? max) + more);
+    g.send(ws, { t: 'vital', hp: ws.hp, max }); g.say(ws, `★ You reached level ${after}! You have ${max} health now.`);
+  }
   function strike(ws, id) {
     const room = ws.roomRef, m = room && room.mobs && room.mobs.get(id), now = Date.now();
     if (!m || ws.player.ghost || ws.trade || ws.dialog) return;
@@ -185,9 +194,11 @@ export function makeMobs(g) {
     if (Math.hypot(tx - ex, ty - ey) > weapon.reach || !(clearLine(room.world, ex, ey, tx, ty) || clearLine(room.world, ex, ey - 0.35, tx, ty))) return;
     if (g.fights.ready(ws, weapon.every, now)) wallop(room, m, ws, attackPower(ws.profile.equipped, getItem), m.x - px, weapon.push[0]);
   }
-  // The monster a shot at x, y runs into, or undefined.
-  function at(room, x, y, size) { if (room.mobs) for (const m of room.mobs.values()) if (Math.abs(m.x - x) < m.k.w + size && y < m.y + size && y > m.y - m.k.h - size) return m; }
+  // The monsters a shot from x0 to x1 may run into, and the one it does at x, y, or undefined.
+  const along = (room, x0, x1, size) => (room.mobs ? [...room.mobs.values()].filter((m) => m.x + m.k.w + size > Math.min(x0, x1) && m.x - m.k.w - size < Math.max(x0, x1)) : []);
+  function at(mobs, x, y, size) { for (const m of mobs) if (Math.abs(m.x - x) < m.k.w + size && y < m.y + size && y > m.y - m.k.h - size) return m; }
   // A hit on a monster by a swing or a shot. way: more than 0 throws it to the right.
+  // push: how hard; the shots of fast guns only slow it down.
   function wallop(room, m, ws, power, way, push = 5) {
     const now = Date.now(), id = m.id;
     const crit = Math.random() < 0.1, n = Math.max(1, Math.round(power * rnd(0.85, 1.15) * (crit ? 2 : 1))), before = m.hp;
@@ -195,7 +206,7 @@ export function makeMobs(g) {
     g.broadcast(room, { t: 'mobhit', id, hp: m.hp, n, crit }, null, m.column * 32);
     if (m.hp <= 0) return defeat(room, m, ws);
     if (m.k.move === 'none') return;
-    if (!m.k.boss) { m.vx = m.push = (way < 0 ? -1 : 1) * push; m.vy = -4.5; if (m.k.move === 'fly') m.wait = 0.5; }
+    if (!m.k.boss) { m.vx = m.push = (way < 0 ? -1 : 1) * push; if (push > 2) m.vy = -4.5; if (m.k.move === 'fly') m.wait = 0.5; }
     else if (Math.floor(before / 120) !== Math.floor(m.hp / 120)) for (const s of [-1, 1]) if (!hits(room.world, m.x + s, m.y - 0.5, MOBS.slime)) { const c = add(room, 'slime', m.x + s, m.y - 0.5); c.vx = c.push = s * 4; c.vy = -7; }
   }
   function defeat(room, m, ws) {
@@ -220,7 +231,7 @@ export function makeMobs(g) {
     const dt = Math.min(0.1, (now - last) / 1000), grow = now - tried > TRY_EVERY, rest = now - rested > 1000; last = now;
     if (grow) tried = now; if (rest) rested = now;
     for (const room of g.rooms.values()) {
-      if (rest) for (const c of room.members) if (c.hp < PLAYER_HP && now - c.hurtAt > REST_MS) heal(c, 4);
+      if (rest) for (const c of room.members) if (hurting(c) && now - c.hurtAt > REST_MS) heal(c, rate(c));
       if (allowed(room.world)) { if (grow && room.members.size) appear(room, now); }
       else if (room.mobs && room.mobs.size) for (const m of [...room.mobs.values()]) remove(room, m);
       if (!room.mobs || !room.mobs.size) continue;
@@ -239,10 +250,10 @@ export function makeMobs(g) {
   // Leaving and coming back heals nobody, and protects only once a minute.
   function left(ws) { const m = g.memo(ws); m.hp = ws.hp; m.hurtAt = ws.hurtAt || 0; m.readyAt = ws.readyAt || 0; }
   function entered(ws) {
-    const m = g.memo(ws), now = Date.now(), healed = Math.max(0, Math.floor((now - (m.hurtAt || 0) - REST_MS) / 1000)) * 4;
-    ws.hp = Math.min(PLAYER_HP, (m.hp ?? PLAYER_HP) + healed); ws.hurtAt = m.hurtAt || 0; ws.readyAt = m.readyAt || 0;
+    const m = g.memo(ws), now = Date.now(), healed = Math.max(0, Math.floor((now - (m.hurtAt || 0) - REST_MS) / 1000)) * rate(ws), max = full(ws);
+    ws.hp = Math.min(max, (m.hp ?? max) + healed); ws.hurtAt = m.hurtAt || 0; ws.readyAt = m.readyAt || 0;
     if (now - (m.welcomed || 0) > 60000) { m.welcomed = now; ws.safeUntil = now + 3000; }
-    if (ws.hp < PLAYER_HP) g.send(ws, { t: 'vital', hp: ws.hp });
+    if (ws.hp < max) g.send(ws, { t: 'vital', hp: ws.hp, max });
     if (ws.roomRef.world.open) return; for (const o of (ws.roomRef.mobs || new Map()).values()) g.send(ws, { t: 'mob', ...view(o) });
   }
   function command(ws, cmd, parts) { // admins can place one to try it out
@@ -257,5 +268,5 @@ export function makeMobs(g) {
     }
     return true;
   }
-  return { inColumn, add, remove, levelAt, targets, tick, strike, at, wallop, summon, heal, wound, knockOut, entered, left, allowed, command };
+  return { inColumn, add, remove, levelAt, targets, tick, strike, at, along, wallop, summon, full, hurting, grown, heal, wound, knockOut, entered, left, allowed, command };
 }

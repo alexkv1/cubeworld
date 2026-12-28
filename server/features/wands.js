@@ -4,7 +4,6 @@
 // are not accepted, a cursed one's hits are refused, and a snail that runs is put back.
 import { isSolid, blockSpecial } from '../../shared/blocks.js';
 import { WANDS, WAND_BY_ID, WAND_BY_SPELL, WAND_RANGE, SNAIL_PACE, STOPS } from '../../shared/wands.js';
-import { PLAYER_HP } from '../../shared/mobs.js';
 import { addItem, removeItem, hasItem, canHold } from '../profiles.js';
 import { BODY_H, HALF_W } from '../movement.js';
 import { START, inLobby } from '../start.js';
@@ -63,7 +62,7 @@ export function makeWands(g) {
     const from = middle(ws), to = middle(target);
     if (Math.hypot(to[0] - from[0], to[1] - from[1]) > WAND_RANGE) return g.say(ws, `${them} is too far away.`);
     if (!openWay(room.world, from, to)) return g.say(ws, 'Something is in the way.');
-    if (HELPS.has(wand.k)) { if ((target.hp ?? PLAYER_HP) >= PLAYER_HP && !spellOn(target, now)) return g.say(ws, self ? 'You are already in full health.' : `${them} is already in full health.`); }
+    if (HELPS.has(wand.k)) { if (!g.mobs.hurting(target) && !spellOn(target, now)) return g.say(ws, self ? 'You are already in full health.' : `${them} is already in full health.`); }
     else { const no = warded(target, now); if (no) return g.say(ws, no); }
     if (wand.k === 'swap') {
       // Only where somebody could have walked or flown, so that it leads into no closed room.

@@ -6,6 +6,7 @@
 // can't be done in there: the card then says how far it is to the edge. have(p) is [so far, needed] for the counter.
 // `owns`: takes an account, see guests.js.
 import { getItem, SHOP, WORLD_LOCK } from './items.js';
+import { PADDED_VEST } from './armor.js';
 import { ORE, FURNACE, SMALL_LOCK } from './blocks.js';
 
 const own = (p, id) => p.inventory[id] || 0;
@@ -25,7 +26,7 @@ export const GOALS = [
     done: (p) => (own(p, STONE) >= NEED.stone && own(p, ORE.coal) >= NEED.coal) || own(p, FURNACE) > 0 || stat(p, 'smelt') > 0 },
   { icon: FURNACE, title: 'Make a Furnace', text: 'Open Craft and make a Furnace from the stone and coal.', open: 'craft', gems: 30, done: (p) => own(p, FURNACE) > 0 || stat(p, 'smelt') > 0 },
   { icon: 870, title: 'Forge your first gear', text: 'Place the Furnace and use the Wrench on it. Smelt Iron Ore into bars, then make an Iron Sword or Armor.', gems: 60, outside: true,
-    done: (p) => any(p, (d) => d.id === 503 || d.damage >= 14 || d.armor > 0) },
+    done: (p) => any(p, (d) => d.id === 503 || d.damage >= 14 || (d.armor > 0 && d.id !== PADDED_VEST)) },
   { icon: 1032, title: 'Mix two seeds', text: 'Plant a Red Wool Seed on open ground. Then use a Blue Wool Seed on the young tree: they mix into Purple Wool. Craft lists all mixes under Splicing.', gems: 40, outside: true,
     done: (p) => stat(p, 'splice') > 0 },
   { icon: 7, title: 'Harvest a tree', text: 'Point at your tree to see when it is ripe. Then click it with your Fist for blocks, seeds and gems.', gems: 40, outside: true, done: (p) => stat(p, 'harvest') > 0 },

@@ -19,7 +19,10 @@ export const MOBS = {
 // Monsters get stronger the deeper and the further from the Main Door they live.
 export const MAX_LEVEL = 8;
 export const stronger = (k, lv) => ({ hp: Math.round(k.hp * (1 + lv * 0.3)), dmg: k.dmg * (1 + lv * 0.12), pay: 1 + lv * 0.25 });
+// The health of a player: 100 at level 1 and 5 more for every level after it. From level
+// 41 on, which has 300, it is 1 more.
 export const PLAYER_HP = 100;
+export const maxHealth = (level = 1) => PLAYER_HP + 5 * Math.min(40, level - 1) + Math.max(0, level - 41);
 export const NATURAL_WALLS = new Set([0, 2, 3]); // monsters never appear in front of a wall that someone built
 
 // What one swing does, before luck. Weapons count when worn, pickaxes a little. Bows and
